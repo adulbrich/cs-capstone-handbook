@@ -37,7 +37,7 @@
   "dependencies": {
     "@astrojs/check": "0.9.12",
     "@astrojs/sitemap": "^3.7.6",
-    "@astrojs/starlight": "0.43.1",
+    "@astrojs/starlight": "0.43.2",
     "@astrojs/starlight-tailwind": "5.0.0",
     "@astrojs/svelte": "^9.1.6",
     "@tailwindcss/vite": "^4.3.5",
@@ -52,7 +52,7 @@
     "sharp": "^0.35.5",
     "simple-icons": "16.38.0",
     "starlight-image-zoom": "^0.16.3",
-    "starlight-links-validator": "^0.27.0",
+    "starlight-links-validator": "^0.27.1",
     "starlight-page-actions": "^0.7.1",
     "starlight-scroll-to-top": "^2.0.0",
     "svelte": "^5.59.1",
