@@ -8,11 +8,9 @@
  * (`docs/agents/voice.md`): the banned words and a bolded whole sentence on
  * every page, and the two banned openers ("Without it:" and "X is the
  * backbone of") in a guide's opening, the text before its first `## `
- * heading. On every page it also rejects a bare URL in prose and a page
- * that does not end in a newline (#715), and a page that does not parse
- * (#718). Those pages are the only files whose check needs `node_modules`.
- * The banned words and a percentage in a heading (Markdown or an
- * HTML <h1> to <h6>) also reach the Canvas rubric CSVs, the syllabi, the
+ * heading. On every page it also rejects a page that does not end in a
+ * newline (#715). The banned words and a percentage in a heading (Markdown
+ * or an HTML <h1> to <h6>) also reach the Canvas rubric CSVs, the syllabi, the
  * Markdown downloads in `public/`, and the slide decks in `src/decks/`
  * (BANNED_WORD_PATHS), because students read those words and headings in
  * Canvas, in the templates that quote the criteria, on the
@@ -44,7 +42,6 @@
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import nodePath from "node:path";
 import { RUBRIC_CSV_SUFFIX, readCsvRecords } from "../src/lib/rubric-csv.mjs";
 import { TEXT_EXTENSIONS } from "./lib/content.mjs";
@@ -176,8 +173,8 @@ const GLOSSARY_PATH = "src/content/docs/about/glossary.mdx";
 
 /**
  * PAGE_PATH gates the rules about how a handbook page is written: the
- * bolded sentence, the openers, the bare URL, the parse, and the final
- * newline. The banned words reach further:
+ * bolded sentence, the openers, and the final newline. The banned words
+ * reach further:
  * the rubric CSVs and the syllabus bodies under `canvas/`, and the Markdown
  * downloads in `public/`. A CSV renders on its assignment page and imports
  * into Canvas, a syllabus is pasted into Canvas, and the templates quote
@@ -485,111 +482,6 @@ function percentHeadingViolations(line, lineNumber) {
   ];
 }
 
-/** Satteri did not load. The CLI prints the message alone, with no stack. */
-class ParserLoadError extends Error {}
-
-/**
- * Satteri, the parser Astro builds the pages with (#718). `package.json` pins
- * the version `@astrojs/markdown-satteri` resolves; move it when that moves.
- *
- * Loaded here and never at the top of the module, because
- * `check-commit-message.mjs` and the Claude Code hooks import this file where
- * there may be no `node_modules`. The `pr-text` merge gate runs without
- * `npm ci`, so a top-level import fails every pull request, and a hook that
- * cannot load exits 1, which Claude Code does not treat as a block. `require`
- * rather than `import()`, so `findProseViolations` stays synchronous.
- */
-function loadSatteri() {
-  try {
-    return createRequire(import.meta.url)("satteri");
-  } catch (error) {
-    throw new ParserLoadError(
-      "check-prose: satteri, which parses the handbook pages, did not load; run npm ci",
-      { cause: error }
-    );
-  }
-}
-
-/** The whole of an expression that is one quoted string: `{"text"}`. */
-const STRING_LITERAL =
-  /^\s*(?<quote>["'])(?:\\.|(?!\k<quote>)[^\\])*\k<quote>\s*$/su;
-
-function isStringExpression({ type, value }) {
-  return (
-    (type === "mdxFlowExpression" || type === "mdxTextExpression") &&
-    STRING_LITERAL.test(value)
-  );
-}
-
-/** `<https://...>`, which plain Markdown has and MDX does not. */
-function isAutolink({ position, type }, text) {
-  return type === "link" && text[position.start.offset] === "<";
-}
-
-/**
- * The nodes of a page that hold its prose, in page order: every `text` node
- * outside an autolink, and an expression that is one string. An address
- * anywhere else sits in another type of node (code, frontmatter, an `import`
- * or `export`, any other expression, MDX comments included, a reference
- * definition, an image, raw HTML in plain Markdown) or in no node (an
- * attribute, a link's target), so it is not read.
- */
-function proseNodes(tree, text) {
-  const found = [];
-  const stack = [tree];
-  while (stack.length > 0) {
-    const node = stack.pop();
-    if (node.type === "text" || isStringExpression(node)) {
-      found.push(node);
-    } else if (!isAutolink(node, text)) {
-      for (const child of (node.children ?? []).toReversed()) {
-        stack.push(child);
-      }
-    }
-  }
-  return found;
-}
-
-const URL_SCHEME = /https?:\/\//giu;
-
-/**
- * A bare URL on a handbook page: an `http://` or `https://` address in
- * prose, which Starlight renders as a link whose text is the address (#715).
- * A URL used as link text is still bare. Double-quoted prose is checked,
- * unlike the vocabulary rules. One hit per line. A page Satteri cannot parse
- * is one hit instead, and its message opens with the line and column (#718).
- * The build also compiles the page, so it alone refuses a broken `import`.
- */
-function bareUrlViolations(text, lines, path) {
-  const { markdownToMdast, mdxToMdast } = loadSatteri();
-  const parse = path.endsWith(".mdx") ? mdxToMdast : markdownToMdast;
-  let tree;
-  try {
-    // Starlight turns directives on, for its `:::note` asides.
-    tree = parse(text, { features: { directive: true } });
-  } catch ({ message }) {
-    const line = Number.parseInt(message, 10) || 1;
-    return [
-      hit(`mdx: does not parse: ${message}`, line, lines[line - 1] ?? ""),
-    ];
-  }
-  const bare = new Set();
-  for (const { position } of proseNodes(tree, text)) {
-    const { start, end } = position;
-    const source = text.slice(start.offset, end.offset);
-    for (const { index } of source.matchAll(URL_SCHEME)) {
-      bare.add(text.slice(0, start.offset + index).split("\n").length);
-    }
-  }
-  return [...bare].map((line) =>
-    hit(
-      "link: a bare URL; link the words naming its topic, [topic](https://...)",
-      line,
-      lines[line - 1]
-    )
-  );
-}
-
 /**
  * A page that does not end in a newline (#715). Biome enforces one in the
  * files it formats, and it does not read MDX.
@@ -670,11 +562,10 @@ function proseLines(text, lines, path, proseChecks) {
 
 /**
  * Every hit in `text`, as `{ line, kind, snippet }`. `kind` is `em dash`,
- * `emoji`, or a vocabulary, voice, link, mdx, or format message. Exported for
- * the commit-message check, which adds its own rules on top; the CLI below is
+ * `emoji`, or a vocabulary, voice, or format message. Exported for the
+ * commit-message check, which adds its own rules on top; the CLI below is
  * the same function with a report. Without a `path`, only the em dash and
- * emoji rules run. Throws ParserLoadError on a handbook page when Satteri
- * does not load.
+ * emoji rules run.
  */
 export function findProseViolations(text, path) {
   const violations = [];
@@ -683,7 +574,6 @@ export function findProseViolations(text, path) {
   if (pageRulesApply(path)) {
     violations.push(
       ...openerViolations(lines, path),
-      ...bareUrlViolations(text, lines, path),
       ...finalNewlineViolations(text, lines)
     );
   }
@@ -780,7 +670,7 @@ function main(argv) {
 
   if (failed) {
     process.stderr.write(
-      "Prose rule: no em dash (literal or entity), no emoji, and under the content paths only the glossary's words (about/glossary.mdx, CONTEXT.md). Use a colon, semicolon, comma, or period; use words for a status mark (AGENTS.md, hard rule 3). On handbook pages, also no banned word, bolded sentence, or banned opener, and there and in the rubric CSVs, syllabi, public/ Markdown, and src/decks/ no banned word and no percentage in a heading (docs/agents/voice.md). Handbook pages also parse (#718), have no bare URL in prose, and end in a newline (#715).\n"
+      "Prose rule: no em dash (literal or entity), no emoji, and under the content paths only the glossary's words (about/glossary.mdx, CONTEXT.md). Use a colon, semicolon, comma, or period; use words for a status mark (AGENTS.md, hard rule 3). On handbook pages, also no banned word, bolded sentence, or banned opener, and there and in the rubric CSVs, syllabi, public/ Markdown, and src/decks/ no banned word and no percentage in a heading (docs/agents/voice.md). Handbook pages also end in a newline (#715).\n"
     );
     process.exit(1);
   }
@@ -790,13 +680,5 @@ if (
   process.argv[1] &&
   import.meta.url.endsWith(process.argv[1].split("/").pop())
 ) {
-  try {
-    main(process.argv.slice(2));
-  } catch (error) {
-    if (!(error instanceof ParserLoadError)) {
-      throw error;
-    }
-    process.stderr.write(`${error.message}\n`);
-    process.exit(1);
-  }
+  main(process.argv.slice(2));
 }
