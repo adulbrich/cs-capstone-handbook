@@ -1,0 +1,178 @@
+// The roster the PDF redaction tool reads (#738), and the terms it looks for.
+// Either Canvas export works: the group export (name, canvas_user_id,
+// user_id, login_id, ...) or the gradebook export (Student, ID, SIS User ID,
+// SIS Login ID, ...). Only name, login, and ID columns are read; sections,
+// groups, and grades never become terms, so a team name stays. Pure
+// functions, like the other tool modules.
+
+import { parseCsv } from "./csv.mjs";
+import { foldText, TYPO_MIN } from "./redact-match.mjs";
+
+/** Header aliases, lowercase, by what the column holds. */
+const HEADERS = {
+  email: [
+    "login_id",
+    "login",
+    "email",
+    "email address",
+    "sis login id",
+    "sis_login_id",
+  ],
+  id: [
+    "canvas_user_id",
+    "user_id",
+    "id",
+    "sis user id",
+    "sis_user_id",
+    "sis_id",
+    "integration id",
+    "integration_id",
+    "student id",
+    "student_id",
+  ],
+  name: [
+    "name",
+    "student",
+    "sortable_name",
+    "short_name",
+    "first name",
+    "first_name",
+    "last name",
+    "last_name",
+  ],
+};
+
+/** The gradebook export's second row, which holds points, not a student. */
+const POINTS_ROW = "points possible";
+
+/**
+ * The roster CSV as `{ columns, people }`. `columns` names the headers read
+ * for each kind (`name`, `email`, `id`), as the file spells them; each person
+ * is `{ names, logins, ids }`, the non-empty cells of those columns. Throws
+ * when no column holds names, since a roster read without them would redact
+ * nothing.
+ */
+export function parseRedactRoster(text) {
+  const [header, ...rows] = parseCsv(text);
+  if (!header) {
+    throw new Error("The roster file is empty.");
+  }
+  const at = { email: [], id: [], name: [] };
+  const columns = { email: [], id: [], name: [] };
+  for (const [i, cell] of header.entries()) {
+    const key = cell.trim().toLowerCase();
+    for (const [kind, aliases] of Object.entries(HEADERS)) {
+      if (aliases.includes(key)) {
+        at[kind].push(i);
+        columns[kind].push(cell.trim());
+      }
+    }
+  }
+  if (at.name.length === 0) {
+    throw new Error(
+      `The roster has no name column. Its columns are: ${header.map((c) => c.trim()).join(", ")}. Load the Canvas group export or the gradebook export.`
+    );
+  }
+  const people = [];
+  for (const cells of rows) {
+    const read = (kind) =>
+      at[kind].map((i) => (cells[i] ?? "").trim()).filter((v) => v !== "");
+    const names = read("name");
+    if (
+      names.length === 0 ||
+      names.some((n) => n.toLowerCase() === POINTS_ROW)
+    ) {
+      continue;
+    }
+    people.push({ ids: read("id"), logins: read("email"), names });
+  }
+  return { columns, people };
+}
+
+const NOT_WORD = /[^\p{L}\p{N}]+/u;
+const NOT_NAME_PART = /[^\p{L}\p{N}']+/u;
+const LOGIN_PIECE = /[._+-]+/u;
+const DIGITS = /^\d+$/u;
+const LETTERS = /^\p{L}+$/u;
+
+/** Adds one word: two letters only when capitalized, one letter never. */
+function addWord(terms, word) {
+  if (word.length < 2 || DIGITS.test(word)) {
+    return;
+  }
+  if (word.length === 2) {
+    terms.capitalized.add(word);
+  } else {
+    terms.exact.add(word);
+  }
+}
+
+/** Adds a name: each word, and a word with an apostrophe also without it. */
+function addName(terms, name) {
+  for (const part of foldText(name).folded.split(NOT_NAME_PART)) {
+    if (part.includes("'")) {
+      addWord(terms, part.replaceAll("'", ""));
+    }
+    for (const word of part.split(NOT_WORD)) {
+      addWord(terms, word);
+    }
+  }
+}
+
+/** Adds a login: the whole of it, its local part, and the local part's pieces. */
+function addLogin(terms, login) {
+  const { folded } = foldText(login);
+  const [local] = folded.split("@");
+  terms.literals.add(folded);
+  terms.literals.add(local);
+  if (!LOGIN_PIECE.test(local)) {
+    addWord(terms, local);
+  }
+  for (const piece of local.split(LOGIN_PIECE)) {
+    addWord(terms, piece);
+  }
+}
+
+/**
+ * The terms to look for, from the roster's people and the extra-terms text
+ * (one term per line, read like a name, or like a login when it holds "@"):
+ *
+ * - `exact`: words matched whole, in any case
+ * - `capitalized`: two-letter words, matched only when capitalized
+ * - `ids`: the ID cells, matched with no digit beside them
+ * - `typo`: the letter-only words of four or more, for typo matching
+ * - `literals`: whole logins and local parts, for the raw file scan
+ * - `count`: how many terms the roster gave
+ */
+export function buildTerms(people, extraText) {
+  const terms = {
+    capitalized: new Set(),
+    exact: new Set(),
+    ids: new Set(),
+    literals: new Set(),
+  };
+  for (const person of people) {
+    for (const name of person.names) {
+      addName(terms, name);
+    }
+    for (const login of person.logins) {
+      addLogin(terms, login);
+    }
+    for (const id of person.ids) {
+      terms.ids.add(foldText(id).folded);
+    }
+  }
+  for (const line of extraText.split("\n")) {
+    const term = line.trim();
+    if (term.includes("@")) {
+      addLogin(terms, term);
+    } else if (term !== "") {
+      addName(terms, term);
+    }
+  }
+  terms.typo = [...terms.exact].filter(
+    (word) => word.length >= TYPO_MIN && LETTERS.test(word)
+  );
+  terms.count = terms.exact.size + terms.capitalized.size + terms.ids.size;
+  return terms;
+}

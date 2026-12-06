@@ -1,0 +1,163 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { editDistanceAtMost, findMatches, foldText } from "./redact-match.mjs";
+
+// Invented people only.
+const terms = {
+  capitalized: new Set(["an"]),
+  exact: new Set([
+    "ottoline",
+    "quillfeather",
+    "quillfeo",
+    "will",
+    "marsh",
+    "jose",
+    "nunez",
+    "aurelio",
+    "griffin",
+    "stafford",
+    "brien",
+    "obrien",
+  ]),
+  ids: new Set(["934000123", "7654321"]),
+  typo: [
+    "ottoline",
+    "quillfeather",
+    "quillfeo",
+    "will",
+    "marsh",
+    "griffin",
+    "stafford",
+    "aurelio",
+    "nunez",
+    "brien",
+    "obrien",
+  ],
+};
+const dictionary = new Set(["ward", "word", "the", "and", "staff", "linear"]);
+
+/** The matched source text of each match, in order. */
+const found = (text) =>
+  findMatches(text, terms, dictionary).map((m) => text.slice(m.start, m.end));
+const kinds = (text) => findMatches(text, terms, dictionary).map((m) => m.kind);
+
+test("foldText lowercases, drops accents, and maps back to the source", () => {
+  const { folded, starts, ends } = foldText("José Ñ");
+  assert.equal(folded, "jose n");
+  assert.equal(starts[3], 3);
+  assert.equal(ends[3], 4);
+  assert.equal(starts.length, folded.length);
+});
+
+test("foldText expands Unicode and TeX ligature codes", () => {
+  assert.equal(foldText("Gri\u001en Sta\u001bord").folded, "griffin stafford");
+  assert.equal(foldText("Gri\u000en").folded, "griffin");
+  assert.equal(foldText("Staﬀord").folded, "stafford");
+});
+
+test("foldText removes soft hyphens and zero-width characters", () => {
+  assert.equal(
+    foldText("Staf­ford Qui​llfeather").folded,
+    "stafford quillfeather"
+  );
+});
+
+test("editDistanceAtMost counts a transposition as one edit", () => {
+  assert.equal(editDistanceAtMost("smtih", "smith", 1), true);
+  assert.equal(editDistanceAtMost("quilfeather", "quillfeather", 1), true);
+  assert.equal(editDistanceAtMost("quilfethr", "quillfeather", 2), false);
+  assert.equal(editDistanceAtMost("ward", "word", 0), false);
+});
+
+test("a roster word matches whole, in any case, with a possessive", () => {
+  assert.deepEqual(found("By OTTOLINE and ottoline; Stafford's fix."), [
+    "OTTOLINE",
+    "ottoline",
+    "Stafford",
+  ]);
+});
+
+test("a roster word inside a longer word does not match", () => {
+  assert.deepEqual(found("Willow marshes"), []);
+});
+
+test("a long roster word with a suffix matches as a typo", () => {
+  assert.deepEqual(found("the Ottolines"), ["Ottolines"]);
+});
+
+test("an exact roster word matches even when it is an English word", () => {
+  assert.deepEqual(found("We will ship the marsh sensor."), ["will", "marsh"]);
+});
+
+test("accents and ligatures fold before matching, and the match spans the source", () => {
+  assert.deepEqual(found("Ask José Núñez-Aurelio and Gri\u001en."), [
+    "José",
+    "Núñez",
+    "Aurelio",
+    "Gri\u001en",
+  ]);
+});
+
+test("a name split by a line-end hyphen matches across the break", () => {
+  assert.deepEqual(found("written by Staf-\nford today"), ["Staf-\nford"]);
+});
+
+test("a typo of a roster word matches unless it is an English word", () => {
+  assert.deepEqual(found("Quilfeather and Grifin reviewed it"), [
+    "Quilfeather",
+    "Grifin",
+  ]);
+  assert.deepEqual(kinds("Quilfeather"), ["typo"]);
+  // "staff" is one deletion from no roster word; "ward" is a word.
+  assert.deepEqual(found("The ward staff"), []);
+});
+
+test("a short word is never typo-matched", () => {
+  assert.deepEqual(found("Wil and Mar"), []);
+});
+
+test("a two-letter name matches only when capitalized", () => {
+  assert.deepEqual(found("An said an apple."), ["An"]);
+});
+
+test("an apostrophe inside a name matches the name with or without it", () => {
+  assert.deepEqual(found("O'Brien and OBrien"), ["Brien", "OBrien"]);
+});
+
+test("any email address matches, on the roster or not", () => {
+  assert.deepEqual(
+    found("Mail quillfeo@oregonstate.edu or a.b-c@example.co.uk."),
+    ["quillfeo@oregonstate.edu", "a.b-c@example.co.uk"]
+  );
+  assert.deepEqual(kinds("x quillfeo@oregonstate.edu"), ["email"]);
+});
+
+test("ID-shaped numbers match: six or more digits and 3-3-3 groups", () => {
+  assert.deepEqual(found("IDs 934 001 234, 934-005-678, 123456 and 12345."), [
+    "934 001 234",
+    "934-005-678",
+    "123456",
+  ]);
+});
+
+test("a roster ID matches even when glued to letters", () => {
+  assert.deepEqual(found("user934000123x and v7654321"), [
+    "934000123",
+    "7654321",
+  ]);
+});
+
+test("a digit run inside a hash is not ID-shaped", () => {
+  assert.deepEqual(found("commit a3f5e9c1234567b"), []);
+});
+
+test("US phone numbers match", () => {
+  assert.deepEqual(
+    found("Call 541-555-0199, (541) 555-0199, or +1 541.555.0199."),
+    ["541-555-0199", "(541) 555-0199", "+1 541.555.0199"]
+  );
+});
+
+test("single letters and team words never match", () => {
+  assert.deepEqual(found("Plan A for Team Lantern"), []);
+});

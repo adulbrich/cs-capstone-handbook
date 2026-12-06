@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ocrBoxes, textBoxes } from "./redact-boxes.mjs";
+
+const terms = {
+  capitalized: new Set(),
+  exact: new Set(["ottoline", "quillfeather"]),
+  ids: new Set(),
+  typo: ["ottoline", "quillfeather"],
+};
+const dictionary = new Set();
+
+/** Quads for `text` laid out on one line per "\n", 10 points per character. */
+function layout(text) {
+  const quads = new Float32Array(text.length * 8);
+  let x = 0;
+  let line = 0;
+  for (const [i, ch] of [...text].entries()) {
+    if (ch === "\n") {
+      line += 1;
+      x = 0;
+      continue;
+    }
+    const y0 = line * 20;
+    quads.set([x, y0, x + 10, y0, x, y0 + 12, x + 10, y0 + 12], i * 8);
+    x += 10;
+  }
+  return quads;
+}
+
+test("textBoxes gives one box per line a match covers", () => {
+  const text = "By Ottoline Quill-\nfeather";
+  const boxes = textBoxes({ quads: layout(text), text }, [
+    { end: 11, start: 3 },
+    { end: text.length, start: 12 },
+  ]);
+  assert.deepEqual(boxes, [
+    [30, 0, 110, 12],
+    [120, 0, 180, 12],
+    [0, 20, 70, 32],
+  ]);
+});
+
+test("textBoxes skips characters with no quad", () => {
+  const text = "Ottoline";
+  const quads = layout(text);
+  quads.fill(0, 0, 8);
+  assert.deepEqual(textBoxes({ quads, text }, [{ end: 8, start: 0 }]), [
+    [10, 0, 80, 12],
+  ]);
+});
+
+const word = (text, x0, y0, x1, y1) => ({ bbox: { x0, x1, y0, y1 }, text });
+
+test("ocrBoxes boxes every word a match touches, mapped to the page", () => {
+  const lines = [
+    [
+      word("Screenshot:", 0, 0, 100, 20),
+      word("Ottoline", 110, 0, 190, 20),
+      word("Quillfeather's", 200, 0, 330, 20),
+    ],
+    [
+      word("call", 0, 40, 40, 60),
+      word("(541)", 50, 40, 100, 60),
+      word("555-0199", 110, 40, 190, 60),
+    ],
+  ];
+  // Pixels at 2 per point, with the raster starting at the page origin.
+  const toPage = ([x0, y0, x1, y1]) => [x0 / 2, y0 / 2, x1 / 2, y1 / 2];
+  const { boxes, matches } = ocrBoxes(lines, terms, dictionary, toPage, 1);
+  assert.deepEqual(boxes, [
+    [54, -1, 96, 11],
+    [99, -1, 166, 11],
+    [24, 19, 51, 31],
+    [54, 19, 96, 31],
+  ]);
+  assert.deepEqual(
+    matches.map((m) => m.kind),
+    ["name", "name", "phone"]
+  );
+});

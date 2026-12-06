@@ -1,0 +1,249 @@
+// What the PDF redaction tool removes (#738): roster words, their typos,
+// and anything shaped like an email, an ID, or a US phone number. Pure
+// functions: no DOM, no I/O, so node --test covers them and the browser runs
+// the same code on text from the PDF and from OCR.
+
+/** Ligature codes a TeX font without a Unicode map leaves in extracted text. */
+const LIGATURES = {
+  "\u000e": "ffi",
+  "\u000f": "ffl",
+  "\u001b": "ff",
+  "\u001c": "fi",
+  "\u001d": "fl",
+  "\u001e": "ffi",
+  "\u001f": "ffl",
+};
+
+/** Characters that only shape the text: dropped before matching. */
+const INVISIBLE = /^[­​-‍⁠﻿]$/u;
+const APOSTROPHE = /^[‘’ʼ′]$/u;
+const HYPHEN = /^[‐‑]$/u;
+const MARKS = /\p{M}/gu;
+
+/** One character as matching sees it. */
+function foldChar(char) {
+  if (LIGATURES[char]) {
+    return LIGATURES[char];
+  }
+  if (INVISIBLE.test(char)) {
+    return "";
+  }
+  if (APOSTROPHE.test(char)) {
+    return "'";
+  }
+  if (HYPHEN.test(char)) {
+    return "-";
+  }
+  return char.normalize("NFKD").replace(MARKS, "").toLowerCase();
+}
+
+/**
+ * The text lowercased, accents and ligatures folded, invisible characters
+ * dropped: `folded`, plus for each of its units the source range it came
+ * from (`starts[i]` to `ends[i]`), so a match maps back to the source.
+ */
+export function foldText(text) {
+  let folded = "";
+  const starts = [];
+  const ends = [];
+  let index = 0;
+  for (const char of text) {
+    const out = foldChar(char);
+    starts.push(...new Array(out.length).fill(index));
+    ends.push(...new Array(out.length).fill(index + char.length));
+    folded += out;
+    index += char.length;
+  }
+  return { ends, folded, starts };
+}
+
+/**
+ * Whether `a` is within `max` edits of `b`: insertions, deletions,
+ * substitutions, and swaps of two neighbors (optimal string alignment).
+ */
+export function editDistanceAtMost(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) {
+    return false;
+  }
+  let before = null;
+  let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i += 1) {
+    const current = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let value = Math.min(
+        previous[j] + 1,
+        current[j - 1] + 1,
+        previous[j - 1] + cost
+      );
+      if (
+        before &&
+        i > 1 &&
+        j > 1 &&
+        a[i - 1] === b[j - 2] &&
+        a[i - 2] === b[j - 1]
+      ) {
+        value = Math.min(value, before[j - 2] + 1);
+      }
+      current.push(value);
+      best = Math.min(best, value);
+    }
+    if (best > max) {
+      return false;
+    }
+    before = previous;
+    previous = current;
+  }
+  return previous[b.length] <= max;
+}
+
+/** The edits a typo of `word` may have: 2 for 8 letters or more, else 1. */
+export const typoEdits = (word) => (word.length >= 8 ? 2 : 1);
+
+/** The shortest word, on either side, typo matching considers. */
+export const TYPO_MIN = 4;
+
+const EMAIL =
+  /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
+const ID =
+  /(?<![\p{L}\p{N}])(?:\d{3}[- ]\d{3}[- ]\d{3}|\d{6,})(?![\p{L}\p{N}])/gu;
+const PHONE =
+  /(?<![\p{L}\p{N}+])(?:\+?1[-. ]?)?(?:\(\d{3}\) ?|\d{3}[-. ])\d{3}[-. ]\d{4}(?![\p{L}\p{N}])/gu;
+const WORD = /[\p{L}\p{N}]+/gu;
+const LETTERS = /^\p{L}+$/u;
+const DIGITS = /^\d+$/u;
+const LINE_END_HYPHEN = /^-[^\S\n]*\n\s*$/u;
+
+/** Per term set, whether a word is a typo of a roster word. */
+const typoCache = new WeakMap();
+
+function isTypo(word, terms, dictionary) {
+  if (
+    word.length < TYPO_MIN ||
+    !LETTERS.test(word) ||
+    dictionary.has(word) ||
+    terms.exact.has(word)
+  ) {
+    return false;
+  }
+  let cache = typoCache.get(terms);
+  if (!cache) {
+    cache = new Map();
+    typoCache.set(terms, cache);
+  }
+  if (!cache.has(word)) {
+    cache.set(
+      word,
+      terms.typo.some((term) => editDistanceAtMost(word, term, typoEdits(term)))
+    );
+  }
+  return cache.get(word);
+}
+
+/** How a word matches the roster: "name", "typo", or null. */
+function wordKind(word, sourceFirst, terms, dictionary) {
+  if (terms.exact.has(word)) {
+    return "name";
+  }
+  if (
+    terms.capitalized.has(word) &&
+    sourceFirst !== sourceFirst.toLowerCase()
+  ) {
+    return "name";
+  }
+  return isTypo(word, terms, dictionary) ? "typo" : null;
+}
+
+/** Every index where `needle` occurs in `haystack` with no digit beside it. */
+function digitBounded(haystack, needle) {
+  const found = [];
+  let at = haystack.indexOf(needle);
+  while (at !== -1) {
+    const before = haystack[at - 1];
+    const after = haystack[at + needle.length];
+    if (!((before >= "0" && before <= "9") || (after >= "0" && after <= "9"))) {
+      found.push(at);
+    }
+    at = haystack.indexOf(needle, at + 1);
+  }
+  return found;
+}
+
+/** The hits of the email, ID, and phone patterns, and of the roster IDs. */
+function shapeHits(folded, terms, add) {
+  for (const [pattern, kind] of [
+    [EMAIL, "email"],
+    [ID, "id"],
+    [PHONE, "phone"],
+  ]) {
+    for (const m of folded.matchAll(pattern)) {
+      add(m.index, m.index + m[0].length, kind);
+    }
+  }
+  for (const id of terms.ids) {
+    if (DIGITS.test(id)) {
+      for (const at of digitBounded(folded, id)) {
+        add(at, at + id.length, "id");
+      }
+    }
+  }
+}
+
+/** The hits of roster words and their typos, whole or split at a line end. */
+function wordHits(text, folded, starts, terms, dictionary, add) {
+  const words = [...folded.matchAll(WORD)];
+  for (const [i, m] of words.entries()) {
+    const from = m.index;
+    const to = from + m[0].length;
+    const first = text[starts[from]] ?? "";
+    const kind = wordKind(m[0], first, terms, dictionary);
+    if (kind) {
+      add(from, to, kind);
+      continue;
+    }
+    // A word broken by a hyphen at the end of a line: "Staf-" then "ford".
+    const next = words[i + 1];
+    if (next && LINE_END_HYPHEN.test(folded.slice(to, next.index))) {
+      const joined = wordKind(m[0] + next[0], first, terms, dictionary);
+      if (joined && !wordKind(next[0], "", terms, dictionary)) {
+        add(from, next.index + next[0].length, joined);
+      }
+    }
+  }
+}
+
+/**
+ * Every place in `text` that names a student or looks like personal data,
+ * as `{ start, end, kind, word }` in `text`'s own offsets, sorted. `terms` is
+ * `buildTerms`'s result; `dictionary` a Set of lowercase English words that
+ * a typo match must not be. A match inside another match is dropped.
+ */
+export function findMatches(text, terms, dictionary) {
+  const { folded, starts, ends } = foldText(text);
+  const hits = [];
+  const add = (from, to, kind) => {
+    if (to > from) {
+      hits.push({
+        end: ends[to - 1],
+        kind,
+        start: starts[from],
+        word: folded.slice(from, to),
+      });
+    }
+  };
+  shapeHits(folded, terms, add);
+  wordHits(text, folded, starts, terms, dictionary, add);
+  hits.sort((a, b) => a.start - b.start || b.end - a.end);
+  // Sorted by start, a hit lies inside an earlier one exactly when it ends
+  // no later than the furthest end so far.
+  const kept = [];
+  let furthest = -1;
+  for (const hit of hits) {
+    if (hit.end > furthest) {
+      kept.push(hit);
+      furthest = hit.end;
+    }
+  }
+  return kept;
+}
