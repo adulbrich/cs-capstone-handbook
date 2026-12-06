@@ -293,8 +293,8 @@ test("a sideways name goes whole: each piece OCR split on a rebuilt page, all it
     whole: [[70, 98, 88, 168]],
   });
   assert.deepEqual(foundBoxes(page, false), [
-    [70, 98, 88, 168],
     [103, 71, 141, 87],
+    [70, 98, 88, 168],
   ]);
 });
 

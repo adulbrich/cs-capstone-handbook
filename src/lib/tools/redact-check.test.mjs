@@ -170,6 +170,34 @@ test("checkPdf reads every painted image's pixels", async () => {
   ]);
 });
 
+test("checkPdf blocks marked content that keeps its properties", async () => {
+  const source = new mupdf.PDFDocument();
+  source.insertPage(
+    -1,
+    source.addPage(
+      [0, 0, 200, 200],
+      0,
+      { Properties: { P1: { Alt: "(Photo)" } } },
+      "/Figure <</Alt (Photo)>> BDC 0 0 10 10 re f EMC\n/Figure /P1 BDC EMC\n"
+    )
+  );
+  const marked = source.saveToBuffer("").asUint8Array().slice();
+  const check = (bytes) =>
+    checkPdf({
+      bytes,
+      dictionary,
+      documentOptions,
+      ocrImage: noText,
+      pdfjs,
+      terms,
+    });
+  assert.deepEqual((await check(marked)).problems, [
+    "marked content on page 1",
+  ]);
+  const plain = redactPdf(mupdf, normalizePdf(mupdf, marked), []);
+  assert.deepEqual(await check(plain), { hits: [], problems: [] });
+});
+
 test("checkPdf blocks bytes pdf.js cannot open", async () => {
   const { problems } = await checkPdf({
     bytes: new TextEncoder().encode("not a pdf"),

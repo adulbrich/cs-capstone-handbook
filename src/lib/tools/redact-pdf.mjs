@@ -8,6 +8,7 @@
 // content the redaction removes.
 
 import { textBand } from "./redact-boxes.mjs";
+import { plainMarks } from "./redact-marks.mjs";
 
 /** Why a PDF cannot be redacted: `code` is "password", "unreadable", or "empty". */
 export class RedactError extends Error {
@@ -45,8 +46,11 @@ const PAGE_KEEP = new Set([
   "UserUnit",
 ]);
 
-/** Keys dropped from every object: attached files, metadata, app data. */
-const OBJECT_DROP = ["AF", "LastModified", "Metadata", "PieceInfo"];
+/**
+ * Keys dropped from every object: attached files, metadata, app data, and
+ * the layer an image or form belongs to, whose name a reader never shows.
+ */
+const OBJECT_DROP = ["AF", "LastModified", "Metadata", "OC", "PieceInfo"];
 
 /** Bytes out of a MuPDF buffer, copied before the buffer is freed. */
 function takeBytes(buffer) {
@@ -226,12 +230,116 @@ function dropAttached(doc) {
   }
 }
 
+/** A content stream's marked-content operators with properties, as bytes might hold them. */
+const MARKS = /BDC|DP/u;
+const LATIN1 = new TextDecoder("latin1");
+
+/**
+ * A content stream's bytes with its marked content plain (`plainMarks`), or
+ * a RedactError when it does not parse and may hold marked content: what
+ * that holds could not be removed.
+ */
+function plainStream(bytes) {
+  const plain = plainMarks(bytes);
+  if (plain === null && MARKS.test(LATIN1.decode(bytes))) {
+    throw new RedactError("unreadable");
+  }
+  return plain ?? bytes;
+}
+
+/** Writes a stream object's content plain, when that changes it. */
+function writePlain(ref) {
+  const bytes = ref.readStream().asUint8Array();
+  const plain = plainStream(bytes);
+  if (plain !== bytes) {
+    ref.writeStream(plain);
+  }
+}
+
+/** An array of content streams joined into one, as a reader runs them. */
+function joinedContent(contents) {
+  const streams = Array.from({ length: contents.length }, (_, i) =>
+    contents.get(i)
+  )
+    .filter((part) => part.isStream())
+    .map((part) => part.readStream().asUint8Array());
+  const out = new Uint8Array(streams.reduce((sum, b) => sum + b.length + 1, 0));
+  let at = 0;
+  for (const stream of streams) {
+    out.set(stream, at);
+    out[at + stream.length] = 0x0a;
+    at += stream.length + 1;
+  }
+  return out;
+}
+
+/**
+ * Each page's content stream with its marked content plain, rewritten in
+ * place, or as one new stream when the page has an array of them, since an
+ * operator's operands may sit in the stream before it and another page may
+ * share one.
+ */
+function plainPages(doc) {
+  for (let i = 0; i < doc.countPages(); i += 1) {
+    const page = doc.findPage(i);
+    const contents = page.get("Contents");
+    if (contents.isStream()) {
+      writePlain(contents);
+    } else if (contents.isArray()) {
+      const bytes = joinedContent(contents);
+      const plain = plainStream(bytes);
+      if (plain !== bytes) {
+        page.put("Contents", doc.addStream(plain, {}));
+      }
+    }
+  }
+}
+
+/** Whether `obj` has the name `value` under `key`. */
+const named = (obj, key, value) => {
+  const name = obj.get(key);
+  return name.isName() && name.asName() === value;
+};
+
+/**
+ * Every content stream of `doc` with its marked content plain: each
+ * page's (`plainPages`), form's, tiling pattern's, and Type3 glyph's. Every
+ * resource dictionary loses the property lists marked content names.
+ */
+function plainMarkedContent(doc) {
+  plainPages(doc);
+  for (let num = 1; num < doc.countObjects(); num += 1) {
+    const ref = doc.newIndirect(num);
+    const obj = ref.resolve();
+    if (!obj.isDictionary()) {
+      continue;
+    }
+    const resources = obj.get("Resources");
+    if (resources.isDictionary()) {
+      resources.delete("Properties");
+    }
+    const pattern = obj.get("PatternType").asNumber() === 1;
+    if (ref.isStream() && (named(obj, "Subtype", "Form") || pattern)) {
+      writePlain(ref);
+    }
+    if (named(obj, "Subtype", "Type3")) {
+      // biome-ignore lint/complexity/noForEach: a PDF dictionary has no iterator; forEach is MuPDF's only walk over one.
+      obj.get("CharProcs").forEach((glyph) => {
+        if (glyph.isStream()) {
+          writePlain(glyph);
+        }
+      });
+    }
+  }
+}
+
 /**
  * The PDF with nothing hidden from the steps after it: every layer shown
  * (the layer settings removed), every page's crop box set to its media box,
  * every annotation and form field drawn into the page content, no
- * object's metadata or attached files, and every JPEG stripped to its image
- * (`stripJpeg`). MuPDF reads layer settings when it
+ * object's metadata or attached files, every JPEG stripped to its image
+ * (`stripJpeg`), and no marked content's properties, where alternate and
+ * actual text sit (`plainMarkedContent`). MuPDF reads layer settings when it
  * opens a file, so the result is saved and opened again to confirm them
  * gone.
  *
@@ -255,6 +363,7 @@ export function normalizePdf(mupdf, bytes) {
     }
   }
   doc.bake(true, true);
+  plainMarkedContent(doc);
   const normalized = takeBytes(doc.saveToBuffer(""));
   const again = openPdf(mupdf, normalized);
   if (!again.getTrailer().get("Root").get("OCProperties").isNull()) {

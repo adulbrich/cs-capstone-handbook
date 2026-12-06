@@ -566,12 +566,11 @@ function imageOf(OPS, fn, arg) {
 }
 
 /**
- * The images one page paints: `{ image, object }`, `object` false for an
- * inline image, which lives in the content stream, not an object of its
- * own.
+ * The images a page paints, from its operator list `ops`: `{ image,
+ * object }`, `object` false for an inline image, which lives in the content
+ * stream, not an object of its own.
  */
-async function paintedImages(pdfjs, page) {
-  const ops = await page.getOperatorList();
+function paintedImages(pdfjs, page, ops) {
   const found = ops.fnArray.flatMap((fn, k) =>
     imageOf(pdfjs.OPS, fn, (ops.argsArray[k] ?? [])[0])
   );
@@ -615,19 +614,27 @@ async function documentProblems(pdf, record) {
 }
 
 /**
- * Checks one page: its annotations, its text, and the pixels of each image
- * it paints that `state.read` has not seen. Records painted image objects
- * in `state.painted`, by size, for the unpainted-image count.
+ * Checks one page: its annotations, marked content that keeps its
+ * properties (alternate or actual text a reader never shows), its text, and
+ * the pixels of each image it paints that `state.read` has not seen.
+ * Records painted image objects in `state.painted`, by size, for the
+ * unpainted-image count. pdf.js lists a page's marked content and its
+ * forms', but not a marked point's or a pattern's or Type3 glyph's: those
+ * are left to the redaction, which makes them all plain.
  */
 async function checkPage(pdfjs, pdf, number, state) {
   const page = await pdf.getPage(number);
   if ((await page.getAnnotations()).length > 0) {
     state.problems.push(`annotations on page ${number}`);
   }
+  const ops = await page.getOperatorList();
+  if (ops.fnArray.includes(pdfjs.OPS.beginMarkedContentProps)) {
+    state.problems.push(`marked content on page ${number}`);
+  }
   const { items } = await page.getTextContent();
   state.record(number, "text", joinItems(items, ""));
   state.record(number, "text", joinItems(items, " "));
-  for (const { image, object } of await paintedImages(pdfjs, page)) {
+  for (const { image, object } of await paintedImages(pdfjs, page, ops)) {
     if (!image?.data) {
       state.problems.push(`unreadable image on page ${number}`);
       continue;

@@ -11,7 +11,7 @@ export const page = {
   description:
     "Remove students' names, emails, and IDs from PDFs in your browser, and check each file before you share it.",
   intro:
-    "Give the tool the Canvas roster and the PDFs. It finds every name, email, and ID on the roster, first names alone and misspellings included, and any email address, phone number, or number shaped like an ID; shows you each page; then removes what it found, reads each result again, and lets you download only the files that pass its check. Everything runs in this page: the roster and the PDFs never leave your browser.",
+    "Give the tool the Canvas roster and the PDFs. It finds every name, email, and ID on the roster, first names alone and misspellings included, and any email address, US phone number, or number shaped like an ID; shows you each page; then removes what it found, reads each result again, and lets you download only the files that pass its check. Everything runs in this page: the roster and the PDFs never leave your browser.",
   notice: "Its misspelling check skips English words, from the SCOWL lists,",
   noticeLink: "under their copyright notice",
   title: "Redact Student Names from PDFs",
@@ -163,7 +163,7 @@ export const finishText = {
     `Redacting and checking ${file}, file ${n} of ${of}.`,
   reason: (item, rounds) => {
     if (item.reason === "leftover") {
-      return `Page ${item.page}: a match was still there after ${plural(rounds, "round")}.`;
+      return `Page ${item.page}: a match, or a piece of one, was still there after ${plural(rounds, "round")}.`;
     }
     if (item.reason === "problem") {
       return `The check found what a redacted file should not hold, or could not read it: ${item.problem}.`;

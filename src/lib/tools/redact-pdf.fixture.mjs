@@ -46,6 +46,7 @@ function addPages(mupdf, doc, helv, ocg) {
   );
   const form = doc.addStream(text(0, 10, `Signed ${STUDENT.first}`), {
     BBox: [0, 0, 300, 40],
+    OC: ocg,
     Resources: { Font: { F1: helv } },
     Subtype: "Form",
     Type: "XObject",
@@ -131,7 +132,10 @@ function addAnnotations(doc, helv) {
 export function buildFixture(mupdf) {
   const doc = new mupdf.PDFDocument();
   const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
-  const ocg = doc.addObject({ Name: "(Draft)", Type: "OCG" });
+  const ocg = doc.addObject({
+    Name: `(Draft by ${STUDENT.last})`,
+    Type: "OCG",
+  });
   addPages(mupdf, doc, helv, ocg);
   const widget = addAnnotations(doc, helv);
   const root = doc.getTrailer().get("Root");

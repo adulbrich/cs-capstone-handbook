@@ -109,6 +109,8 @@ test("normalizePdf shows hidden layers, uncrops, and draws annotations into the 
   assert.ok(text[3].includes(`Layer ${STUDENT.last}`));
   assert.ok(text[0].includes(`Reviewed with ${STUDENT.first}`));
   assert.ok(text[0].includes(`${STUDENT.last}\n`), "the form field's value");
+  assert.ok(text[0].includes("Xyzzy"), "the glyphs, not their actual text");
+  assert.ok(!allObjects(redactPdf(mupdf, normalized, [])).includes("Actual"));
   const doc = openPdf(mupdf, normalized);
   assert.deepEqual(doc.loadPage(2).getBounds(), [0, 0, 612, 792]);
   assert.equal(doc.loadPage(0).getWidgets().length, 0);

@@ -134,18 +134,30 @@ const rebuiltWords = (page, drawn) =>
   markWords(page.lines, page.textBoxes, [...page.sidewaysBoxes, ...drawn]);
 
 /**
+ * A kept page's boxes: `boxes`, each level match's, its text removed along
+ * the band; and `whole`, each sideways match's and each box in `drawn`.
+ */
+const keptBoxes = (page, drawn) => ({
+  boxes: [...page.textBoxes, ...page.ocrBoxes],
+  whole: [...page.sidewaysBoxes, ...drawn],
+});
+
+/**
  * The boxes the review shows over a page as found, before any drawn by
  * hand: on a rebuilt page, the words the rebuild leaves out; on a kept
  * page, every match's box. The same rules as `planFile`, so the review
  * shows what the redaction removes.
  */
-export const foundBoxes = (page, rebuild) =>
-  rebuild
-    ? rebuiltWords(page, [])
-        .flat()
-        .filter((word) => word.redact)
-        .map((word) => word.box)
-    : [...page.textBoxes, ...page.sidewaysBoxes, ...page.ocrBoxes];
+export function foundBoxes(page, rebuild) {
+  if (rebuild) {
+    return rebuiltWords(page, [])
+      .flat()
+      .filter((word) => word.redact)
+      .map((word) => word.box);
+  }
+  const { boxes, whole } = keptBoxes(page, []);
+  return [...boxes, ...whole];
+}
 
 /**
  * The redaction plan for an analyzed file, page by page, as `redactPdf`
@@ -159,13 +171,9 @@ export const foundBoxes = (page, rebuild) =>
 export function planFile(analysis, review = []) {
   return analysis.pages.map((page, index) => {
     const { drawn = [], rebuild = page.scanned } = review[index] ?? {};
-    if (rebuild) {
-      return { rebuild: rebuiltWords(page, drawn) };
-    }
-    return {
-      boxes: [...page.textBoxes, ...page.ocrBoxes],
-      whole: [...page.sidewaysBoxes, ...drawn],
-    };
+    return rebuild
+      ? { rebuild: rebuiltWords(page, drawn) }
+      : keptBoxes(page, drawn);
   });
 }
 
@@ -254,8 +262,8 @@ const widen = (plan, found) =>
  * then draws the boxes and runs the check. Resolves to `{ bytes, hits,
  * leftovers, problems, rounds }`: `bytes` is the redacted file only when
  * the file is clean, and null otherwise; `hits` and `problems` are the
- * check's, and `leftovers` the page numbers still holding a match when the
- * rounds ran out.
+ * check's, and `leftovers` the page numbers still holding a match, or a
+ * piece of one, when the rounds ran out.
  */
 export async function finishFile(services, analysis, plan, terms, dictionary) {
   let pages = plan;
