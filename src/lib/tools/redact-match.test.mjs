@@ -163,9 +163,29 @@ test("single letters and team words never match", () => {
 });
 
 test("a name against a digit matches, as a footnote mark leaves it", () => {
+  // A 0, 1, or 5 could be a letter OCR misread, so it goes with the name.
   assert.deepEqual(found("1Ottoline wrote it, ref2Griffin read it, An3 an3"), [
-    "Ottoline",
+    "1Ottoline",
     "Griffin",
     "An",
   ]);
+});
+
+test("a name with a digit OCR read for a letter matches, a number never", () => {
+  assert.deepEqual(found("Ott0line, Gr1ffin, 5tafford, and W1ll met"), [
+    "Ott0line",
+    "Gr1ffin",
+    "5tafford",
+    "W1ll",
+  ]);
+  const lola = {
+    capitalized: new Set(),
+    exact: new Set(["lola"]),
+    ids: new Set(),
+    typo: ["lola"],
+  };
+  assert.deepEqual(
+    findMatches("room 1015, 1o1a, L0la", lola, dictionary).map((m) => m.word),
+    ["1o1a", "l0la"]
+  );
 });

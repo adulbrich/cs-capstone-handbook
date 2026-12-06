@@ -112,6 +112,10 @@ const PHONE =
   /(?<![\p{L}\p{N}+])(?:\+?1[-. ]?)?(?:\(\d{3}\) ?|\d{3}[-. ])\d{3}[-. ]\d{4}(?![\p{L}\p{N}])/gu;
 const WORD = /[\p{L}\p{N}]+/gu;
 const LETTER_RUN = /\p{L}+/gu;
+const HAS_LETTER = /\p{L}/u;
+/** The digits OCR reads in place of a letter, and the letter each stands for. */
+const OCR_LETTERS = { 0: "o", 1: "l", 5: "s" };
+const OCR_DIGIT = /[015]/gu;
 const LETTERS = /^\p{L}+$/u;
 const DIGITS = /^\d+$/u;
 const LINE_END_HYPHEN = /^-[^\S\n]*\n\s*$/u;
@@ -193,16 +197,37 @@ function shapeHits(folded, terms, add) {
 }
 
 /**
- * The hits among the letter runs of word match `m`, which holds digits: a
- * name against a digit, as a footnote mark leaves it ("1Jo").
+ * Word `word` with each digit OCR reads in place of a letter put back (0 for
+ * o, 1 for l, 5 for s), or null when it holds no letter or another digit:
+ * a number alone is never a name.
  */
-function letterRunHits(text, starts, m, terms, dictionary, add) {
+function asLetters(word) {
+  if (!HAS_LETTER.test(word)) {
+    return null;
+  }
+  const mapped = word.replace(OCR_DIGIT, (digit) => OCR_LETTERS[digit]);
+  return LETTERS.test(mapped) ? mapped : null;
+}
+
+/**
+ * The hits in word match `m`, which holds digits: each letter run, for a
+ * name against a digit as a footnote mark leaves it ("1Jo"), and the whole
+ * word read with OCR's digits as letters ("Ma1ia"). Where both hit, the
+ * whole word is the wider match and the one kept.
+ */
+function digitWordHits(text, starts, m, terms, dictionary, add) {
   for (const part of m[0].matchAll(LETTER_RUN)) {
     const at = m.index + part.index;
     const kind = wordKind(part[0], text[starts[at]] ?? "", terms, dictionary);
     if (kind) {
       add(at, at + part[0].length, kind);
     }
+  }
+  const mapped = asLetters(m[0]);
+  const kind =
+    mapped && wordKind(mapped, text[starts[m.index]] ?? "", terms, dictionary);
+  if (kind) {
+    add(m.index, m.index + m[0].length, kind);
   }
 }
 
@@ -219,7 +244,7 @@ function wordHits(text, folded, starts, terms, dictionary, add) {
       continue;
     }
     if (!LETTERS.test(m[0])) {
-      letterRunHits(text, starts, m, terms, dictionary, add);
+      digitWordHits(text, starts, m, terms, dictionary, add);
     }
     // A word broken by a hyphen at the end of a line: "Staf-" then "ford".
     const next = words[i + 1];
