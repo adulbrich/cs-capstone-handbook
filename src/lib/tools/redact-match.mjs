@@ -123,7 +123,8 @@ function isTypo(word, terms, dictionary) {
     word.length < TYPO_MIN ||
     !LETTERS.test(word) ||
     dictionary.has(word) ||
-    terms.exact.has(word)
+    terms.exact.has(word) ||
+    terms.keep?.has(word)
   ) {
     return false;
   }

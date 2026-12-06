@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { findMatches } from "./redact-match.mjs";
 import { buildTerms, parseRedactRoster } from "./redact-roster.mjs";
 
 // Invented people only.
@@ -129,4 +130,16 @@ test("buildTerms adds each extra term's words and counts every term", () => {
   assert.ok(terms.exact.has("the"));
   assert.ok(terms.exact.has("quill"));
   assert.equal(terms.count, 3);
+});
+
+test("buildTerms drops the words to keep, whole and as typos", () => {
+  const people = [{ ids: [], logins: [], names: ["Will Marsh"] }];
+  const terms = buildTerms(people, "", "will\nWills");
+  assert.ok(!terms.exact.has("will"));
+  assert.ok(terms.exact.has("marsh"));
+  assert.ok(terms.keep.has("wills"));
+  assert.deepEqual(
+    findMatches("Will wills Wills Marsh", terms, new Set()).map((m) => m.word),
+    ["marsh"]
+  );
 });

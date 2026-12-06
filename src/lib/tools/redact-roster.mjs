@@ -135,16 +135,19 @@ function addLogin(terms, login) {
 
 /**
  * The terms to look for, from the roster's people and the extra-terms text
- * (one term per line, read like a name, or like a login when it holds "@"):
+ * (one term per line, read like a name, or like a login when it holds "@"),
+ * less the words in the keep text (one or more a line), which are never a
+ * name or a typo of one:
  *
  * - `exact`: words matched whole, in any case
  * - `capitalized`: two-letter words, matched only when capitalized
  * - `ids`: the ID cells, matched with no digit beside them
  * - `typo`: the letter-only words of four or more, for typo matching
  * - `literals`: whole logins and local parts, for the raw file scan
+ * - `keep`: the words kept
  * - `count`: how many terms the roster gave
  */
-export function buildTerms(people, extraText) {
+export function buildTerms(people, extraText, keepText = "") {
   const terms = {
     capitalized: new Set(),
     exact: new Set(),
@@ -169,6 +172,12 @@ export function buildTerms(people, extraText) {
     } else if (term !== "") {
       addName(terms, term);
     }
+  }
+  terms.keep = new Set(foldText(keepText).folded.split(NOT_WORD));
+  terms.keep.delete("");
+  for (const word of terms.keep) {
+    terms.exact.delete(word);
+    terms.capitalized.delete(word);
   }
   terms.typo = [...terms.exact].filter(
     (word) => word.length >= TYPO_MIN && LETTERS.test(word)
