@@ -1,0 +1,90 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { unzipSync } from "fflate";
+import {
+  blockReasons,
+  initialReview,
+  mappingCsv,
+  redactedName,
+  reviewCounts,
+  takeFiles,
+  zipFiles,
+} from "./redact-batch.mjs";
+
+const named = (...names) => names.map((name) => ({ name }));
+
+test("takeFiles takes new PDFs and skips other files and repeated names", () => {
+  const { added, skipped } = takeFiles(
+    named("a.pdf"),
+    named("b.PDF", "notes.txt", "a.pdf", "c.pdf", "c.pdf")
+  );
+  assert.deepEqual(
+    added.map((f) => f.name),
+    ["b.PDF", "c.pdf"]
+  );
+  assert.deepEqual(skipped, ["notes.txt", "a.pdf", "c.pdf"]);
+});
+
+const analysis = {
+  pages: [
+    { matches: [{ word: "ottoline" }, { word: "ottoline" }], scanned: false },
+    { matches: [{ word: "ottoline" }, { word: "934000123" }], scanned: true },
+  ],
+};
+
+test("initialReview rebuilds the scans and draws nothing", () => {
+  assert.deepEqual(initialReview(analysis), [
+    { drawn: [], rebuild: false },
+    { drawn: [], rebuild: true },
+  ]);
+});
+
+test("reviewCounts counts each page's words once, rebuilt pages, and drawn boxes", () => {
+  const review = [
+    { drawn: [[0, 0, 1, 1]], rebuild: true },
+    { drawn: [], rebuild: true },
+  ];
+  assert.deepEqual(reviewCounts(analysis, review), {
+    drawn: 1,
+    found: 3,
+    rebuilt: 2,
+  });
+});
+
+test("blockReasons lists the check's hits, the leftover pages, and the problems", () => {
+  const reasons = blockReasons({
+    hits: [{ kind: "name", page: 2, where: "text", word: "ottoline" }],
+    leftovers: [3],
+    problems: ["outline"],
+  });
+  assert.deepEqual(reasons, [
+    { page: 2, reason: "hit", where: "text", word: "ottoline" },
+    { page: 3, reason: "leftover" },
+    { page: 0, problem: "outline", reason: "problem" },
+  ]);
+  assert.deepEqual(blockReasons({ hits: [], leftovers: [], problems: [] }), []);
+});
+
+const ID = "3f1c2a9e-0b4d-4e8f-9a7b-6c5d4e3f2a1b";
+
+test("redactedName names a file by a random UUID alone", () => {
+  assert.equal(
+    redactedName(() => ID),
+    `${ID}.pdf`
+  );
+});
+
+test("mappingCsv pairs each original name with its redacted name", () => {
+  assert.equal(
+    mappingCsv([{ original: "Sprint 2, Lantern.pdf", redacted: `${ID}.pdf` }]),
+    `original_filename,redacted_filename\r\n"Sprint 2, Lantern.pdf",${ID}.pdf\r\n`
+  );
+});
+
+test("zipFiles stores each file under its redacted name, undated", () => {
+  const bytes = new Uint8Array([37, 80, 68, 70]);
+  const zip = zipFiles([{ bytes, original: "x.pdf", redacted: `${ID}.pdf` }]);
+  assert.deepEqual(Object.keys(unzipSync(zip)), [`${ID}.pdf`]);
+  assert.deepEqual([...unzipSync(zip)[`${ID}.pdf`]], [...bytes]);
+  assert.ok(!new TextDecoder().decode(zip).includes("x.pdf"));
+});

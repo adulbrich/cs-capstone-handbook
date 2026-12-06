@@ -1,0 +1,103 @@
+// The batch around the PDF redaction tool's files (#738): which picked files
+// it takes, each page's review choices, why a finished file is blocked, and
+// what the instructor downloads: the clean files under random names in one
+// ZIP, and the mapping back to the original names. Pure, so node --test
+// covers it; the page supplies the random names.
+
+import { zipSync } from "fflate";
+import { toCsv } from "./csv.mjs";
+
+const PDF_NAME = /\.pdf$/iu;
+
+/** The earliest time a ZIP entry can hold, given to every entry. */
+const ZIP_EPOCH = new Date(1980, 0, 1);
+
+/**
+ * The picked files the batch takes, after the ones it holds: `{ added,
+ * skipped }`. A file is skipped when it is not a PDF, or when its name is
+ * already in the batch, since the mapping tells files apart by name.
+ */
+export function takeFiles(held, picked) {
+  const names = new Set(held.map((file) => file.name));
+  const added = [];
+  const skipped = [];
+  for (const file of picked) {
+    if (!PDF_NAME.test(file.name) || names.has(file.name)) {
+      skipped.push(file.name);
+    } else {
+      names.add(file.name);
+      added.push(file);
+    }
+  }
+  return { added, skipped };
+}
+
+/** Each page's review before the reviewer changes it: a scan rebuilt, no box drawn. */
+export const initialReview = (analysis) =>
+  analysis.pages.map((page) => ({ drawn: [], rebuild: page.scanned }));
+
+/**
+ * What an analyzed file holds for the review's summary: `found`, the
+ * different words matched on each page, summed over its pages (a word read
+ * both in the text and by OCR counts once); `rebuilt`, the pages its review
+ * rebuilds as text; `drawn`, the boxes drawn by hand.
+ */
+export function reviewCounts(analysis, review) {
+  return {
+    drawn: review.reduce((sum, page) => sum + page.drawn.length, 0),
+    found: analysis.pages.reduce(
+      (sum, page) => sum + new Set(page.matches.map((m) => m.word)).size,
+      0
+    ),
+    rebuilt: review.filter((page) => page.rebuild).length,
+  };
+}
+
+/**
+ * Why a finished file is blocked, one reason a line, page 0 for the file
+ * itself: `{ page, reason: "hit", where, word }` for each word the check
+ * found, `{ page, reason: "leftover" }` for each page still holding a match
+ * when the rounds ran out, and `{ page: 0, reason: "problem", problem }`
+ * for what the check could not read. Empty for a clean file.
+ */
+export function blockReasons(result) {
+  return [
+    ...result.hits.map(({ page, where, word }) => ({
+      page,
+      reason: "hit",
+      where,
+      word,
+    })),
+    ...result.leftovers.map((page) => ({ page, reason: "leftover" })),
+    ...result.problems.map((problem) => ({
+      page: 0,
+      problem,
+      reason: "problem",
+    })),
+  ];
+}
+
+/** The name a clean file ships under: a random UUID, from `randomUUID`. */
+export const redactedName = (randomUUID) => `${randomUUID()}.pdf`;
+
+/** The mapping CSV: each original file name beside the name it ships under. */
+export const mappingCsv = (entries) =>
+  toCsv([
+    ["original_filename", "redacted_filename"],
+    ...entries.map(({ original, redacted }) => [original, redacted]),
+  ]);
+
+/**
+ * The ZIP of the clean files, each under its redacted name, stored rather
+ * than compressed (a PDF is compressed already) and dated ZIP_EPOCH, so
+ * the archive does not record when it was made.
+ */
+export const zipFiles = (entries) =>
+  zipSync(
+    Object.fromEntries(
+      entries.map(({ bytes, redacted }) => [
+        redacted,
+        [bytes, { level: 0, mtime: ZIP_EPOCH }],
+      ])
+    )
+  );

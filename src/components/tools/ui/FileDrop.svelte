@@ -5,6 +5,8 @@
 // way. The file is read in the browser and handed to `onfile` as
 // `{ name, text }`; nothing is uploaded. `fileName` is the file in use;
 // `action`, when set, adds a button of that name that opens the picker.
+// With `multiple`, the zone takes any number of files and hands them to
+// `onfiles` as File objects, unread, for a tool that reads bytes.
 import Button from "./Button.svelte";
 
 let {
@@ -12,7 +14,9 @@ let {
   action = "",
   fileName = "",
   label,
+  multiple = false,
   onfile,
+  onfiles,
 } = $props();
 let input;
 let dragging = $state(false);
@@ -32,7 +36,11 @@ async function take(file) {
 
 async function picked(event) {
   const picker = event.currentTarget;
-  await take(picker.files?.[0]);
+  if (multiple) {
+    onfiles([...picker.files]);
+  } else {
+    await take(picker.files?.[0]);
+  }
   // Cleared, so picking the same file again after an edit reads it again.
   picker.value = "";
 }
@@ -40,7 +48,11 @@ async function picked(event) {
 function dropped(event) {
   event.preventDefault();
   dragging = false;
-  take(event.dataTransfer?.files?.[0]);
+  if (multiple) {
+    onfiles([...(event.dataTransfer?.files ?? [])]);
+  } else {
+    take(event.dataTransfer?.files?.[0]);
+  }
 }
 </script>
 
@@ -61,11 +73,13 @@ function dropped(event) {
     {#if fileName}
       In use: <strong>{fileName}</strong>. Drop or choose another file to
       replace it.
+    {:else if multiple}
+      Drop the files here, or choose them.
     {:else}
       Drop the file here, or choose it.
     {/if}
   </span>
-  <input type="file" {accept} onchange={picked} bind:this={input} />
+  <input type="file" {accept} {multiple} onchange={picked} bind:this={input} />
   {#if error}<span class="error" role="alert">{error}</span>{/if}
 </label>
 {#if action}

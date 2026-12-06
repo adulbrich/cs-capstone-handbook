@@ -1,0 +1,185 @@
+// The wording of the PDF redaction tool (/tools/redact-pdfs/, #738): every
+// heading, label, help line, status, and warning the page shows. An
+// instructor tool, so it may name Canvas (docs/agents/tools.md). A function
+// here takes the numbers and names its sentence needs, so the page holds no
+// prose.
+
+import { plural } from "./tools-text.mjs";
+
+/** The Astro page. */
+export const page = {
+  description:
+    "Remove students' names, emails, and IDs from PDFs in your browser, and check each file before you share it.",
+  intro:
+    "Give the tool the Canvas roster and the PDFs. It finds every name, email, and ID on the roster, first names alone and misspellings included, and any number shaped like an ID; shows you each page; then removes what it found, reads each result again, and lets you download only the files that pass its check. Everything runs in this page: the roster and the PDFs never leave your browser.",
+  notice: "Its misspelling check skips English words, from the SCOWL lists,",
+  noticeLink: "under their copyright notice",
+  title: "Redact Student Names from PDFs",
+};
+
+/** The stepper's label. */
+export const stepsLabel = "Steps to redact PDFs";
+
+/** Step 1: the roster and the word lists. */
+export const rosterText = {
+  cautions: [
+    "Matching ignores case: a student named Will takes out every will. Put such words under words to keep.",
+    "A two-letter name matches only when capitalized, and a one-letter name never.",
+    "Team names stay, except a word in one that is also a student's name.",
+  ],
+  changed:
+    "Changing the roster or either word list clears the PDFs already read, since they were read for the old words.",
+  columns: ({ email, id, name }) =>
+    `${[
+      `Names from ${name.join(", ")}`,
+      email.length > 0 ? `logins from ${email.join(", ")}` : "no login column",
+      id.length > 0 ? `IDs from ${id.join(", ")}` : "no ID column",
+    ].join("; ")}.`,
+  counts: ({ people, terms }) =>
+    `${plural(people, "student")}, ${plural(terms, "word")} to look for.`,
+  drop: "Canvas roster (CSV)",
+  extra: {
+    help: "One a line: a nickname, a former name, a phone number. A line with @ is read as a login.",
+    label: "Other words to remove",
+  },
+  keep: {
+    help: "Words to leave in even where a student's name is spelled the same, such as will or mark. Separate them with spaces or new lines.",
+    label: "Words to keep",
+  },
+  lead: "The group export or the gradebook export. The tool reads the name, login, and ID columns and nothing else.",
+  summary: ({ file, people }) => `${file}: ${plural(people, "student")}`,
+  title: "Roster",
+  usedIn: "steps 2, 3, and 4",
+  waiting: "Load a roster with at least one student.",
+};
+
+/** Why a PDF could not be read, by RedactError code. */
+const UNREADABLE = {
+  empty: "It has no pages.",
+  password:
+    "It is locked with a password. Remove the password and add it again.",
+  unreadable: "It is not a PDF the tool can read.",
+};
+
+/** Step 2: the PDFs, read and searched. */
+export const filesText = {
+  drop: "PDFs",
+  engineError: (message) =>
+    `The PDF engine or OCR did not start, so no file was read: ${message}`,
+  error: (code, message) =>
+    UNREADABLE[code] ?? `It could not be read: ${message}`,
+  find: "Find the names",
+  lead: "Each page is read twice: its own text, and its image through OCR, which finds a name in a scan, a screenshot, or a picture. Allow a second or two a page.",
+  loading:
+    "Starting the PDF engine and OCR. The first time, the page downloads about 30 MB from this site.",
+  pending: "Not read yet",
+  progress: ({ at, file, n, of, pages }) =>
+    `Reading ${file}, file ${n} of ${of}: page ${at} of ${pages}.`,
+  read: ({ found, pages, scans }) =>
+    [
+      plural(pages, "page"),
+      `${plural(found, "word")} found`,
+      scans > 0 ? `${plural(scans, "scan")} to rebuild as text` : "",
+    ]
+      .filter(Boolean)
+      .join(", "),
+  remove: (name) => `Remove ${name}`,
+  skipped: (names) =>
+    `Not added: ${names.join(", ")}. Only PDFs go in, each file name once.`,
+  summary: ({ failed, read }) =>
+    failed > 0
+      ? `${plural(read, "PDF")} read, ${failed} not readable`
+      : `${plural(read, "PDF")} read`,
+  title: "PDFs",
+  usedIn: "steps 3 and 4",
+  waiting: "Read at least one PDF, and wait for the rest.",
+};
+
+/** Step 3: each page, with what will go. */
+export const reviewText = {
+  clearDrawn: (n) => `Clear ${plural(n, "drawn box", "drawn boxes")}`,
+  draw: "Drag across a page to box anything else to remove, such as a signature or a face; the buttons under a page take a drawn box out. Drawing needs a mouse, a pen, or touch.",
+  file: ({ drawn, found, name, pages, rebuilt }) =>
+    [
+      name,
+      plural(pages, "page"),
+      `${plural(found, "word")} found`,
+      rebuilt > 0 ? `${rebuilt} rebuilt` : "",
+      drawn > 0 ? `${drawn} drawn` : "",
+    ]
+      .filter(Boolean)
+      .join(", "),
+  found: "Found:",
+  hidePreview: "Hide the result",
+  image: (n) => `Page ${n} as it is, a box over each match`,
+  lead: "A box marks each match the tool will remove. A page rebuilt as text keeps its words, each where it was, and drops everything else, images included; the tool rebuilds the pages it read as scans.",
+  loading: "Drawing the pages.",
+  nothingFound: "Nothing found on this page.",
+  page: (n) => `Page ${n}`,
+  previewImage: (n) => `Page ${n} redacted`,
+  previewLoading: "Redacting this file for the preview.",
+  rebuild: "Rebuild this page as text",
+  removeBox: (n) => `Take out drawn box ${n}`,
+  showPreview: "Show the result",
+  summary: ({ drawn, files }) =>
+    drawn > 0
+      ? `${plural(files, "PDF")} reviewed, ${plural(drawn, "box", "boxes")} drawn`
+      : `${plural(files, "PDF")} reviewed`,
+  title: "Review each page",
+};
+
+/** Where the check found a word, by the place `checkPdf` names. */
+const WHERE = {
+  file: "the file's bytes",
+  image: "an image",
+  text: "the text",
+};
+
+/** A place `checkPdf` names in words: "info Author" is a document field. */
+const where = (place) =>
+  WHERE[place] ??
+  (place.startsWith("info ")
+    ? `the document's ${place.slice(5)} field`
+    : place);
+
+/** Step 4: redact, check, download. */
+export const finishText = {
+  blocked: "Blocked",
+  blockedNote: (n) =>
+    `${plural(n, "file")} blocked, and left out of the ZIP and the mapping. Review the pages named, then redact again.`,
+  changes:
+    "Besides the matches, each redacted file loses what could hide a name: its metadata, bookmarks, attachments, links, and form fields. Comments and form entries are drawn into the page before the redaction, hidden layers are shown, and each page shows its full area, crop removed.",
+  changesTitle: "What else changes",
+  clean: "Passed the check",
+  lead: "The tool removes every match and every drawn box, reads the result again by text and by OCR, and removes anything it still finds, up to three rounds. Then a second PDF reader checks the finished file on its own. Only a file that passes goes in the ZIP.",
+  mapping: "Download the mapping (CSV)",
+  mappingFile: "redacted-pdfs-mapping.csv",
+  mappingWarning:
+    "The mapping pairs each original file name with its new name, and an original name can be a student's. Keep it with the roster; share only the ZIP.",
+  pending: "Not redacted yet",
+  progress: ({ file, n, of }) =>
+    `Redacting and checking ${file}, file ${n} of ${of}.`,
+  reason: (item) => {
+    if (item.reason === "leftover") {
+      return `Page ${item.page}: a match was still there after three rounds.`;
+    }
+    if (item.reason === "problem") {
+      return `The check could not read part of the file: ${item.problem}.`;
+    }
+    return item.page > 0
+      ? `Page ${item.page}: "${item.word}" in ${where(item.where)}.`
+      : `"${item.word}" in ${where(item.where)}.`;
+  },
+  failed: (message) => `Redaction stopped: ${message}`,
+  review: (n) => `Review page ${n}`,
+  run: "Redact and check",
+  runChanged: "Redact and check the rest",
+  summary: ({ blocked, clean }) =>
+    blocked > 0
+      ? `${plural(clean, "PDF")} passed, ${blocked} blocked`
+      : `${plural(clean, "PDF")} passed`,
+  title: "Redact, check, and download",
+  waiting: "Redact the files, then download.",
+  zip: (n) => `Download ${plural(n, "redacted PDF")} (ZIP)`,
+  zipFile: "redacted-pdfs.zip",
+};
