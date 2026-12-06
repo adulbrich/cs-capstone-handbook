@@ -53,14 +53,28 @@ export function textBoxes(page, matches) {
 }
 
 /**
- * The boxes and matches OCR found: `lines` holds each line's words as
- * `{ text, bbox: { x0, y0, x1, y1 } }` in raster pixels. Each line is matched
- * as one string, so a phone number split over words still matches; every
- * word a match touches is boxed whole, through `toPage` (pixels to page
- * space), grown by `pad` points on each side.
+ * The function mapping a box in a rendered page's pixels to page space,
+ * from `renderPage`'s `x`, `y`, and `scale`.
  */
-export function ocrBoxes(lines, terms, dictionary, toPage, pad) {
-  const boxes = [];
+export const pixelsToPage =
+  ({ x, y, scale }) =>
+  ([x0, y0, x1, y1]) => [
+    (x0 + x) / scale,
+    (y0 + y) / scale,
+    (x1 + x) / scale,
+    (y1 + y) / scale,
+  ];
+
+/**
+ * OCR's lines with each word marked: `lines` holds each line's words as
+ * `{ text, bbox: { x0, y0, x1, y1 } }` in raster pixels. Each line is matched
+ * as one string, so a phone number split over words still matches. Gives
+ * the lines again as `{ text, box, redact }` words, `box` in page space
+ * through `toPage`, `redact` true for every word a match touches; and the
+ * matches.
+ */
+export function ocrLines(lines, terms, dictionary, toPage) {
+  const marked = [];
   const matches = [];
   for (const words of lines) {
     let text = "";
@@ -69,16 +83,33 @@ export function ocrBoxes(lines, terms, dictionary, toPage, pad) {
       text = text ? `${text} ${w.text}` : w.text;
       return [start, text.length];
     });
-    for (const match of findMatches(text, terms, dictionary)) {
-      matches.push(match);
-      for (const [i, [from, to]] of spans.entries()) {
-        if (from < match.end && to > match.start) {
-          const { x0, y0, x1, y1 } = words[i].bbox;
-          const [a, b, c, d] = toPage([x0, y0, x1, y1]);
-          boxes.push([a - pad, b - pad, c + pad, d + pad]);
-        }
-      }
-    }
+    const found = findMatches(text, terms, dictionary);
+    matches.push(...found);
+    marked.push(
+      words.map((word, i) => {
+        const [from, to] = spans[i];
+        const { x0, y0, x1, y1 } = word.bbox;
+        return {
+          box: toPage([x0, y0, x1, y1]),
+          redact: found.some((m) => from < m.end && to > m.start),
+          text: word.text,
+        };
+      })
+    );
   }
-  return { boxes, matches };
+  return { lines: marked, matches };
+}
+
+/**
+ * The boxes and matches OCR found, for a page that keeps its layout: each
+ * word a match touches, boxed whole in page space and grown by `pad`
+ * points on each side.
+ */
+export function ocrBoxes(lines, terms, dictionary, toPage, pad) {
+  const marked = ocrLines(lines, terms, dictionary, toPage);
+  const boxes = marked.lines
+    .flat()
+    .filter((word) => word.redact)
+    .map(({ box: [a, b, c, d] }) => [a - pad, b - pad, c + pad, d + pad]);
+  return { boxes, matches: marked.matches };
 }

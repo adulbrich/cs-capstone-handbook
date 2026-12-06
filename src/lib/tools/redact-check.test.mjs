@@ -33,7 +33,7 @@ const normalized = normalizePdf(mupdf, buildFixture(mupdf));
 const doc = openPdf(mupdf, normalized);
 const boxes = Array.from({ length: doc.countPages() }, (_, i) => {
   const page = readPage(doc, i);
-  return textBoxes(page, findMatches(page.text, terms, dictionary));
+  return { boxes: textBoxes(page, findMatches(page.text, terms, dictionary)) };
 });
 const redacted = redactPdf(mupdf, normalized, boxes);
 

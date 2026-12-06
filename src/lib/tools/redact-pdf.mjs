@@ -16,8 +16,17 @@ export class RedactError extends Error {
   }
 }
 
-/** Keep the spaces as drawn, and read text outside the crop box too. */
-const TEXT_OPTIONS = "preserve-whitespace,clip=no";
+/**
+ * Keep the spaces as drawn, read text outside the crop box too, and report
+ * image blocks, for the scanned-page test.
+ */
+const TEXT_OPTIONS = "preserve-whitespace,preserve-images,clip=no";
+
+/** A page with fewer characters than this has no text layer to speak of. */
+const TEXT_LAYER_MIN = 20;
+
+/** Images covering this share of a page make it a scan, text layer or not. */
+const SCAN_COVER = 0.85;
 
 /** The keys a redacted page keeps; every other page key is dropped. */
 const PAGE_KEEP = new Set([
@@ -125,11 +134,19 @@ export function normalizePdf(mupdf, bytes) {
   return normalized;
 }
 
+/** The area of `box` inside `bounds`. */
+function areaWithin([x0, y0, x1, y1], [bx0, by0, bx1, by1]) {
+  const width = Math.min(x1, bx1) - Math.max(x0, bx0);
+  const height = Math.min(y1, by1) - Math.max(y0, by0);
+  return width > 0 && height > 0 ? width * height : 0;
+}
+
 /**
  * One page's text as MuPDF reads it: `text`, one line per "\n", with
  * `quads`, eight numbers per text unit, all zero for a line break. Units and
  * quads are in page space: points, origin at the page's top left, y down,
- * rotation applied. `bounds` is the page's box in the same space.
+ * rotation applied. `bounds` is the page's box in the same space and
+ * `imageCover` the share of it images cover, at most 1.
  */
 export function readPage(doc, index) {
   const page = doc.loadPage(index);
@@ -137,6 +154,7 @@ export function readPage(doc, index) {
   const stext = page.toStructuredText(TEXT_OPTIONS);
   let text = "";
   const quads = [];
+  let imageArea = 0;
   stext.walk({
     endLine() {
       text += "\n";
@@ -148,10 +166,32 @@ export function readPage(doc, index) {
         quads.push(...quad);
       }
     },
+    onImageBlock(bbox) {
+      imageArea += areaWithin(bbox, bounds);
+    },
   });
   stext.destroy();
   page.destroy();
-  return { bounds, quads: Float32Array.from(quads), text };
+  const pageArea = areaWithin(bounds, bounds);
+  return {
+    bounds,
+    imageCover: pageArea > 0 ? Math.min(1, imageArea / pageArea) : 0,
+    quads: Float32Array.from(quads),
+    text,
+  };
+}
+
+/**
+ * Whether a page read by `readPage` is a scan, which the tool rebuilds as
+ * text by default: it has images, and either almost no text of its own or
+ * images over nearly all of it (a scan with a hidden text layer).
+ */
+export function isScannedPage({ text, imageCover }) {
+  if (imageCover === 0) {
+    return false;
+  }
+  const characters = text.replace(/\s/gu, "").length;
+  return characters < TEXT_LAYER_MIN || imageCover >= SCAN_COVER;
 }
 
 /**
@@ -203,45 +243,172 @@ function keepPageKeys(doc) {
   }
 }
 
+/** WinAnsi codes for the characters outside Latin-1 that WinAnsi has. */
+const WIN_ANSI = new Map([
+  ["\u20ac", 0x80],
+  ["\u201a", 0x82],
+  ["\u0192", 0x83],
+  ["\u201e", 0x84],
+  ["\u2026", 0x85],
+  ["\u2020", 0x86],
+  ["\u2021", 0x87],
+  ["\u02c6", 0x88],
+  ["\u2030", 0x89],
+  ["\u0160", 0x8a],
+  ["\u2039", 0x8b],
+  ["\u0152", 0x8c],
+  ["\u017d", 0x8e],
+  ["\u2018", 0x91],
+  ["\u2019", 0x92],
+  ["\u201c", 0x93],
+  ["\u201d", 0x94],
+  ["\u2022", 0x95],
+  ["\u2013", 0x96],
+  ["\u2014", 0x97],
+  ["\u02dc", 0x98],
+  ["\u2122", 0x99],
+  ["\u0161", 0x9a],
+  ["\u203a", 0x9b],
+  ["\u0153", 0x9c],
+  ["\u017e", 0x9e],
+  ["\u0178", 0x9f],
+]);
+
+/** A character's WinAnsi code, with "?" for one WinAnsi lacks. */
+function winAnsi(char) {
+  const code = char.codePointAt(0);
+  if ((code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff)) {
+    return code;
+  }
+  return WIN_ANSI.get(char) ?? 0x3f;
+}
+
+const fixed = (n) => Number(n.toFixed(2));
+
 /**
- * The normalized PDF with everything under each box removed: text, image
- * pixels, and line art the box covers (or touches, on `touchedPages`).
- * `boxesByPage[i]` holds page `i`'s boxes in page space. A black box marks
- * each one unless `blackBoxes` is false, which the check uses to read what
- * is left beneath. Only the pages go into the new file: no metadata,
- * outline, form, attachment, annotation, or tag survives.
+ * The content stream of a page rebuilt from OCR `lines`, each an array of
+ * `{ text, box, redact }` words with boxes in page space: every kept word
+ * set in Helvetica at its box, stretched to the box's width, and a black
+ * box where each redacted word was, unless `blackBoxes` is false.
+ * `advance(char)` is a character's width at size 1. `height` is the page's,
+ * since PDF y runs up.
  */
-export function redactPdf(
-  mupdf,
-  bytes,
-  boxesByPage,
-  { blackBoxes = true, touchedPages = [] } = {}
-) {
-  const doc = openPdf(mupdf, bytes);
-  const touched = new Set(touchedPages);
-  for (const [index, boxes] of boxesByPage.entries()) {
-    const valid = (boxes ?? []).filter(finiteBox);
-    if (valid.length === 0) {
+export function rebuiltContent(lines, height, advance, blackBoxes) {
+  let content = "";
+  for (const words of lines) {
+    if (words.length === 0) {
       continue;
     }
-    const page = doc.loadPage(index);
-    for (const box of valid) {
-      page.createAnnotation("Redact").setRect(box);
+    const top = Math.min(...words.map((w) => w.box[1]));
+    const bottom = Math.max(...words.map((w) => w.box[3]));
+    const size = Math.max(4, (bottom - top) * 0.9);
+    const baseline = fixed(height - (bottom - size * 0.15));
+    for (const { text, box, redact } of words) {
+      const [x0, y0, x1, y1] = box;
+      if (redact) {
+        if (blackBoxes) {
+          content += `0 g ${fixed(x0 - 1)} ${fixed(height - y1 - 1)} ${fixed(x1 - x0 + 2)} ${fixed(y1 - y0 + 2)} re f\n`;
+        }
+        continue;
+      }
+      const chars = [...text];
+      const natural = chars.reduce((sum, c) => sum + advance(c), 0) * size;
+      const stretch =
+        natural > 0
+          ? Math.min(400, Math.max(25, ((x1 - x0) / natural) * 100))
+          : 100;
+      const hex = chars
+        .map((c) => winAnsi(c).toString(16).padStart(2, "0"))
+        .join("");
+      content += `BT /F1 ${fixed(size)} Tf ${fixed(stretch)} Tz 1 0 0 1 ${fixed(x0)} ${baseline} Tm <${hex}> Tj ET\n`;
     }
-    page.applyRedactions(
-      blackBoxes,
-      mupdf.PDFPage.REDACT_IMAGE_PIXELS,
-      touched.has(index)
-        ? mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_TOUCHED
-        : mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED,
-      mupdf.PDFPage.REDACT_TEXT_REMOVE
-    );
-    page.destroy();
+  }
+  return content;
+}
+
+/** Applies one kept page's boxes, removing what lies under them. */
+function applyBoxes(
+  mupdf,
+  doc,
+  index,
+  { boxes = [], touched = false },
+  blackBoxes
+) {
+  const valid = boxes.filter(finiteBox);
+  if (valid.length === 0) {
+    return;
+  }
+  const page = doc.loadPage(index);
+  for (const box of valid) {
+    page.createAnnotation("Redact").setRect(box);
+  }
+  page.applyRedactions(
+    blackBoxes,
+    mupdf.PDFPage.REDACT_IMAGE_PIXELS,
+    touched
+      ? mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_TOUCHED
+      : mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED,
+    mupdf.PDFPage.REDACT_TEXT_REMOVE
+  );
+  page.destroy();
+}
+
+/**
+ * The normalized PDF redacted page by page, as `pages[i]` says:
+ *
+ * - `{ boxes, touched }` keeps the page and removes everything under each
+ *   box (page space): text, image pixels, and line art the box covers, or
+ *   touches when `touched` is true.
+ * - `{ rebuild: lines }` replaces the page with the text of OCR `lines`
+ *   (see `rebuiltContent`): no image or drawing of the original survives.
+ *
+ * A page with no entry is kept whole. A black box marks each redaction
+ * unless `blackBoxes` is false, which the check uses to read what is left
+ * beneath. Only the pages go into the new file: no metadata, outline, form,
+ * attachment, annotation, or tag survives.
+ */
+export function redactPdf(mupdf, bytes, pages, { blackBoxes = true } = {}) {
+  const doc = openPdf(mupdf, bytes);
+  for (const [index, plan] of pages.entries()) {
+    if (plan && !plan.rebuild) {
+      applyBoxes(mupdf, doc, index, plan, blackBoxes);
+    }
   }
   const out = new mupdf.PDFDocument();
   const map = out.newGraftMap();
+  const font = new mupdf.Font("Helvetica");
+  const helvetica = out.addSimpleFont(font, "Latin");
+  const advance = (char) =>
+    font.advanceGlyph(font.encodeCharacter(char.codePointAt(0)), 0);
   for (let i = 0; i < doc.countPages(); i += 1) {
-    map.graftPage(-1, doc, i);
+    const lines = pages[i]?.rebuild;
+    if (lines) {
+      const page = doc.loadPage(i);
+      const [x0, y0, x1, y1] = page.getBounds();
+      page.destroy();
+      const content = rebuiltContent(
+        lines.map((words) =>
+          words.map((w) => ({
+            ...w,
+            box: [w.box[0] - x0, w.box[1] - y0, w.box[2] - x0, w.box[3] - y0],
+          }))
+        ),
+        y1 - y0,
+        advance,
+        blackBoxes
+      );
+      out.insertPage(
+        -1,
+        out.addPage(
+          [0, 0, x1 - x0, y1 - y0],
+          0,
+          { Font: { F1: helvetica } },
+          content
+        )
+      );
+    } else {
+      map.graftPage(-1, doc, i);
+    }
   }
   keepPageKeys(out);
   return takeBytes(out.saveToBuffer("garbage=4,compress,clean,sanitize"));

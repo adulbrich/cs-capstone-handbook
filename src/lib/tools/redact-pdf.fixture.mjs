@@ -175,3 +175,29 @@ export function buildFixture(mupdf) {
   buffer.destroy();
   return bytes;
 }
+
+/**
+ * A two-page scan: each page one image over the whole page, the first with
+ * a hidden text layer naming the student, as a scanner's OCR leaves.
+ */
+export function buildScanned(mupdf) {
+  const doc = new mupdf.PDFDocument();
+  const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const scan = doc.addImage(grayImage(mupdf, 200));
+  const resources = { Font: { F1: helv }, XObject: { Im1: scan } };
+  const paint = "q 612 0 0 792 0 0 cm /Im1 Do Q\n";
+  doc.insertPage(
+    -1,
+    doc.addPage(
+      [0, 0, 612, 792],
+      0,
+      resources,
+      `${paint}3 Tr ${text(72, 700, `Scanned page by ${STUDENT.first}`)}`
+    )
+  );
+  doc.insertPage(-1, doc.addPage([0, 0, 612, 792], 0, resources, paint));
+  const buffer = doc.saveToBuffer("");
+  const bytes = buffer.asUint8Array().slice();
+  buffer.destroy();
+  return bytes;
+}

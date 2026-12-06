@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ocrBoxes, textBoxes } from "./redact-boxes.mjs";
+import {
+  ocrBoxes,
+  ocrLines,
+  pixelsToPage,
+  textBoxes,
+} from "./redact-boxes.mjs";
 
 const terms = {
   capitalized: new Set(),
@@ -78,4 +83,18 @@ test("ocrBoxes boxes every word a match touches, mapped to the page", () => {
     matches.map((m) => m.kind),
     ["name", "name", "phone"]
   );
+});
+
+test("ocrLines marks each word a match touches and keeps the others", () => {
+  const lines = [
+    [word("Ottoline", 0, 0, 80, 20), word("wrote", 90, 0, 140, 20)],
+  ];
+  const toPage = pixelsToPage({ scale: 2, x: 10, y: 0 });
+  const { lines: marked } = ocrLines(lines, terms, dictionary, toPage);
+  assert.deepEqual(marked, [
+    [
+      { box: [5, 0, 45, 10], redact: true, text: "Ottoline" },
+      { box: [50, 0, 75, 10], redact: false, text: "wrote" },
+    ],
+  ]);
 });

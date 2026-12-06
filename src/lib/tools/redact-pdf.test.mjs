@@ -3,8 +3,14 @@ import { test } from "node:test";
 import * as mupdf from "mupdf";
 import { textBoxes } from "./redact-boxes.mjs";
 import { findMatches } from "./redact-match.mjs";
-import { buildFixture, KEPT, STUDENT } from "./redact-pdf.fixture.mjs";
 import {
+  buildFixture,
+  buildScanned,
+  KEPT,
+  STUDENT,
+} from "./redact-pdf.fixture.mjs";
+import {
+  isScannedPage,
   normalizePdf,
   openPdf,
   RedactError,
@@ -55,12 +61,14 @@ function allObjects(bytes) {
   return parts.join("\n");
 }
 
-/** The boxes over every match the PDF's own text gives, page by page. */
+/** A plan boxing every match the PDF's own text gives, page by page. */
 function textMatchBoxes(bytes) {
   const doc = openPdf(mupdf, bytes);
   return Array.from({ length: doc.countPages() }, (_, i) => {
     const page = readPage(doc, i);
-    return textBoxes(page, findMatches(page.text, terms, dictionary));
+    return {
+      boxes: textBoxes(page, findMatches(page.text, terms, dictionary)),
+    };
   });
 }
 
@@ -171,7 +179,7 @@ test("redactPdf drops an image no page draws", () => {
 
 test("redactPdf erases image pixels under a box and only there", () => {
   // The image fills 72 to 272 across and 192 to 292 down, in points.
-  const boxes = [[[100, 200, 140, 240]]];
+  const boxes = [{ boxes: [[100, 200, 140, 240]] }];
   const out = redactPdf(mupdf, normalized, boxes, { blackBoxes: false });
   const before = renderPage(mupdf, openPdf(mupdf, normalized), 0, 72);
   const after = renderPage(mupdf, openPdf(mupdf, out), 0, 72);
@@ -181,7 +189,7 @@ test("redactPdf erases image pixels under a box and only there", () => {
 });
 
 test("redactPdf draws a black box unless told not to", () => {
-  const boxes = [[[300, 300, 400, 340]]];
+  const boxes = [{ boxes: [[300, 300, 400, 340]] }];
   const boxed = renderPage(
     mupdf,
     openPdf(mupdf, redactPdf(mupdf, normalized, boxes)),
@@ -205,4 +213,51 @@ test("renderPage reports the size and origin a pixel maps back through", () => {
     [rotated.width, rotated.height, rotated.x, rotated.y, rotated.scale],
     [1584, 1224, 0, 0, 2]
   );
+});
+
+const scanned = normalizePdf(mupdf, buildScanned(mupdf));
+
+test("isScannedPage reads a page's image cover and its text layer", () => {
+  const doc = openPdf(mupdf, normalized);
+  const text = readPage(doc, 0);
+  assert.ok(text.imageCover > 0.04 && text.imageCover < 0.05);
+  assert.equal(isScannedPage(text), false);
+  assert.equal(isScannedPage(readPage(doc, 1)), false, "no image");
+  const scan = openPdf(mupdf, scanned);
+  const layered = readPage(scan, 0);
+  assert.equal(layered.imageCover, 1);
+  assert.ok(layered.text.includes(STUDENT.first), "the hidden layer");
+  assert.equal(isScannedPage(layered), true);
+  assert.equal(isScannedPage(readPage(scan, 1)), true);
+});
+
+const ocrWord = (text, x0, redact) => ({
+  box: [x0, 100, x0 + text.length * 7, 116],
+  redact,
+  text,
+});
+
+test("redactPdf rebuilds a scanned page as text, a box where each name was", () => {
+  const lines = [
+    [
+      ocrWord("Scanned", 72, false),
+      ocrWord("by", 130, false),
+      ocrWord(STUDENT.first, 150, true),
+    ],
+    [{ ...ocrWord("Jos\u00e9\u2019s", 72, false), box: [72, 130, 120, 146] }],
+  ];
+  const out = redactPdf(mupdf, scanned, [{ rebuild: lines }, { rebuild: [] }]);
+  const doc = openPdf(mupdf, out);
+  const page = readPage(doc, 0);
+  assert.ok(page.text.includes("Scanned"));
+  assert.ok(page.text.includes("Jos\u00e9\u2019s"));
+  assert.ok(!page.text.includes(STUDENT.first));
+  assert.equal(page.imageCover, 0);
+  const first = page.quads.subarray(page.text.indexOf("Scanned") * 8);
+  assert.ok(Math.abs(first[0] - 72) < 1, `starts at ${first[0]}`);
+  assert.ok(first[1] > 95 && first[5] < 121, "within its line");
+  assert.ok(!allObjects(out).includes(STUDENT.first));
+  assert.equal(readPage(doc, 1).text, "");
+  const rendered = renderPage(mupdf, doc, 0, 72);
+  assert.equal(pixelAt(rendered, 175, 108), 0);
 });
