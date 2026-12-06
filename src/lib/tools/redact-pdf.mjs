@@ -8,7 +8,12 @@
 // content the redaction removes.
 
 import { textBand } from "./redact-boxes.mjs";
-import { plainMarks } from "./redact-marks.mjs";
+import {
+  concatBytes,
+  mayHoldMarks,
+  mayShowText,
+  plainMarks,
+} from "./redact-marks.mjs";
 
 /** Why a PDF cannot be redacted: `code` is "password", "unreadable", or "empty". */
 export class RedactError extends Error {
@@ -185,17 +190,8 @@ export function stripJpeg(bytes) {
     return bytes;
   }
   const pieces = jpegPieces(bytes);
-  const length = pieces?.reduce((sum, piece) => sum + piece.length, 0) ?? 0;
-  if (!pieces || length === bytes.length) {
-    return bytes;
-  }
-  const out = new Uint8Array(length);
-  let at = 0;
-  for (const piece of pieces) {
-    out.set(piece, at);
-    at += piece.length;
-  }
-  return out;
+  const out = pieces ? concatBytes(pieces) : bytes;
+  return out.length === bytes.length ? bytes : out;
 }
 
 /** Whether `obj`, a stream, is a JPEG and nothing else: DCTDecode its only filter. */
@@ -230,18 +226,14 @@ function dropAttached(doc) {
   }
 }
 
-/** A content stream's marked-content operators with properties, as bytes might hold them. */
-const MARKS = /BDC|DP/u;
-const LATIN1 = new TextDecoder("latin1");
-
 /**
  * A content stream's bytes with its marked content plain (`plainMarks`), or
- * a RedactError when it does not parse and may hold marked content: what
- * that holds could not be removed.
+ * a RedactError when it does not parse and may hold marked content
+ * (`mayHoldMarks`): what that holds could not be removed.
  */
 function plainStream(bytes) {
   const plain = plainMarks(bytes);
-  if (plain === null && MARKS.test(LATIN1.decode(bytes))) {
+  if (plain === null && mayHoldMarks(bytes)) {
     throw new RedactError("unreadable");
   }
   return plain ?? bytes;
@@ -249,28 +241,22 @@ function plainStream(bytes) {
 
 /** Writes a stream object's content plain, when that changes it. */
 function writePlain(ref) {
-  const bytes = ref.readStream().asUint8Array();
+  const bytes = takeBytes(ref.readStream());
   const plain = plainStream(bytes);
   if (plain !== bytes) {
     ref.writeStream(plain);
   }
 }
 
+const NEWLINE = Uint8Array.of(0x0a);
+
 /** An array of content streams joined into one, as a reader runs them. */
 function joinedContent(contents) {
-  const streams = Array.from({ length: contents.length }, (_, i) =>
-    contents.get(i)
-  )
-    .filter((part) => part.isStream())
-    .map((part) => part.readStream().asUint8Array());
-  const out = new Uint8Array(streams.reduce((sum, b) => sum + b.length + 1, 0));
-  let at = 0;
-  for (const stream of streams) {
-    out.set(stream, at);
-    out[at + stream.length] = 0x0a;
-    at += stream.length + 1;
-  }
-  return out;
+  return concatBytes(
+    Array.from({ length: contents.length }, (_, i) => contents.get(i))
+      .filter((part) => part.isStream())
+      .flatMap((part) => [takeBytes(part.readStream()), NEWLINE])
+  );
 }
 
 /**
@@ -297,9 +283,46 @@ function plainPages(doc) {
 
 /** Whether `obj` has the name `value` under `key`. */
 const named = (obj, key, value) => {
-  const name = obj.get(key);
-  return name.isName() && name.asName() === value;
+  const name = obj.isDictionary() && obj.get(key);
+  return Boolean(name?.isName()) && name.asName() === value;
 };
+
+/** A PDF dictionary's values or an array's elements, as an array: none for anything else. */
+function values(obj) {
+  const out = [];
+  // biome-ignore lint/complexity/noForEach: a PDF dictionary has no iterator; forEach is MuPDF's only walk over one.
+  obj.forEach((value) => {
+    out.push(value);
+  });
+  return out;
+}
+
+/** A Type3 font's glyphs with their marked content plain, and its resources (`plainResources`). */
+function plainType3(font) {
+  for (const glyph of values(font.get("CharProcs"))) {
+    if (glyph.isStream()) {
+      writePlain(glyph);
+    }
+  }
+  plainResources(font.get("Resources"));
+}
+
+/**
+ * A resource dictionary without the property lists marked content names,
+ * and each Type3 font written in it directly, not as an object of its own,
+ * plain (`plainType3`): the walk over the document's objects misses those.
+ */
+function plainResources(resources) {
+  if (!resources.isDictionary()) {
+    return;
+  }
+  resources.delete("Properties");
+  for (const font of values(resources.get("Font"))) {
+    if (!font.isIndirect() && named(font, "Subtype", "Type3")) {
+      plainType3(font);
+    }
+  }
+}
 
 /**
  * Every content stream of `doc` with its marked content plain: each
@@ -314,21 +337,13 @@ function plainMarkedContent(doc) {
     if (!obj.isDictionary()) {
       continue;
     }
-    const resources = obj.get("Resources");
-    if (resources.isDictionary()) {
-      resources.delete("Properties");
-    }
+    plainResources(obj.get("Resources"));
     const pattern = obj.get("PatternType").asNumber() === 1;
     if (ref.isStream() && (named(obj, "Subtype", "Form") || pattern)) {
       writePlain(ref);
     }
     if (named(obj, "Subtype", "Type3")) {
-      // biome-ignore lint/complexity/noForEach: a PDF dictionary has no iterator; forEach is MuPDF's only walk over one.
-      obj.get("CharProcs").forEach((glyph) => {
-        if (glyph.isStream()) {
-          writePlain(glyph);
-        }
-      });
+      plainType3(obj);
     }
   }
 }
@@ -424,11 +439,53 @@ function paintedLayers(mupdf, page, bounds) {
 }
 
 /**
+ * Whether `resources`, a resource dictionary, hold text where MuPDF's
+ * redaction does not go: in a soft mask's group or a tiling pattern, or
+ * in a form either draws. The redaction reaches a form drawn on the page
+ * itself, so the walk goes into one only for the resources it names.
+ * `hidden` says `resources` are already inside a mask or pattern; `seen`
+ * holds each stream looked at, by number and `hidden`, as a reference
+ * cycle can bring one back.
+ */
+function holdsHiddenText(resources, hidden, seen) {
+  if (!resources.isDictionary()) {
+    return false;
+  }
+  const holds = (stream, inside) => {
+    const key = `${stream.asIndirect()} ${inside}`;
+    if (!stream.isStream() || seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return (
+      (inside && mayShowText(takeBytes(stream.readStream()))) ||
+      holdsHiddenText(stream.get("Resources"), inside, seen)
+    );
+  };
+  return (
+    values(resources.get("XObject")).some(
+      (form) => named(form, "Subtype", "Form") && holds(form, hidden)
+    ) ||
+    values(resources.get("ExtGState")).some((state) => {
+      const mask = state.isDictionary() && state.get("SMask");
+      return mask?.isDictionary() && holds(mask.get("G"), true);
+    }) ||
+    values(resources.get("Pattern")).some(
+      (pattern) =>
+        pattern.isStream() &&
+        pattern.get("PatternType").asNumber() === 1 &&
+        holds(pattern, true)
+    )
+  );
+}
+
+/**
  * One page's text as MuPDF reads it: `text`, one line per "\n", with
  * `quads`, eight numbers per text unit, all zero for a line break. Units and
  * quads are in the page's own space (top-left origin, rotation applied), as
  * `bounds` is. `imageCover` and `glyphsShown` say what the page paints, for
- * the scanned-page test.
+ * the scanned-page test, and `unreachableText` whether its resources hold
+ * text where the redaction does not go (`holdsHiddenText`).
  */
 export function readPage(mupdf, doc, index) {
   const page = doc.loadPage(index);
@@ -451,7 +508,14 @@ export function readPage(mupdf, doc, index) {
   stext.destroy();
   const painted = paintedLayers(mupdf, page, bounds);
   page.destroy();
-  return { bounds, ...painted, quads: Float32Array.from(quads), text };
+  const resources = doc.findPage(index).getInheritable("Resources");
+  return {
+    bounds,
+    ...painted,
+    quads: Float32Array.from(quads),
+    text,
+    unreachableText: holdsHiddenText(resources, false, new Set()),
+  };
 }
 
 /**

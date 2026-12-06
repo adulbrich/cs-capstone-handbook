@@ -403,6 +403,7 @@ async function redactAll() {
         leftovers: [],
         problems: [],
         stopped: error.message,
+        unreachable: [],
       };
     }
     const now = files.find((f) => f.id === entry.id);

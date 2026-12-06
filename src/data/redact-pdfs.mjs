@@ -155,7 +155,7 @@ export const finishText = {
   blockedNote: (n) =>
     `${plural(n, "file")} blocked, and left out of the ZIP and the mapping. Review the pages named, then redact again.`,
   changes:
-    "Besides the matches, each redacted file loses what could hide a name: its metadata, bookmarks, attachments, links, and form fields. Comments and form entries are drawn into the page before the redaction, hidden layers are shown, and each page shows its full area, crop removed.",
+    "Besides the matches, each redacted file loses what could hide a name: its metadata, bookmarks, attachments, links, form fields, and tags, alternate text included. Comments and form entries are drawn into the page before the redaction, hidden layers are shown, and each page shows its full area, crop removed.",
   changesTitle: "What else changes",
   clean: "Passed the check",
   lead: (rounds) =>
@@ -170,6 +170,9 @@ export const finishText = {
   reason: (item, rounds) => {
     if (item.reason === "leftover") {
       return `Page ${item.page}: a match, or a piece of one, was still there after ${plural(rounds, "round")}.`;
+    }
+    if (item.reason === "unreachable") {
+      return `Page ${item.page}: text drawn inside a mask or a pattern, which the redaction cannot reach. Rebuild the page as text.`;
     }
     if (item.reason === "problem") {
       return `The check found what a redacted file should not hold, or could not read it: ${item.problem}.`;

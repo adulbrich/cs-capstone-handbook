@@ -6,6 +6,7 @@ import { checkPdf } from "./redact-check.mjs";
 import {
   buildFixture,
   buildScanned,
+  buildUnreachable,
   KEPT,
   STUDENT,
 } from "./redact-pdf.fixture.mjs";
@@ -403,4 +404,55 @@ test("finishFile gives no bytes for a file the check does not pass", async () =>
   );
   assert.equal(result.bytes, null);
   assert.deepEqual(result.hits, [hit]);
+});
+
+test("finishFile blocks a kept page drawing a name the redaction cannot reach, and passes it rebuilt", async () => {
+  const run = services();
+  const unreachable = buildUnreachable(mupdf);
+  const analysis = await analyzeFile(run, unreachable, terms, dictionary);
+  const kept = await finishFile(
+    run,
+    analysis,
+    planFile(analysis),
+    terms,
+    dictionary
+  );
+  assert.deepEqual(
+    { ...kept, rounds: undefined },
+    {
+      bytes: null,
+      hits: [],
+      leftovers: [],
+      problems: [],
+      rounds: undefined,
+      unreachable: [1, 2],
+    }
+  );
+  const rebuild = [
+    { drawn: [], rebuild: true },
+    { drawn: [], rebuild: true },
+  ];
+  const rebuilt = await finishFile(
+    run,
+    analysis,
+    planFile(analysis, rebuild),
+    terms,
+    dictionary
+  );
+  assert.deepEqual(rebuilt.unreachable, []);
+  assert.ok(rebuilt.bytes, "the rebuilt pages pass");
+  const others = buildTerms(
+    [{ ids: [], logins: [], names: ["Wexford, Bramble"] }],
+    ""
+  );
+  const unmatched = await analyzeFile(run, unreachable, others, dictionary);
+  const clean = await finishFile(
+    run,
+    unmatched,
+    planFile(unmatched),
+    others,
+    dictionary
+  );
+  assert.deepEqual(clean.unreachable, []);
+  assert.ok(clean.bytes, "a page with nothing to remove stays as it is");
 });

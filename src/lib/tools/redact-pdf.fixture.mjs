@@ -232,6 +232,69 @@ export function buildSlides(mupdf) {
   return bytes;
 }
 
+/**
+ * Two pages that each say "A short report" and draw the student's name
+ * where MuPDF's redaction does not reach: the first inside a soft mask,
+ * the second inside a tiling pattern. The name is in two-byte glyph codes,
+ * so no stream holds it as text.
+ */
+export function buildUnreachable(mupdf) {
+  const doc = new mupdf.PDFDocument();
+  const font = new mupdf.Font("Helvetica");
+  const fonts = {
+    F1: doc.addSimpleFont(font, "Latin"),
+    F2: doc.addFont(font),
+  };
+  const codes = [...`${STUDENT.first} ${STUDENT.last}`]
+    .map((char) =>
+      font.encodeCharacter(char.codePointAt(0)).toString(16).padStart(4, "0")
+    )
+    .join("");
+  const name = `0 g 0 0 612 792 re f 1 g BT /F2 36 Tf 80 610 Td <${codes}> Tj ET\n`;
+  const page = [0, 0, 612, 792];
+  const mask = doc.addStream(name, {
+    BBox: page,
+    Group: { CS: "DeviceGray", S: "Transparency" },
+    Resources: { Font: fonts },
+    Subtype: "Form",
+    Type: "XObject",
+  });
+  const pattern = doc.addStream(name, {
+    BBox: page,
+    PaintType: 1,
+    PatternType: 1,
+    Resources: { Font: fonts },
+    TilingType: 1,
+    Type: "Pattern",
+    XStep: 612,
+    YStep: 792,
+  });
+  const report = text(72, 700, "A short report");
+  const masked = {
+    ExtGState: {
+      GS1: { SMask: { G: mask, S: "Luminosity", Type: "Mask" } },
+    },
+    Font: fonts,
+  };
+  doc.insertPage(
+    -1,
+    doc.addPage(page, 0, masked, `${report}q /GS1 gs 72 600 400 50 re f Q\n`)
+  );
+  doc.insertPage(
+    -1,
+    doc.addPage(
+      page,
+      0,
+      { Font: fonts, Pattern: { P1: pattern } },
+      `${report}q /Pattern cs /P1 scn 72 600 400 50 re f Q\n`
+    )
+  );
+  const buffer = doc.saveToBuffer("");
+  const bytes = buffer.asUint8Array().slice();
+  buffer.destroy();
+  return bytes;
+}
+
 /** A JPEG segment: `marker`, its length, and `words` as its body. */
 function segment(marker, words) {
   const body = new TextEncoder().encode(words);

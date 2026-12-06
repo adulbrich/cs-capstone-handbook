@@ -51,18 +51,23 @@ test("reviewCounts counts each page's words once, rebuilt pages, and drawn boxes
   });
 });
 
-test("blockReasons lists the check's hits, the leftover pages, and the problems", () => {
+test("blockReasons lists the check's hits, the leftover and unreachable pages, and the problems", () => {
   const reasons = blockReasons({
     hits: [{ kind: "name", page: 2, where: "text", word: "ottoline" }],
     leftovers: [3],
     problems: ["outline"],
+    unreachable: [4],
   });
   assert.deepEqual(reasons, [
     { page: 2, reason: "hit", where: "text", word: "ottoline" },
     { page: 3, reason: "leftover" },
+    { page: 4, reason: "unreachable" },
     { page: 0, problem: "outline", reason: "problem" },
   ]);
-  assert.deepEqual(blockReasons({ hits: [], leftovers: [], problems: [] }), []);
+  assert.deepEqual(
+    blockReasons({ hits: [], leftovers: [], problems: [], unreachable: [] }),
+    []
+  );
 });
 
 const ID = "3f1c2a9e-0b4d-4e8f-9a7b-6c5d4e3f2a1b";

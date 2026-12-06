@@ -57,8 +57,10 @@ export function reviewCounts(analysis, review) {
  * Why a finished file is blocked, one reason a line, page 0 for the file
  * itself: `{ page, reason: "hit", where, word }` for each word the check
  * found, `{ page, reason: "leftover" }` for each page still holding a match
- * when the rounds ran out, and `{ page: 0, reason: "problem", problem }`
- * for what the check could not read. Empty for a clean file.
+ * when the rounds ran out, `{ page, reason: "unreachable" }` for each page
+ * drawing text the redaction does not reach, and `{ page: 0, reason:
+ * "problem", problem }` for what the check could not read. Empty for a
+ * clean file.
  */
 export function blockReasons(result) {
   return [
@@ -69,6 +71,7 @@ export function blockReasons(result) {
       word,
     })),
     ...result.leftovers.map((page) => ({ page, reason: "leftover" })),
+    ...result.unreachable.map((page) => ({ page, reason: "unreachable" })),
     ...result.problems.map((problem) => ({
       page: 0,
       problem,

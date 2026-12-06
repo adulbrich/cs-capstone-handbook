@@ -70,6 +70,7 @@ async function analyzePage(services, key, index, terms, dictionary) {
     scanned: isScannedPage(text.read),
     sidewaysBoxes: text.sideways,
     textBoxes: text.boxes,
+    unreachableText: text.read.unreachableText,
   };
 }
 
@@ -78,7 +79,8 @@ async function analyzePage(services, key, index, terms, dictionary) {
  * step works on, and per page its `bounds`, whether it is `scanned`, the
  * `textBoxes` over level matches in its own text and the `sidewaysBoxes`
  * over the rest, the `keptText` they leave, the `ocrBoxes` over matches
- * OCR read, the OCR `lines` with each word marked, and the `matches`.
+ * OCR read, the OCR `lines` with each word marked, the `matches`, and
+ * whether it draws `unreachableText` (`readPage`).
  * `progress(done, total)` follows the pages. Rejects with the engine's
  * error, its `code` a RedactError code, for a file that cannot be read.
  */
@@ -134,8 +136,9 @@ const rebuiltWords = (page, drawn) =>
   markWords(page.lines, page.textBoxes, [...page.sidewaysBoxes, ...drawn]);
 
 /**
- * A kept page's boxes: `boxes`, each level match's, its text removed along
- * the band; and `whole`, each sideways match's and each box in `drawn`.
+ * A kept page's boxes: `boxes`, over each match found level in the text or
+ * by OCR, its text removed along the band; and `whole`, each sideways
+ * match's and each box in `drawn`.
  */
 const keptBoxes = (page, drawn) => ({
   boxes: [...page.textBoxes, ...page.ocrBoxes],
@@ -257,13 +260,27 @@ const widen = (plan, found) =>
   });
 
 /**
+ * The numbers of the pages `plan` keeps with something to remove that draw
+ * text where the redaction does not go: only a rebuild removes it.
+ */
+const unreachablePages = (analysis, plan) =>
+  plan.flatMap(({ boxes = [], rebuild, whole = [] }, index) =>
+    !rebuild &&
+    boxes.length + whole.length > 0 &&
+    analysis.pages[index].unreachableText
+      ? [index + 1]
+      : []
+  );
+
+/**
  * Redacts an analyzed file by `plan`, reads the result back without black
  * boxes, and redacts again over anything still found, up to MAX_ROUNDS;
  * then draws the boxes and runs the check. Resolves to `{ bytes, hits,
- * leftovers, problems, rounds }`: `bytes` is the redacted file only when
- * the file is clean, and null otherwise; `hits` and `problems` are the
- * check's, and `leftovers` the page numbers still holding a match, or a
- * piece of one, when the rounds ran out.
+ * leftovers, problems, rounds, unreachable }`: `bytes` is the redacted file
+ * only when the file is clean, and null otherwise; `hits` and `problems`
+ * are the check's, `leftovers` the page numbers still holding a match, or a
+ * piece of one, when the rounds ran out, and `unreachable` those of
+ * `unreachablePages`.
  */
 export async function finishFile(services, analysis, plan, terms, dictionary) {
   let pages = plan;
@@ -276,13 +293,15 @@ export async function finishFile(services, analysis, plan, terms, dictionary) {
         blackBoxes: true,
       });
       const { hits, problems } = await services.check(bytes);
-      const clean = hits.length === 0 && problems.length === 0;
+      const unreachable = unreachablePages(analysis, pages);
+      const clean = hits.length + problems.length + unreachable.length === 0;
       return {
         bytes: clean ? bytes : null,
         hits,
         leftovers: [],
         problems,
         rounds: round,
+        unreachable,
       };
     }
     pages = widen(pages, found);
@@ -295,5 +314,6 @@ export async function finishFile(services, analysis, plan, terms, dictionary) {
     ),
     problems: [],
     rounds: MAX_ROUNDS,
+    unreachable: unreachablePages(analysis, pages),
   };
 }

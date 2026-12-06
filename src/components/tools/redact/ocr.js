@@ -1,7 +1,7 @@
 // Tesseract for the PDF redaction tool (#738), its worker, core, and
 // English model all from the site's own /vendor/ paths (the page hands
 // them over), with nothing cached, so OCR never asks another origin.
-import { createWorker, OEM } from "tesseract.js";
+import { createWorker, OEM, PSM } from "tesseract.js";
 
 /** OCR's lines as arrays of `{ text, bbox }` words, in image pixels. */
 function linesOf(data) {
@@ -41,6 +41,10 @@ export async function startOcr(assets) {
     workerBlobURL: false,
     workerPath: assets.tesseractWorker,
   });
+  // Tesseract's own default reads a page as one block of even text and
+  // drops a line far from its size, which can be a name; the automatic
+  // layout reads each block apart.
+  await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO });
   return {
     async lines(png) {
       const image = new Blob([png], { type: "image/png" });

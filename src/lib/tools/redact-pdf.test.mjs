@@ -8,6 +8,7 @@ import {
   buildPhoto,
   buildScanned,
   buildSlides,
+  buildUnreachable,
   KEPT,
   STUDENT,
   withThumbnail,
@@ -131,6 +132,58 @@ test("readPage gives each text unit a quad and each line break a zero quad", () 
   assert.ok(
     page.quads.subarray(lineBreak * 8, lineBreak * 8 + 8).every((v) => v === 0)
   );
+});
+
+test("readPage notes text drawn inside a soft mask or a tiling pattern", () => {
+  const doc = openPdf(mupdf, normalizePdf(mupdf, buildUnreachable(mupdf)));
+  for (const index of [0, 1]) {
+    const page = readPage(mupdf, doc, index);
+    assert.ok(
+      page.text.includes(STUDENT.first),
+      `page ${index} reads the name`
+    );
+    assert.equal(page.unreachableText, true, `page ${index}`);
+  }
+  const plain = openPdf(mupdf, normalized);
+  for (let i = 0; i < plain.countPages(); i += 1) {
+    assert.equal(readPage(mupdf, plain, i).unreachableText, false, `page ${i}`);
+  }
+});
+
+test("normalizePdf writes plain a Type3 font written inside a resource dictionary", () => {
+  const doc = new mupdf.PDFDocument();
+  const glyph = doc.addStream(
+    `1000 0 0 0 1000 1000 d1 /Span <</ActualText (${STUDENT.first})>> BDC 0 0 800 800 re f EMC`,
+    {}
+  );
+  const type3 = {
+    CharProcs: { a: glyph },
+    Encoding: { Differences: [97, "a"], Type: "Encoding" },
+    FirstChar: 97,
+    FontBBox: [0, 0, 1000, 1000],
+    FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
+    LastChar: 97,
+    Resources: { Properties: { P1: { Alt: `(${STUDENT.last})` } } },
+    Subtype: "Type3",
+    Type: "Font",
+    Widths: [1000],
+  };
+  doc.insertPage(
+    -1,
+    doc.addPage(
+      [0, 0, 612, 792],
+      0,
+      { Font: { T3: type3 } },
+      "BT /T3 12 Tf 72 650 Td (aaa) Tj ET"
+    )
+  );
+  const buffer = doc.saveToBuffer("");
+  const out = allObjects(normalizePdf(mupdf, buffer.asUint8Array().slice()));
+  buffer.destroy();
+  assert.ok(out.includes("/Span BMC"), "the glyph's tag stays");
+  for (const secret of [STUDENT.first, STUDENT.last]) {
+    assert.ok(!out.includes(secret), `${secret} in the file`);
+  }
 });
 
 test("redactPdf removes every match the text gives and keeps the other words", () => {
