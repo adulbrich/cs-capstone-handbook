@@ -103,7 +103,7 @@ export function ocrLines(lines, terms, dictionary, toPage) {
 /**
  * The boxes and matches OCR found, for a page that keeps its layout: each
  * word a match touches, boxed whole in page space and grown by `pad`
- * points on each side.
+ * points on each side. Gives `ocrLines`'s marked `lines` too.
  */
 export function ocrBoxes(lines, terms, dictionary, toPage, pad) {
   const marked = ocrLines(lines, terms, dictionary, toPage);
@@ -111,5 +111,5 @@ export function ocrBoxes(lines, terms, dictionary, toPage, pad) {
     .flat()
     .filter((word) => word.redact)
     .map(({ box: [a, b, c, d] }) => [a - pad, b - pad, c + pad, d + pad]);
-  return { boxes, matches: marked.matches };
+  return { boxes, lines: marked.lines, matches: marked.matches };
 }

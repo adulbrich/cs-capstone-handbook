@@ -1,0 +1,307 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as mupdf from "mupdf";
+import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
+import { checkPdf } from "./redact-check.mjs";
+import {
+  buildFixture,
+  buildScanned,
+  KEPT,
+  STUDENT,
+} from "./redact-pdf.fixture.mjs";
+import {
+  normalizePdf,
+  openPdf,
+  readPage,
+  redactPdf,
+  renderPage,
+} from "./redact-pdf.mjs";
+import { buildTerms } from "./redact-roster.mjs";
+import {
+  analyzeFile,
+  finishFile,
+  MAX_ROUNDS,
+  OCR_DPI,
+  planFile,
+} from "./redact-run.mjs";
+
+const terms = buildTerms(
+  [
+    {
+      ids: [STUDENT.id],
+      logins: [STUDENT.login],
+      names: [`${STUDENT.last}, ${STUDENT.first}`],
+    },
+  ],
+  ""
+);
+const dictionary = new Set();
+const SECRETS = [STUDENT.first, STUDENT.last, "quillfeo", STUDENT.id];
+
+/** `fn` made async, so a throw is a rejection, as from the worker. */
+const later =
+  (fn) =>
+  (...args) =>
+    Promise.resolve().then(() => fn(...args));
+
+/** MuPDF in process, called as the page calls its worker; `renders` logs each render's dpi. */
+function inProcess(renders = []) {
+  const docs = new Map();
+  return {
+    close: later((key) => {
+      docs.get(key)?.destroy();
+      docs.delete(key);
+    }),
+    normalize: later((bytes) => normalizePdf(mupdf, bytes)),
+    open: later((key, bytes) => {
+      const doc = openPdf(mupdf, bytes);
+      docs.set(key, doc);
+      return doc.countPages();
+    }),
+    read: later((key, index) => readPage(docs.get(key), index)),
+    redact: later((bytes, pages, options) =>
+      redactPdf(mupdf, bytes, pages, options)
+    ),
+    render: later((key, index, dpi) => {
+      renders.push(dpi);
+      return renderPage(mupdf, docs.get(key), index, dpi);
+    }),
+  };
+}
+
+/** OCR that reads `lines` on every page it is shown, counting the calls. */
+function ocrSays(lines = []) {
+  const ocr = {
+    calls: 0,
+    lines: later(() => {
+      ocr.calls += 1;
+      return structuredClone(lines);
+    }),
+  };
+  return ocr;
+}
+
+/** An OCR word at pixel `x0` on the line at pixel `y0`, at OCR_DPI. */
+const word = (text, x0, y0 = 300) => ({
+  bbox: { x0, x1: x0 + text.length * 40, y0, y1: y0 + 60 },
+  text,
+});
+
+/** A line OCR reads on a scan, its words a third of an em apart. */
+const SCANNED_LINE = [
+  word("Scanned", 300),
+  word("by", 600),
+  word(STUDENT.first, 700),
+];
+
+const check = (bytes) =>
+  checkPdf({
+    bytes,
+    dictionary,
+    documentOptions: {
+      standardFontDataUrl: new URL(
+        "../../../node_modules/pdfjs-dist/standard_fonts/",
+        import.meta.url
+      ).pathname,
+    },
+    ocrImage: () => Promise.resolve(""),
+    pdfjs,
+    terms,
+  });
+
+const services = (ocr = ocrSays(), renders = []) => ({
+  check,
+  mu: inProcess(renders),
+  ocr,
+});
+
+/** Every page's text in `bytes`, joined. */
+function allText(bytes) {
+  const doc = openPdf(mupdf, bytes);
+  return Array.from(
+    { length: doc.countPages() },
+    (_, i) => readPage(doc, i).text
+  ).join("\n");
+}
+
+const fixture = buildFixture(mupdf);
+const scanned = buildScanned(mupdf);
+
+test("analyzeFile reads each page's text and OCR and tells a scan from a page of text", async () => {
+  const renders = [];
+  const steps = [];
+  const text = await analyzeFile(
+    services(ocrSays(), renders),
+    fixture,
+    terms,
+    dictionary,
+    (done, total) => steps.push([done, total])
+  );
+  assert.equal(text.pages.length, 4);
+  assert.deepEqual(renders, [OCR_DPI, OCR_DPI, OCR_DPI, OCR_DPI]);
+  assert.deepEqual(steps, [
+    [0, 4],
+    [1, 4],
+    [2, 4],
+    [3, 4],
+    [4, 4],
+  ]);
+  assert.ok(text.pages.every((page) => !page.scanned));
+  assert.ok(text.pages[0].textBoxes.length > 0);
+  assert.ok(text.pages[0].matches.some((m) => m.kind === "email"));
+  const scan = await analyzeFile(
+    services(ocrSays([SCANNED_LINE])),
+    scanned,
+    terms,
+    dictionary
+  );
+  assert.ok(scan.pages.every((page) => page.scanned));
+  assert.deepEqual(
+    scan.pages[1].lines[0].map((w) => [w.text, w.redact]),
+    [
+      ["Scanned", false],
+      ["by", false],
+      [STUDENT.first, true],
+    ]
+  );
+  const [x0, y0] = scan.pages[1].lines[0][0].box;
+  assert.ok(Math.abs(x0 - 72) < 0.01 && Math.abs(y0 - 72) < 0.01, "page space");
+  assert.equal(scan.pages[1].ocrBoxes.length, 1);
+});
+
+test("analyzeFile rejects a file the engine cannot open", async () => {
+  await assert.rejects(
+    analyzeFile(
+      services(),
+      new TextEncoder().encode("not a pdf"),
+      terms,
+      dictionary
+    ),
+    (error) => typeof error.code === "string"
+  );
+});
+
+/** An analyzed page, made by hand: one OCR line of `Ada wrote` and a name. */
+const handPage = (scannedPage) => ({
+  bounds: [0, 0, 612, 792],
+  lines: [
+    [
+      { box: [72, 72, 100, 86], redact: false, text: "Ada" },
+      { box: [104, 72, 140, 86], redact: true, text: STUDENT.first },
+    ],
+  ],
+  matches: [],
+  ocrBoxes: [[103, 71, 141, 87]],
+  scanned: scannedPage,
+  textBoxes: [[10, 10, 20, 20]],
+});
+
+test("planFile rebuilds scans by default and keeps other pages' layout", () => {
+  const analysis = { pages: [handPage(true), handPage(false)] };
+  const [scan, text] = planFile(analysis);
+  assert.deepEqual(
+    scan.rebuild[0].map((w) => w.redact),
+    [false, true]
+  );
+  assert.deepEqual(text, {
+    boxes: [
+      [10, 10, 20, 20],
+      [103, 71, 141, 87],
+    ],
+  });
+});
+
+test("planFile follows the reviewer's choice and drawn boxes", () => {
+  const analysis = { pages: [handPage(true), handPage(false)] };
+  const drawn = [[70, 70, 90, 80]];
+  const [scan, text] = planFile(analysis, [
+    { drawn },
+    { drawn, rebuild: true },
+  ]);
+  assert.deepEqual(
+    scan.rebuild[0].map((w) => w.redact),
+    [true, true]
+  );
+  assert.ok(text.rebuild, "a page of text rebuilt on request");
+  const [kept] = planFile(analysis, [{ drawn, rebuild: false }]);
+  assert.deepEqual(kept.boxes, [
+    [10, 10, 20, 20],
+    [103, 71, 141, 87],
+    [70, 70, 90, 80],
+  ]);
+  assert.equal(analysis.pages[0].lines[0][0].redact, false, "not changed");
+});
+
+test("finishFile redacts a PDF of text clean in one round", async () => {
+  const run = services();
+  const analysis = await analyzeFile(run, fixture, terms, dictionary);
+  const result = await finishFile(
+    run,
+    analysis,
+    planFile(analysis),
+    terms,
+    dictionary
+  );
+  assert.deepEqual(
+    { hits: result.hits, problems: result.problems, rounds: result.rounds },
+    { hits: [], problems: [], rounds: 1 }
+  );
+  const text = allText(result.bytes);
+  for (const secret of SECRETS) {
+    assert.ok(!text.includes(secret), `${secret} in the text`);
+  }
+  for (const kept of KEPT) {
+    assert.ok(text.includes(kept), `${kept} kept`);
+  }
+});
+
+test("finishFile rebuilds a scan as text with the name gone", async () => {
+  const run = services(ocrSays([SCANNED_LINE]));
+  const analysis = await analyzeFile(run, scanned, terms, dictionary);
+  const result = await finishFile(
+    run,
+    analysis,
+    planFile(analysis),
+    terms,
+    dictionary
+  );
+  assert.deepEqual(result.hits, []);
+  assert.deepEqual(result.problems, []);
+  const doc = openPdf(mupdf, result.bytes);
+  for (let i = 0; i < doc.countPages(); i += 1) {
+    const page = readPage(doc, i);
+    assert.ok(page.text.includes("Scanned by"), `page ${i} keeps its words`);
+    assert.ok(!page.text.includes(STUDENT.first), `page ${i} keeps the name`);
+    assert.equal(page.imageCover, 0, `page ${i} keeps its image`);
+  }
+});
+
+test("finishFile redacts again what reading the result back finds", async () => {
+  const ocr = ocrSays();
+  const run = services(ocr);
+  const analysis = await analyzeFile(run, fixture, terms, dictionary);
+  const plan = planFile(analysis);
+  plan[0] = { boxes: [[0, 0, 1, 1]] };
+  const before = ocr.calls;
+  const result = await finishFile(run, analysis, plan, terms, dictionary);
+  assert.equal(result.rounds, 2);
+  assert.deepEqual(result.problems, []);
+  assert.ok(!allText(result.bytes).includes(STUDENT.first));
+  const boxed = plan.filter((page) => page.boxes.length > 0).length;
+  assert.equal(ocr.calls - before, 2 * boxed, "pages with boxes, each round");
+});
+
+test("finishFile blocks a file in which a name is still found after the last round", async () => {
+  const run = services(ocrSays([[word(STUDENT.first, 300)]]));
+  const analysis = await analyzeFile(run, fixture, terms, dictionary);
+  const result = await finishFile(
+    run,
+    analysis,
+    planFile(analysis),
+    terms,
+    dictionary
+  );
+  assert.equal(result.bytes, null);
+  assert.equal(result.rounds, MAX_ROUNDS);
+  assert.equal(result.problems.length, 1);
+});

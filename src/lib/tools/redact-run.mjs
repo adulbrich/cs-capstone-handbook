@@ -1,0 +1,206 @@
+// One file's way through the PDF redaction tool (#738): analyze, plan from
+// the analysis and the reviewer's choices, then redact, read back, and
+// check. The PDF engine, OCR, and the check come in as `services`, so the
+// page runs this on its workers and node --test on MuPDF in process:
+//
+// - `mu`: `normalize`, `open`, `read`, `render`, `close`, `redact`, as in
+//   the MuPDF worker (src/components/tools/redact/mupdf-client.js)
+// - `ocr.lines(png)`: a rendered page's OCR lines of `{ text, bbox }` words
+// - `check(bytes)`: `checkPdf`'s `{ hits, problems }` for the finished file
+
+import { ocrBoxes, pixelsToPage, textBoxes } from "./redact-boxes.mjs";
+import { findMatches } from "./redact-match.mjs";
+import { isScannedPage } from "./redact-pdf.mjs";
+
+/** The resolution pages are drawn at for OCR. */
+export const OCR_DPI = 300;
+
+/** Points added on each side of an OCR word's box. */
+const PAD = 1;
+
+/** Redact-and-read rounds before a file still holding a match is blocked. */
+export const MAX_ROUNDS = 3;
+
+/** Whether two page-space boxes overlap. */
+const overlaps = (a, b) =>
+  a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+/** A page's own text and the boxes over the matches in it. */
+async function readText(mu, key, index, terms, dictionary) {
+  const read = await mu.read(key, index);
+  const matches = findMatches(read.text, terms, dictionary);
+  return { boxes: textBoxes(read, matches), matches, read };
+}
+
+/** A page drawn at OCR_DPI and read by OCR: `ocrBoxes`'s result. */
+async function readImage({ mu, ocr }, key, index, terms, dictionary) {
+  const rendered = await mu.render(key, index, OCR_DPI);
+  const lines = await ocr.lines(rendered.png);
+  return ocrBoxes(lines, terms, dictionary, pixelsToPage(rendered), PAD);
+}
+
+/** One page's analysis, as `analyzeFile` describes it. */
+async function analyzePage(services, key, index, terms, dictionary) {
+  const text = await readText(services.mu, key, index, terms, dictionary);
+  const image = await readImage(services, key, index, terms, dictionary);
+  return {
+    bounds: text.read.bounds,
+    lines: image.lines,
+    matches: [...text.matches, ...image.matches],
+    ocrBoxes: image.boxes,
+    scanned: isScannedPage(text.read),
+    textBoxes: text.boxes,
+  };
+}
+
+/**
+ * Reads one file: `{ normalized, pages }`, the normalized bytes every later
+ * step works on, and per page its `bounds`, whether it is `scanned`, the
+ * `textBoxes` over matches in its own text, the `ocrBoxes` over matches
+ * OCR read, the OCR `lines` with each word marked, and the `matches`.
+ * `progress(done, total)` follows the pages. Rejects with the engine's
+ * error, its `code` a RedactError code, for a file that cannot be read.
+ */
+export async function analyzeFile(
+  services,
+  bytes,
+  terms,
+  dictionary,
+  progress = () => undefined
+) {
+  const { mu } = services;
+  const normalized = await mu.normalize(bytes);
+  const key = crypto.randomUUID();
+  const count = await mu.open(key, normalized);
+  const pages = [];
+  try {
+    for (let index = 0; index < count; index += 1) {
+      progress(index, count);
+      pages.push(
+        // biome-ignore lint/performance/noAwaitInLoops: one page at a time, so one page's render and OCR are in memory at once.
+        await analyzePage(services, key, index, terms, dictionary)
+      );
+    }
+    progress(count, count);
+  } finally {
+    await mu.close(key);
+  }
+  return { normalized, pages };
+}
+
+/** `lines` with every word that one of `boxes` overlaps marked to redact. */
+const markWords = (lines, boxes) =>
+  lines.map((words) =>
+    words.map((word) => ({
+      ...word,
+      redact: word.redact || boxes.some((box) => overlaps(box, word.box)),
+    }))
+  );
+
+/**
+ * The redaction plan for an analyzed file, page by page, as `redactPdf`
+ * takes it. `review[i]` holds the reviewer's choices for page `i`:
+ * `rebuild` (true or false; the default is whether the page is a scan) and
+ * `drawn`, boxes drawn by hand. A rebuilt page redacts every OCR word a
+ * match or a drawn box touches; a kept page redacts under every box.
+ */
+export function planFile(analysis, review = []) {
+  return analysis.pages.map((page, index) => {
+    const { drawn = [], rebuild = page.scanned } = review[index] ?? {};
+    if (rebuild) {
+      return { rebuild: markWords(page.lines, drawn) };
+    }
+    return { boxes: [...page.textBoxes, ...page.ocrBoxes, ...drawn] };
+  });
+}
+
+/**
+ * What one page of the bare redaction (no black boxes) still holds, as
+ * boxes. A rebuilt page holds only the words the tool wrote, so its text is
+ * read again and not its image. A kept page that had something removed is
+ * read both ways, since removing text can leave a shape OCR reads. A kept
+ * page with nothing removed is the page the analysis read clean.
+ */
+async function leftovers(services, key, index, plan, terms, dictionary) {
+  if (plan.rebuild) {
+    return (await readText(services.mu, key, index, terms, dictionary)).boxes;
+  }
+  if (plan.boxes.length === 0) {
+    return [];
+  }
+  const text = await readText(services.mu, key, index, terms, dictionary);
+  const image = await readImage(services, key, index, terms, dictionary);
+  return [...text.boxes, ...image.boxes];
+}
+
+/** Every page of the bare redaction by `plan`, read for leftovers. */
+async function readBack(services, normalized, plan, terms, dictionary) {
+  const bare = await services.mu.redact(normalized, plan, {
+    blackBoxes: false,
+  });
+  const key = crypto.randomUUID();
+  const count = await services.mu.open(key, bare);
+  const found = [];
+  try {
+    for (let index = 0; index < count; index += 1) {
+      found.push(
+        // biome-ignore lint/performance/noAwaitInLoops: one page at a time, as in analyzeFile.
+        await leftovers(services, key, index, plan[index], terms, dictionary)
+      );
+    }
+  } finally {
+    await services.mu.close(key);
+  }
+  return found;
+}
+
+/**
+ * The plan with each page's `found` boxes added. A kept page that needed
+ * a second pass also removes the line art its boxes touch, not only what
+ * they cover, since a name drawn as shapes is not text.
+ */
+const widen = (plan, found) =>
+  plan.map((page, index) => {
+    const boxes = found[index];
+    if (boxes.length === 0) {
+      return page;
+    }
+    if (page.rebuild) {
+      return { rebuild: markWords(page.rebuild, boxes) };
+    }
+    return { boxes: [...page.boxes, ...boxes], touched: true };
+  });
+
+/**
+ * Redacts an analyzed file by `plan`, reads the result back without black
+ * boxes, and redacts again over anything still found, up to MAX_ROUNDS;
+ * then draws the boxes and runs the check. Resolves to `{ bytes, hits,
+ * problems, rounds }`: the file is clean only when `hits` and `problems`
+ * are both empty, and `bytes` is null when the rounds ran out.
+ */
+export async function finishFile(services, analysis, plan, terms, dictionary) {
+  let pages = plan;
+  for (let round = 1; round <= MAX_ROUNDS; round += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: each round redacts what the one before it found.
+    const found = await readBack(
+      services,
+      analysis.normalized,
+      pages,
+      terms,
+      dictionary
+    );
+    if (found.every((boxes) => boxes.length === 0)) {
+      const bytes = await services.mu.redact(analysis.normalized, pages, {
+        blackBoxes: true,
+      });
+      return { bytes, rounds: round, ...(await services.check(bytes)) };
+    }
+    pages = widen(pages, found);
+  }
+  return {
+    bytes: null,
+    hits: [],
+    problems: [`still found after ${MAX_ROUNDS} rounds`],
+    rounds: MAX_ROUNDS,
+  };
+}
