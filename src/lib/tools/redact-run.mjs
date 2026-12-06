@@ -9,8 +9,7 @@
 // - `check(bytes)`: `checkPdf`'s `{ hits, problems }` for the finished file
 
 import {
-  centredIn,
-  glyphsLeft,
+  isSideways,
   ocrBoxes,
   pixelsToPage,
   textBand,
@@ -32,11 +31,21 @@ export const MAX_ROUNDS = 3;
 const overlaps = (a, b) =>
   a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
-/** A page's own text and the boxes over the matches in it. */
+/**
+ * A page's own text, its matches, and the boxes over them: `boxes` over
+ * the level matches, `sideways` over the rest (`isSideways`).
+ */
 async function readText(mu, key, index, terms, dictionary) {
   const read = await mu.read(key, index);
   const matches = findMatches(read.text, terms, dictionary);
-  return { boxes: textBoxes(read, matches), matches, read };
+  const sideways = matches.filter((match) => isSideways(read, match));
+  const level = matches.filter((match) => !sideways.includes(match));
+  return {
+    boxes: textBoxes(read, level),
+    matches,
+    read,
+    sideways: textBoxes(read, sideways),
+  };
 }
 
 /** A page drawn at OCR_DPI and read by OCR: `ocrBoxes`'s result. */
@@ -56,6 +65,7 @@ async function analyzePage(services, key, index, terms, dictionary) {
     matches: [...text.matches, ...image.matches],
     ocrBoxes: image.boxes,
     scanned: isScannedPage(text.read),
+    sidewaysBoxes: text.sideways,
     textBoxes: text.boxes,
   };
 }
@@ -63,8 +73,9 @@ async function analyzePage(services, key, index, terms, dictionary) {
 /**
  * Reads one file: `{ normalized, pages }`, the normalized bytes every later
  * step works on, and per page its `bounds`, whether it is `scanned`, the
- * `textBoxes` over matches in its own text, the `ocrBoxes` over matches
- * OCR read, the OCR `lines` with each word marked, and the `matches`.
+ * `textBoxes` over level matches in its own text and the `sidewaysBoxes`
+ * over the rest, the `ocrBoxes` over matches OCR read, the OCR `lines`
+ * with each word marked, and the `matches`.
  * `progress(done, total)` follows the pages. Rejects with the engine's
  * error, its `code` a RedactError code, for a file that cannot be read.
  */
@@ -97,8 +108,7 @@ export async function analyzeFile(
 
 /**
  * `lines` with every word marked to redact that a found box's band
- * (`textBand`) overlaps or that is centred in a found box, as a piece of a
- * sideways name is, or that a box in `whole` overlaps.
+ * (`textBand`) or a box in `whole` overlaps.
  */
 const markWords = (lines, found, whole) =>
   lines.map((words) =>
@@ -106,9 +116,7 @@ const markWords = (lines, found, whole) =>
       ...word,
       redact:
         word.redact ||
-        found.some(
-          (box) => overlaps(textBand(box), word.box) || centredIn(box, word.box)
-        ) ||
+        found.some((box) => overlaps(textBand(box), word.box)) ||
         whole.some((box) => overlaps(box, word.box)),
     }))
   );
@@ -120,7 +128,7 @@ const markWords = (lines, found, whole) =>
  * goes.
  */
 const rebuiltWords = (page, drawn) =>
-  markWords(page.lines, page.textBoxes, drawn);
+  markWords(page.lines, page.textBoxes, [...page.sidewaysBoxes, ...drawn]);
 
 /**
  * The boxes the review shows over a page as found, before any drawn by
@@ -134,7 +142,7 @@ export const foundBoxes = (page, rebuild) =>
         .flat()
         .filter((word) => word.redact)
         .map((word) => word.box)
-    : [...page.textBoxes, ...page.ocrBoxes];
+    : [...page.textBoxes, ...page.sidewaysBoxes, ...page.ocrBoxes];
 
 /**
  * The redaction plan for an analyzed file, page by page, as `redactPdf`
@@ -142,7 +150,8 @@ export const foundBoxes = (page, rebuild) =>
  * `rebuild` (true or false; the default is whether the page is a scan) and
  * `drawn`, boxes drawn by hand. A rebuilt page redacts every OCR word a
  * match lies over or a drawn box touches; a kept page redacts under every
- * box, its text only along a match's band and wholly under a drawn box.
+ * box, its text along a level match's band and wholly under a sideways
+ * match or a drawn box.
  */
 export function planFile(analysis, review = []) {
   return analysis.pages.map((page, index) => {
@@ -150,7 +159,10 @@ export function planFile(analysis, review = []) {
     if (rebuild) {
       return { rebuild: rebuiltWords(page, drawn) };
     }
-    return { boxes: foundBoxes(page, false), whole: drawn };
+    return {
+      boxes: [...page.textBoxes, ...page.ocrBoxes],
+      whole: [...page.sidewaysBoxes, ...drawn],
+    };
   });
 }
 
@@ -159,21 +171,19 @@ export function planFile(analysis, review = []) {
  * boxes. A rebuilt page holds only the words the tool wrote, so its text is
  * read again and not its image. A kept page that had something removed is
  * read both ways, since removing text can leave a shape OCR reads. A kept
- * page with nothing removed is the page the analysis read clean. A kept
- * page also gives back each of its boxes a glyph is still centred in, text
- * the box's band left (`glyphsLeft`).
+ * page with nothing removed is the page the analysis read clean.
  */
 async function leftovers(services, key, index, plan, terms, dictionary) {
-  if (plan.rebuild) {
-    return (await readText(services.mu, key, index, terms, dictionary)).boxes;
-  }
-  const { boxes = [], whole = [] } = plan;
-  if (boxes.length + whole.length === 0) {
+  const { boxes = [], rebuild, whole = [] } = plan;
+  if (!rebuild && boxes.length + whole.length === 0) {
     return [];
   }
   const text = await readText(services.mu, key, index, terms, dictionary);
+  if (rebuild) {
+    return [...text.boxes, ...text.sideways];
+  }
   const image = await readImage(services, key, index, terms, dictionary);
-  return [...text.boxes, ...image.boxes, ...glyphsLeft(text.read, boxes)];
+  return [...text.boxes, ...text.sideways, ...image.boxes];
 }
 
 /** Every page of the bare redaction by `plan`, read for leftovers. */

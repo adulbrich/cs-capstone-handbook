@@ -194,6 +194,7 @@ const handPage = (scannedPage) => ({
   matches: [],
   ocrBoxes: [[103, 71, 141, 87]],
   scanned: scannedPage,
+  sidewaysBoxes: [],
   textBoxes: [[10, 10, 20, 20]],
 });
 
@@ -271,7 +272,7 @@ test("a rebuilt page keeps the word above a name, which the name's box reaches",
   );
 });
 
-test("a rebuilt page leaves out each piece of a name OCR split, centred in its box", () => {
+test("a sideways name goes whole: each piece OCR split on a rebuilt page, all its text on a kept one", () => {
   // A sideways name: its box is tall, and OCR read it as stacked pieces.
   const page = {
     ...handPage(true),
@@ -279,16 +280,25 @@ test("a rebuilt page leaves out each piece of a name OCR split, centred in its b
       [{ box: [72, 100, 86, 118], redact: false, text: "Ot" }],
       [{ box: [72, 150, 86, 166], redact: false, text: "ine" }],
     ],
-    textBoxes: [[70, 98, 88, 168]],
+    sidewaysBoxes: [[70, 98, 88, 168]],
+    textBoxes: [],
   };
-  const [scan] = planFile({ pages: [page] });
+  const [scan, kept] = planFile({ pages: [page, { ...page, scanned: false }] });
   assert.deepEqual(
     scan.rebuild.map((words) => words.map((w) => w.redact)),
     [[true], [true]]
   );
+  assert.deepEqual(kept, {
+    boxes: [[103, 71, 141, 87]],
+    whole: [[70, 98, 88, 168]],
+  });
+  assert.deepEqual(foundBoxes(page, false), [
+    [70, 98, 88, 168],
+    [103, 71, 141, 87],
+  ]);
 });
 
-test("finishFile redacts a PDF of text clean, a sideways name in a second round", async () => {
+test("finishFile redacts a PDF of text clean in one round, a sideways name included", async () => {
   const run = services();
   const analysis = await analyzeFile(run, fixture, terms, dictionary);
   const result = await finishFile(
@@ -300,8 +310,7 @@ test("finishFile redacts a PDF of text clean, a sideways name in a second round"
   );
   assert.deepEqual(
     { hits: result.hits, problems: result.problems, rounds: result.rounds },
-    // The rotated page's name runs sideways, so its band misses the ends.
-    { hits: [], problems: [], rounds: 2 }
+    { hits: [], problems: [], rounds: 1 }
   );
   const text = allText(result.bytes);
   for (const secret of SECRETS) {
@@ -344,7 +353,9 @@ test("finishFile redacts again what reading the result back finds", async () => 
   assert.equal(result.rounds, 2);
   assert.deepEqual(result.problems, []);
   assert.ok(!allText(result.bytes).includes(STUDENT.first));
-  const boxed = plan.filter((page) => page.boxes.length > 0).length;
+  const boxed = plan.filter(
+    ({ boxes, whole = [] }) => boxes.length + whole.length > 0
+  ).length;
   assert.equal(ocr.calls - before, 2 * boxed, "pages with boxes, each round");
 });
 

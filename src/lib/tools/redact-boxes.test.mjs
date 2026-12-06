@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  centredIn,
-  glyphsLeft,
+  isSideways,
   ocrBoxes,
   ocrLines,
   pixelsToPage,
@@ -62,17 +61,28 @@ test("textBand keeps a box's middle, top to bottom, and its whole width", () => 
   assert.deepEqual(textBand([0, 0, 50, 20]), [0, 6, 50, 14]);
 });
 
-test("centredIn tells a box's centre inside another from one outside", () => {
-  assert.equal(centredIn([0, 0, 50, 20], [40, 5, 58, 15]), true);
-  assert.equal(centredIn([0, 0, 50, 20], [45, 5, 75, 15]), false);
-});
-
-test("glyphsLeft gives each box a glyph is still centred in, once", () => {
-  const text = "Ottoline wrote";
-  const page = { quads: layout(text), text };
-  const name = [0, 0, 80, 12];
-  const gap = [200, 0, 260, 12];
-  assert.deepEqual(glyphsLeft(page, [name, gap]), [name]);
+test("isSideways tells a match with a turned or tilted glyph from a level one", () => {
+  const text = "Ottoline";
+  const match = { end: 8, start: 0 };
+  const withGlyph = (quad) => {
+    const quads = layout(text);
+    quads.set(quad, 2 * 8);
+    return { quads, text };
+  };
+  assert.equal(isSideways({ quads: layout(text), text }, match), false);
+  // The third glyph turned a quarter, then tilted 1 point in 10, then 0.3.
+  assert.equal(
+    isSideways(withGlyph([20, 0, 20, 10, 8, 0, 8, 10]), match),
+    true
+  );
+  assert.equal(
+    isSideways(withGlyph([20, 1, 30, 0, 20, 13, 30, 12]), match),
+    true
+  );
+  assert.equal(
+    isSideways(withGlyph([20, 0.3, 30, 0, 20, 12.3, 30, 12]), match),
+    false
+  );
 });
 
 const word = (text, x0, y0, x1, y1) => ({ bbox: { x0, x1, y0, y1 }, text });

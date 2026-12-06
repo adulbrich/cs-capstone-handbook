@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as mupdf from "mupdf";
-import { glyphsLeft, textBoxes } from "./redact-boxes.mjs";
+import { isSideways, textBoxes } from "./redact-boxes.mjs";
 import { findMatches } from "./redact-match.mjs";
 import {
   buildFixture,
@@ -195,17 +195,23 @@ test("redactPdf takes all the text a whole box touches", () => {
   ]);
 });
 
-test("glyphsLeft finds a sideways name's ends, which its band missed", () => {
+test("isSideways finds a turned name, which a whole box removes", () => {
   const bytes = linesPdf([`${STUDENT.first} wrote it`], "0 1 -1 0 300 300");
-  const [{ boxes }] = textMatchBoxes(bytes);
-  const out = openPdf(mupdf, redactPdf(mupdf, bytes, [{ boxes }]));
-  assert.deepEqual(glyphsLeft(readPage(mupdf, out, 0), boxes), boxes);
-  const again = redactPdf(mupdf, bytes, [{ boxes, whole: boxes }]);
+  const page = readPage(mupdf, openPdf(mupdf, bytes), 0);
+  const matches = findMatches(page.text, terms, dictionary);
   assert.deepEqual(
-    glyphsLeft(readPage(mupdf, openPdf(mupdf, again), 0), boxes),
-    []
+    matches.map((match) => isSideways(page, match)),
+    [true]
   );
-  assert.ok(!allText(again)[0].includes(STUDENT.first.slice(0, 2)));
+  const level = readPage(mupdf, openPdf(mupdf, linesPdf(THREE_LINES)), 0);
+  assert.deepEqual(
+    findMatches(level.text, terms, dictionary).map((m) => isSideways(level, m)),
+    [false]
+  );
+  const out = redactPdf(mupdf, bytes, [
+    { boxes: [], whole: textBoxes(page, matches) },
+  ]);
+  assert.deepEqual(linesLeft(out), [" wrote it"]);
 });
 
 test("redactPdf leaves no name in any object, stream, or attached file", () => {

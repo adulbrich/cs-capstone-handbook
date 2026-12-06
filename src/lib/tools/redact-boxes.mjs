@@ -52,45 +52,36 @@ export function textBoxes(page, matches) {
   return boxes;
 }
 
-const SPACE = /\s/u;
+/** How far a glyph's baseline may climb per point across and still count as level. */
+const LEVEL = 0.05;
+
+/**
+ * Whether a glyph of `match` on `page` (as `readPage` gives it) runs off
+ * the level, as turned or tilted text does. Such a match's box is removed
+ * whole: a band (`textBand`) across it would miss the ends.
+ */
+export function isSideways(page, { start, end }) {
+  for (let i = start; i < end; i += 1) {
+    const q = page.quads.subarray(i * 8, i * 8 + 8);
+    if (Math.abs(q[3] - q[1]) > LEVEL * Math.abs(q[2] - q[0])) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /** The share of a found box's height its text band leaves off, top and bottom. */
 const BAND_INSET = 0.3;
 
 /**
- * The middle of a found box, top to bottom, where text under it is
+ * The middle of a level match's box, top to bottom, where text under it is
  * removed: a glyph's box runs from its font's ascender to its descender,
  * so a line's boxes reach into the lines above and below, and a word there
- * would go with the name. A glyph the band misses is left over
- * (`glyphsLeft`), and removed whole in the next round.
+ * would go with the name.
  */
 export function textBand([x0, y0, x1, y1]) {
   const inset = (y1 - y0) * BAND_INSET;
   return [x0, y0 + inset, x1, y1 - inset];
-}
-
-/** Whether the centre of `inner` lies inside `outer`. */
-export function centredIn(outer, inner) {
-  const x = (inner[0] + inner[2]) / 2;
-  const y = (inner[1] + inner[3]) / 2;
-  return x > outer[0] && x < outer[2] && y > outer[1] && y < outer[3];
-}
-
-/**
- * The boxes of `boxes` a glyph of `page` (as `readPage` gives it) is still
- * centred in: text a band left, as on a sideways line.
- */
-export function glyphsLeft(page, boxes) {
-  const left = new Set();
-  for (let i = 0; i < page.text.length; i += 1) {
-    const glyph = SPACE.test(page.text[i]) ? null : quadBox(page.quads, i);
-    for (const box of glyph ? boxes : []) {
-      if (centredIn(box, glyph)) {
-        left.add(box);
-      }
-    }
-  }
-  return [...left];
 }
 
 /**
