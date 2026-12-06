@@ -12,8 +12,14 @@ export const page = {
     "Remove students' names, emails, and IDs from PDFs in your browser, and check each file before you share it.",
   intro:
     "Give the tool the Canvas roster and the PDFs. It finds every name, email, and ID on the roster, first names alone and misspellings included, and any email address, US phone number, or number shaped like an ID; shows you each page; then removes what it found, reads each result again, and lets you download only the files that pass its check. Everything runs in this page: the roster and the PDFs never leave your browser.",
+  license: "The site's code, this tool's included, is licensed under",
+  licenseLink: "AGPL-3.0-or-later",
+  licenseUrl: "https://www.gnu.org/licenses/agpl-3.0.html",
   notice: "Its misspelling check skips English words, from the SCOWL lists,",
   noticeLink: "under their copyright notice",
+  source: "and its source is",
+  sourceLink: "on GitHub",
+  sourceUrl: "https://github.com/adulbrich/cs-capstone-handbook",
   title: "Redact Student Names from PDFs",
 };
 
@@ -170,7 +176,7 @@ export const finishText = {
     }
     return item.page > 0
       ? `Page ${item.page}: "${item.word}" in ${where(item.where)}.`
-      : `"${item.word}" in ${where(item.where)}.`;
+      : `"${item.word}" in ${where(item.where)}, on no page: rebuild its pages as text.`;
   },
   failed: (message) => `Redaction stopped: ${message}`,
   review: (n) => `Review page ${n}`,

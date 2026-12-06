@@ -24,7 +24,9 @@ const assets = redactAssets();
   <p>{page.intro}</p>
   <RedactPdfs client:only="svelte" {assets} />
   <p class="notice">
-    {page.notice} <a href={assets.scowlNotice}>{page.noticeLink}</a>.
+    {page.notice} <a href={assets.scowlNotice}>{page.noticeLink}</a>.{" "}
+    {page.license} <a href={page.licenseUrl}>{page.licenseLink}</a>,{" "}
+    {page.source} <a href={page.sourceUrl}>{page.sourceLink}</a>.
   </p>
 </StarlightPage>
 
