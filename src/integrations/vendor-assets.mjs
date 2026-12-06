@@ -12,7 +12,9 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const MODULES = fileURLToPath(new URL("../../node_modules/", import.meta.url));
+// From the project root, where Astro runs: the tool's page calls
+// redactAssets() from a bundled chunk, so this file's own URL is no guide.
+const MODULES = join(process.cwd(), "node_modules");
 
 /**
  * Each package's files, relative to the package: a file, or a directory

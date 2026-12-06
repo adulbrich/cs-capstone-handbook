@@ -3,9 +3,13 @@
 // own /vendor/ paths, which the page hands over.
 import * as pdfjs from "pdfjs-dist";
 
-/** pdf.js and the document options that point it at those paths. */
+/**
+ * pdf.js and the document options that point it at those paths, with one
+ * worker every document shares rather than one each.
+ */
 export function setupPdfjs(assets) {
   pdfjs.GlobalWorkerOptions.workerSrc = assets.pdfjsWorker;
+  const worker = new pdfjs.PDFWorker();
   return {
     documentOptions: {
       cMapPacked: true,
@@ -15,7 +19,9 @@ export function setupPdfjs(assets) {
       standardFontDataUrl: assets.pdfjsFonts,
       useSystemFonts: false,
       wasmUrl: assets.pdfjsWasm,
+      worker,
     },
     pdfjs,
+    stop: () => worker.destroy(),
   };
 }
