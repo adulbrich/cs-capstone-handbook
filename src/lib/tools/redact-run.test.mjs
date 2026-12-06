@@ -303,5 +303,23 @@ test("finishFile blocks a file in which a name is still found after the last rou
   );
   assert.equal(result.bytes, null);
   assert.equal(result.rounds, MAX_ROUNDS);
-  assert.equal(result.problems.length, 1);
+  assert.deepEqual(result.leftovers, [1, 2, 3, 4]);
+});
+
+test("finishFile gives no bytes for a file the check does not pass", async () => {
+  const hit = { kind: "name", page: 1, where: "text", word: "ottoline" };
+  const run = {
+    ...services(),
+    check: () => Promise.resolve({ hits: [hit], problems: [] }),
+  };
+  const analysis = await analyzeFile(run, fixture, terms, dictionary);
+  const result = await finishFile(
+    run,
+    analysis,
+    planFile(analysis),
+    terms,
+    dictionary
+  );
+  assert.equal(result.bytes, null);
+  assert.deepEqual(result.hits, [hit]);
 });

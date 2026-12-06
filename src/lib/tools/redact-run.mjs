@@ -175,14 +175,17 @@ const widen = (plan, found) =>
  * Redacts an analyzed file by `plan`, reads the result back without black
  * boxes, and redacts again over anything still found, up to MAX_ROUNDS;
  * then draws the boxes and runs the check. Resolves to `{ bytes, hits,
- * problems, rounds }`: the file is clean only when `hits` and `problems`
- * are both empty, and `bytes` is null when the rounds ran out.
+ * leftovers, problems, rounds }`: `bytes` is the redacted file only when
+ * the file is clean, and null otherwise; `hits` and `problems` are the
+ * check's, and `leftovers` the page numbers still holding a match when the
+ * rounds ran out.
  */
 export async function finishFile(services, analysis, plan, terms, dictionary) {
   let pages = plan;
+  let found = [];
   for (let round = 1; round <= MAX_ROUNDS; round += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: each round redacts what the one before it found.
-    const found = await readBack(
+    found = await readBack(
       services,
       analysis.normalized,
       pages,
@@ -193,14 +196,25 @@ export async function finishFile(services, analysis, plan, terms, dictionary) {
       const bytes = await services.mu.redact(analysis.normalized, pages, {
         blackBoxes: true,
       });
-      return { bytes, rounds: round, ...(await services.check(bytes)) };
+      const { hits, problems } = await services.check(bytes);
+      const clean = hits.length === 0 && problems.length === 0;
+      return {
+        bytes: clean ? bytes : null,
+        hits,
+        leftovers: [],
+        problems,
+        rounds: round,
+      };
     }
     pages = widen(pages, found);
   }
   return {
     bytes: null,
     hits: [],
-    problems: [`still found after ${MAX_ROUNDS} rounds`],
+    leftovers: found.flatMap((boxes, index) =>
+      boxes.length > 0 ? [index + 1] : []
+    ),
+    problems: [],
     rounds: MAX_ROUNDS,
   };
 }
