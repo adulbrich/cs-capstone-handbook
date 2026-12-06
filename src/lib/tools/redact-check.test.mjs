@@ -4,7 +4,7 @@ import { zlibSync } from "fflate";
 import * as mupdf from "mupdf";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { textBoxes } from "./redact-boxes.mjs";
-import { checkPdf, imageRgba, rawHits, scanRaw } from "./redact-check.mjs";
+import { checkPdf, imageViews, rawHits, scanRaw } from "./redact-check.mjs";
 import { findMatches } from "./redact-match.mjs";
 import { buildFixture, STUDENT } from "./redact-pdf.fixture.mjs";
 import { normalizePdf, openPdf, readPage, redactPdf } from "./redact-pdf.mjs";
@@ -87,8 +87,8 @@ test("rawHits ignores short words and finds any email", () => {
   ]);
 });
 
-test("imageRgba unpacks 1-bit, RGB, and RGBA pixels", () => {
-  const bits = imageRgba({
+test("imageViews unpacks 1-bit and RGB pixels", () => {
+  const [bits] = imageViews({
     data: new Uint8Array([0b1010_0000, 0b0100_0000]),
     height: 2,
     kind: 1,
@@ -98,7 +98,7 @@ test("imageRgba unpacks 1-bit, RGB, and RGBA pixels", () => {
     [...bits.rgba].filter((_, i) => i % 4 === 0),
     [255, 0, 255, 0, 255, 0]
   );
-  const rgb = imageRgba({
+  const [rgb] = imageViews({
     data: new Uint8Array([1, 2, 3]),
     height: 1,
     kind: 2,
@@ -169,14 +169,35 @@ test("checkPdf blocks bytes pdf.js cannot open", async () => {
   assert.ok(problems.includes("unreadable"));
 });
 
-test("imageRgba lays transparent pixels over white", () => {
-  const { rgba } = imageRgba({
-    data: new Uint8Array([0, 0, 0, 0, 0, 0, 0, 255]),
+test("imageViews reads a transparent image over white, without alpha, and as alpha", () => {
+  const views = imageViews({
+    data: new Uint8Array([9, 9, 9, 0, 0, 0, 0, 255]),
     height: 1,
     kind: 3,
     width: 2,
   });
-  assert.deepEqual([...rgba], [255, 255, 255, 255, 0, 0, 0, 255]);
+  assert.deepEqual(
+    views.map((v) => [...v.rgba]),
+    [
+      [255, 255, 255, 255, 0, 0, 0, 255],
+      [9, 9, 9, 255, 0, 0, 0, 255],
+      [255, 255, 255, 255, 0, 0, 0, 255],
+    ]
+  );
+  const opaque = imageViews({
+    data: new Uint8Array([9, 9, 9, 255]),
+    height: 1,
+    kind: 3,
+    width: 1,
+  });
+  assert.equal(opaque.length, 1);
+});
+
+test("imageViews refuses pixel data shorter than the image", () => {
+  assert.equal(
+    imageViews({ data: new Uint8Array(3), height: 2, kind: 2, width: 1 }),
+    null
+  );
 });
 
 /** A PDF of objects given as text, numbered from 1. */
@@ -189,10 +210,14 @@ test("scanRaw decodes escaped and UTF-16 strings before it searches", () => {
   const utf16 = [...STUDENT.first]
     .map((c) => `00${c.charCodeAt(0).toString(16)}`)
     .join("");
-  const file = objectsPdf("<< /A (Ott\\157line) >>", `<< /B <FEFF${utf16}> >>`);
-  const { texts } = scanRaw(file);
-  assert.deepEqual(rawHits(texts.slice(0, 2), terms), ["ottoline"]);
-  assert.deepEqual(rawHits(texts.slice(2), terms), ["ottoline"]);
+  for (const object of [
+    "<< /A (Ott\\157line) >>",
+    "<< /A (Otto\\\r\nline) >>",
+    `<< /A <FEFF${utf16}> >>`,
+  ]) {
+    const { texts } = scanRaw(objectsPdf(object));
+    assert.deepEqual(rawHits(texts, terms), ["ottoline"], object);
+  }
 });
 
 test("scanRaw counts an image as a mask only when an image names it", () => {

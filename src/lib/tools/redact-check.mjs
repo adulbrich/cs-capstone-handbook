@@ -75,10 +75,14 @@ function escapeAt(text, j) {
     };
   }
   const next = text[j + 1] ?? "";
-  return {
-    length: 2,
-    value: ESCAPES[next] ?? (next === "\n" || next === "\r" ? "" : next),
-  };
+  // A backslash before a line end continues the string on the next line.
+  if (next === "\r") {
+    return { length: text[j + 2] === "\n" ? 3 : 2, value: "" };
+  }
+  if (next === "\n") {
+    return { length: 2, value: "" };
+  }
+  return { length: 2, value: ESCAPES[next] ?? next };
 }
 
 /** The literal string opening at `i`: where it ends and its bytes. */
@@ -339,24 +343,57 @@ export function rawHits(texts, terms) {
 const bitSet = (row, x) =>
   Math.floor(row[Math.floor(x / 8)] / 2 ** (7 - (x % 8))) % 2 === 1;
 
-/**
- * A pdf.js image as opaque RGBA pixels. pdf.js gives 1-bit images and
- * stencil masks packed eight pixels a byte, rows padded to a byte, a set
- * bit white; kind 2 is RGB and kind 3 RGBA, laid over white here so a shape
- * drawn only in the alpha channel still reads.
- */
-export function imageRgba(image) {
-  const { width, height, kind, data } = image;
-  const rgba = new Uint8ClampedArray(width * height * 4).fill(255);
-  if (kind === 3) {
-    for (let at = 0; at < rgba.length; at += 4) {
-      const alpha = data[at + 3] / 255;
-      for (let c = 0; c < 3; c += 1) {
-        rgba[at + c] = data[at + c] * alpha + 255 * (1 - alpha);
-      }
-    }
-    return { height, rgba, width };
+/** Pixels per channel count, by pdf.js image kind: 1-bit, RGB, RGBA. */
+const CHANNELS = { 2: 3, 3: 4 };
+
+/** The bytes a pdf.js image of this size and kind holds. */
+function expectedBytes({ width, height, kind }) {
+  return CHANNELS[kind]
+    ? width * height * CHANNELS[kind]
+    : Math.ceil(width / 8) * height;
+}
+
+/** An opaque view of an RGBA image, each pixel made by `pixel(r, g, b, a)`. */
+function rgbaView({ width, height, data }, pixel) {
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  for (let at = 0; at < rgba.length; at += 4) {
+    const [r, g, b] = pixel(data[at], data[at + 1], data[at + 2], data[at + 3]);
+    rgba.set([r, g, b, 255], at);
   }
+  return { height, rgba, width };
+}
+
+const overWhite = (r, g, b, a) =>
+  [r, g, b].map((c) => (c * a) / 255 + 255 * (1 - a / 255));
+
+/**
+ * A pdf.js image as the opaque RGBA views OCR reads, or null when its data
+ * is short of its size. pdf.js gives 1-bit images and stencil masks packed
+ * eight pixels a byte, rows padded to a byte, a set bit white; kind 2 is
+ * RGB and kind 3 RGBA. An RGBA image with any transparency gives three
+ * views, since each can hide what the others show: laid over white, its RGB
+ * with the alpha ignored, and its alpha as gray.
+ */
+export function imageViews(image) {
+  const { width, height, kind, data } = image;
+  if (!data || data.length < expectedBytes(image)) {
+    return null;
+  }
+  if (kind === 3) {
+    let transparent = false;
+    for (let at = 3; at < width * height * 4 && !transparent; at += 4) {
+      transparent = data[at] < 255;
+    }
+    if (!transparent) {
+      return [rgbaView(image, (r, g, b) => [r, g, b])];
+    }
+    return [
+      rgbaView(image, overWhite),
+      rgbaView(image, (r, g, b) => [r, g, b]),
+      rgbaView(image, (_r, _g, _b, a) => [255 - a, 255 - a, 255 - a]),
+    ];
+  }
+  const rgba = new Uint8ClampedArray(width * height * 4).fill(255);
   const rowBytes = Math.ceil(width / 8);
   for (let y = 0; y < height; y += 1) {
     const row = data.subarray(y * rowBytes, (y + 1) * rowBytes);
@@ -370,7 +407,7 @@ export function imageRgba(image) {
       }
     }
   }
-  return { height, rgba, width };
+  return [{ height, rgba, width }];
 }
 
 /** A page's text from pdf.js items, each item followed by `between`. */
@@ -499,7 +536,15 @@ async function checkPage(pdfjs, pdf, number, state) {
     }
     if (!state.read.has(key)) {
       state.read.add(key);
-      state.record(number, "image", await state.ocrImage(imageRgba(image)));
+      const views = imageViews(image);
+      if (!views) {
+        state.problems.push(`unreadable image on page ${number}`);
+        continue;
+      }
+      for (const view of views) {
+        // biome-ignore lint/performance/noAwaitInLoops: one view at a time, as with the images.
+        state.record(number, "image", await state.ocrImage(view));
+      }
     }
   }
   page.cleanup();
