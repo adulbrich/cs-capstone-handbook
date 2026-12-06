@@ -8,6 +8,7 @@ import {
   redactedName,
   reviewCounts,
   takeFiles,
+  textSource,
   zipFiles,
 } from "./redact-batch.mjs";
 
@@ -72,17 +73,40 @@ test("blockReasons lists the check's hits, the leftover and unreachable pages, a
 
 const ID = "3f1c2a9e-0b4d-4e8f-9a7b-6c5d4e3f2a1b";
 
-test("redactedName names a file by a random UUID alone", () => {
+test("textSource says whether OCR wrote all, none, or some of a file's text", () => {
+  const pages = (...rebuilt) =>
+    rebuilt.map((rebuild) => ({ drawn: [], rebuild }));
+  assert.equal(textSource(pages(true, true)), "ocr");
+  assert.equal(textSource(pages(false, false)), "pdf");
+  assert.equal(textSource(pages(true, false)), "mixed");
+});
+
+test("redactedName names a file by a random UUID, marked when OCR wrote all its text", () => {
   assert.equal(
-    redactedName(() => ID),
+    redactedName(() => ID, "pdf"),
     `${ID}.pdf`
+  );
+  assert.equal(
+    redactedName(() => ID, "mixed"),
+    `${ID}.pdf`
+  );
+  assert.equal(
+    redactedName(() => ID, "ocr"),
+    `${ID}-ocr.pdf`
   );
 });
 
-test("mappingCsv pairs each original name with its redacted name", () => {
+test("mappingCsv pairs each original name with its redacted name and its text's source", () => {
   assert.equal(
-    mappingCsv([{ original: "Sprint 2, Lantern.pdf", redacted: `${ID}.pdf` }]),
-    `original_filename,redacted_filename\r\n"Sprint 2, Lantern.pdf",${ID}.pdf\r\n`
+    mappingCsv([
+      {
+        original: "Sprint 2, Lantern.pdf",
+        redacted: `${ID}.pdf`,
+        source: "pdf",
+      },
+      { original: "scan.pdf", redacted: `${ID}-ocr.pdf`, source: "ocr" },
+    ]),
+    `original_filename,redacted_filename,text\r\n"Sprint 2, Lantern.pdf",${ID}.pdf,pdf\r\nscan.pdf,${ID}-ocr.pdf,ocr\r\n`
   );
 });
 

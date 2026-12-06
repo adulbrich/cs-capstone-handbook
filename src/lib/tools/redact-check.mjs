@@ -566,14 +566,26 @@ function imageOf(OPS, fn, arg) {
 }
 
 /**
- * The images a page paints, from its operator list `ops`: `{ image,
- * object }`, `object` false for an inline image, which lives in the content
- * stream, not an object of its own.
+ * Each image operator's image in an operator list `ops` (`imageOf`), a
+ * tiling pattern's included: pdf.js gives a pattern's own operator list
+ * as the third argument of the operator that sets it.
+ */
+function imagesIn(OPS, ops) {
+  return ops.fnArray.flatMap((fn, k) => {
+    const args = ops.argsArray[k] ?? [];
+    return args[0] === "TilingPattern"
+      ? imagesIn(OPS, args[2])
+      : imageOf(OPS, fn, args[0]);
+  });
+}
+
+/**
+ * The images a page paints, from its operator list `ops` (`imagesIn`):
+ * `{ image, object }`, `object` false for an inline image, which lives in
+ * the content stream, not an object of its own.
  */
 function paintedImages(pdfjs, page, ops) {
-  const found = ops.fnArray.flatMap((fn, k) =>
-    imageOf(pdfjs.OPS, fn, (ops.argsArray[k] ?? [])[0])
-  );
+  const found = imagesIn(pdfjs.OPS, ops);
   return Promise.all(
     found.map(async ({ ref, image }) => ({
       image: ref === null ? image : await pageObject(page, ref),

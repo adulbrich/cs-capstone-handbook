@@ -150,40 +150,80 @@ test("readPage notes text drawn inside a soft mask or a tiling pattern", () => {
   }
 });
 
-test("normalizePdf writes plain a Type3 font written inside a resource dictionary", () => {
+test("normalizePdf writes plain each Type3 font written inside a resource dictionary, through a cycle", () => {
   const doc = new mupdf.PDFDocument();
-  const glyph = doc.addStream(
-    `1000 0 0 0 1000 1000 d1 /Span <</ActualText (${STUDENT.first})>> BDC 0 0 800 800 re f EMC`,
-    {}
-  );
-  const type3 = {
-    CharProcs: { a: glyph },
+  // The page's resources, an object of their own, are also each font's.
+  const resources = doc.addObject({
+    Properties: { P1: { Alt: `(${STUDENT.id})` } },
+  });
+  const type3 = (name) => ({
+    CharProcs: {
+      a: doc.addStream(
+        `1000 0 0 0 1000 1000 d1 /Span <</ActualText (${name})>> BDC 0 0 800 800 re f EMC`,
+        {}
+      ),
+    },
     Encoding: { Differences: [97, "a"], Type: "Encoding" },
     FirstChar: 97,
     FontBBox: [0, 0, 1000, 1000],
     FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
     LastChar: 97,
-    Resources: { Properties: { P1: { Alt: `(${STUDENT.last})` } } },
+    Resources: resources,
     Subtype: "Type3",
     Type: "Font",
     Widths: [1000],
-  };
+  });
+  resources.put("Font", {
+    T3: type3(STUDENT.first),
+    T4: type3(STUDENT.last),
+  });
   doc.insertPage(
     -1,
     doc.addPage(
       [0, 0, 612, 792],
       0,
-      { Font: { T3: type3 } },
-      "BT /T3 12 Tf 72 650 Td (aaa) Tj ET"
+      resources,
+      "BT /T3 12 Tf 72 650 Td (aaa) Tj /T4 12 Tf (aaa) Tj ET"
     )
   );
   const buffer = doc.saveToBuffer("");
   const out = allObjects(normalizePdf(mupdf, buffer.asUint8Array().slice()));
   buffer.destroy();
-  assert.ok(out.includes("/Span BMC"), "the glyph's tag stays");
-  for (const secret of [STUDENT.first, STUDENT.last]) {
+  assert.ok(out.includes("/Span BMC"), "the glyphs' tag stays");
+  for (const secret of [STUDENT.first, STUDENT.last, STUDENT.id]) {
     assert.ok(!out.includes(secret), `${secret} in the file`);
   }
+});
+
+test("normalizePdf and readPage take a resource entry that is no dictionary", () => {
+  const doc = new mupdf.PDFDocument();
+  const missing = doc.newIndirect(9999, 0);
+  doc.insertPage(
+    -1,
+    doc.addPage(
+      [0, 0, 612, 792],
+      0,
+      {
+        ExtGState: { G1: missing, G2: doc.newNull(), G3: 5 },
+        Font: {
+          F1: doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin"),
+          F2: doc.newNull(),
+          F3: doc.newName("Helvetica"),
+        },
+        XObject: { X1: missing, X2: 5 },
+      },
+      "BT /F1 12 Tf 72 700 Td (A short report) Tj ET"
+    )
+  );
+  const buffer = doc.saveToBuffer("");
+  const out = openPdf(
+    mupdf,
+    normalizePdf(mupdf, buffer.asUint8Array().slice())
+  );
+  buffer.destroy();
+  const read = readPage(mupdf, out, 0);
+  assert.equal(read.text.trim(), "A short report");
+  assert.equal(read.unreachableText, false);
 });
 
 test("redactPdf removes every match the text gives and keeps the other words", () => {

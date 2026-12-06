@@ -1,8 +1,9 @@
 // The batch around the PDF redaction tool's files (#738): which picked files
 // it takes, each page's review choices, why a finished file is blocked, and
 // what the instructor downloads: the clean files under random names in one
-// ZIP, and the mapping back to the original names. Pure, so node --test
-// covers it; the page supplies the random names.
+// ZIP, each name marked when OCR wrote all its text, and the mapping back
+// to the original names. Pure, so node --test covers it; the page supplies
+// the random names.
 
 import { zipSync } from "fflate";
 import { toCsv } from "./csv.mjs";
@@ -59,8 +60,8 @@ export function reviewCounts(analysis, review) {
  * found, `{ page, reason: "leftover" }` for each page still holding a match
  * when the rounds ran out, `{ page, reason: "unreachable" }` for each page
  * drawing text the redaction does not reach, and `{ page: 0, reason:
- * "problem", problem }` for what the check could not read. Empty for a
- * clean file.
+ * "problem", problem }` for what the check found a redacted file should
+ * not hold, or could not read. Empty for a clean file.
  */
 export function blockReasons(result) {
   return [
@@ -80,14 +81,37 @@ export function blockReasons(result) {
   ];
 }
 
-/** The name a clean file ships under: a random UUID, from `randomUUID`. */
-export const redactedName = (randomUUID) => `${randomUUID()}.pdf`;
+/**
+ * Where a redacted file's text comes from, by its review: "ocr" when every
+ * page is rebuilt as text from OCR, "pdf" when none is, and "mixed".
+ */
+export function textSource(review) {
+  const rebuilt = review.filter((page) => page.rebuild).length;
+  if (rebuilt === 0) {
+    return "pdf";
+  }
+  return rebuilt === review.length ? "ocr" : "mixed";
+}
 
-/** The mapping CSV: each original file name beside the name it ships under. */
+/**
+ * The name a clean file ships under: a random UUID, from `randomUUID`,
+ * then "-ocr" when its `source` (`textSource`) is "ocr".
+ */
+export const redactedName = (randomUUID, source) =>
+  `${randomUUID()}${source === "ocr" ? "-ocr" : ""}.pdf`;
+
+/**
+ * The mapping CSV: each original file name beside the name it ships under
+ * and where its text comes from (`textSource`).
+ */
 export const mappingCsv = (entries) =>
   toCsv([
-    ["original_filename", "redacted_filename"],
-    ...entries.map(({ original, redacted }) => [original, redacted]),
+    ["original_filename", "redacted_filename", "text"],
+    ...entries.map(({ original, redacted, source }) => [
+      original,
+      redacted,
+      source,
+    ]),
   ]);
 
 /**

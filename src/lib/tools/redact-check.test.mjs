@@ -170,6 +170,52 @@ test("checkPdf reads every painted image's pixels", async () => {
   ]);
 });
 
+test("checkPdf reads an image a tiling pattern paints, and counts it painted", async () => {
+  const source = new mupdf.PDFDocument();
+  const pixmap = new mupdf.Pixmap(
+    mupdf.ColorSpace.DeviceGray,
+    [0, 0, 16, 16],
+    false
+  );
+  pixmap.clear(200);
+  const pattern = source.addStream("q 16 0 0 16 0 0 cm /Im0 Do Q", {
+    BBox: [0, 0, 16, 16],
+    PaintType: 1,
+    PatternType: 1,
+    Resources: { XObject: { Im0: source.addImage(new mupdf.Image(pixmap)) } },
+    TilingType: 1,
+    Type: "Pattern",
+    XStep: 16,
+    YStep: 16,
+  });
+  source.insertPage(
+    -1,
+    source.addPage(
+      [0, 0, 200, 200],
+      0,
+      { Pattern: { P0: pattern } },
+      "/Pattern cs /P0 scn 0 0 100 100 re f"
+    )
+  );
+  const sizes = [];
+  const result = await checkPdf({
+    bytes: source.saveToBuffer("").asUint8Array().slice(),
+    dictionary,
+    documentOptions,
+    ocrImage: ({ width, height }) => {
+      sizes.push([width, height]);
+      return Promise.resolve(`Drawn by ${STUDENT.first}`);
+    },
+    pdfjs,
+    terms,
+  });
+  assert.deepEqual(sizes, [[16, 16]]);
+  assert.deepEqual(result, {
+    hits: [{ kind: "name", page: 1, where: "image", word: "ottoline" }],
+    problems: [],
+  });
+});
+
 test("checkPdf blocks marked content that keeps its properties", async () => {
   const source = new mupdf.PDFDocument();
   source.insertPage(

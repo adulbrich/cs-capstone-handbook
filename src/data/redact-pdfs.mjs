@@ -185,10 +185,16 @@ export const finishText = {
   review: (n) => `Review page ${n}`,
   run: "Redact and check",
   runChanged: "Redact and check the rest",
+  skipOcr: (n) =>
+    n === 1
+      ? "Leave out the file whose text is all from OCR"
+      : `Leave out the ${n} files whose text is all from OCR`,
   summary: ({ blocked, clean }) =>
     blocked > 0
       ? `${plural(clean, "PDF")} passed, ${blocked} blocked`
       : `${plural(clean, "PDF")} passed`,
+  textColumn:
+    "The mapping's text column says where each file's text comes from: pdf, the file's own; ocr, every page rebuilt as text from OCR, and its name ends in -ocr; or mixed.",
   title: "Redact, check, and download",
   waiting: "Redact the files, then download.",
   zip: (n) => `Download ${plural(n, "redacted PDF")} (ZIP)`,

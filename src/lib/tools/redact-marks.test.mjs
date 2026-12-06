@@ -58,6 +58,7 @@ test("plainMarks ends an inline image where its entries say, as MuPDF reads it",
     "BI /W 9 /H 2 /IM true ID \x20EI) EI",
     "BI /W 2 /H 1 /CS [/I /RGB 1 <00>] /BPC 8 ID ) EI",
     "BI /W 1 /H 1 /BPC 8 /CS /G /F /A85 ID 9 EI)a~>EI",
+    "BI /W 1 /H 1 /BPC 8 /CS /G /F /A85 ID 9~ EI",
     "BI /W 1 /H 1 /BPC 8 /CS /G /F [/AHx /Fl] ID 4E 1>EI",
   ]) {
     assert.equal(plain(`${image}${marked}`), `${image} /A BMC EMC`, image);

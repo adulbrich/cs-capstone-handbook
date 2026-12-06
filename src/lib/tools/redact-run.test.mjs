@@ -71,13 +71,16 @@ function inProcess(renders = []) {
   };
 }
 
-/** OCR that reads `lines` on every page it is shown, counting the calls. */
-function ocrSays(lines = []) {
+/**
+ * OCR whose two readings give `lines` and `more` on every page it is
+ * shown, counting the pages.
+ */
+function ocrSays(lines = [], more = []) {
   const ocr = {
     calls: 0,
-    lines: later(() => {
+    readings: later(() => {
       ocr.calls += 1;
-      return structuredClone(lines);
+      return structuredClone([lines, more]);
     }),
   };
   return ocr;
@@ -341,6 +344,33 @@ test("finishFile rebuilds a scan as text with the name gone", async () => {
     assert.ok(!page.text.includes(STUDENT.first), `page ${i} keeps the name`);
     assert.equal(page.imageCover, 0, `page ${i} keeps its image`);
   }
+});
+
+test("finishFile takes a name only the second OCR reading finds, and writes the first reading's words", async () => {
+  // The first reading garbles the name; the second reads it in the same place.
+  const garbled = [word("Scanned", 300), word("by", 600), word("Xqzzrv", 700)];
+  const run = services(ocrSays([garbled], [[word(STUDENT.first, 700)]]));
+  const analysis = await analyzeFile(run, scanned, terms, dictionary);
+  assert.deepEqual(
+    analysis.pages[1].lines[0].map((w) => [w.text, w.redact]),
+    [
+      ["Scanned", false],
+      ["by", false],
+      ["Xqzzrv", true],
+    ]
+  );
+  assert.equal(analysis.pages[1].ocrBoxes.length, 1);
+  const result = await finishFile(
+    run,
+    analysis,
+    planFile(analysis),
+    terms,
+    dictionary
+  );
+  const { text } = readPage(mupdf, openPdf(mupdf, result.bytes), 1);
+  assert.ok(text.includes("Scanned by"), "the first reading's words");
+  assert.ok(!text.includes("Xqzzrv"), "the word under the second's match");
+  assert.ok(!text.includes(STUDENT.first), "the name");
 });
 
 test("finishFile redacts again what reading the result back finds", async () => {

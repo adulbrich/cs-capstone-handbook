@@ -35,7 +35,11 @@ const SAMPLES = new Map([
   ["RGB", 3],
 ]);
 
-/** The marker that ends each filter's data, by the filter's names. */
+/**
+ * The marker that ends each filter's data, by the filter's names. No data
+ * byte is the marker's first, so MuPDF's decoder stops there and reads the
+ * marker's length, whatever follows.
+ */
 const FILTER_ENDS = new Map([
   ["A85", "~>"],
   ["AHx", ">"],
@@ -182,8 +186,8 @@ function dataEnd(bytes, entries, at) {
   if (!marker) {
     return null;
   }
-  const found = LATIN1.decode(bytes.subarray(at)).indexOf(marker);
-  return found === -1 ? -1 : at + found + marker.length;
+  const found = bytes.indexOf(marker.charCodeAt(0), at);
+  return found === -1 ? -1 : found + marker.length;
 }
 
 /**
@@ -391,8 +395,8 @@ function holdsWord(bytes, words) {
 }
 
 /**
- * Whether `bytes`, a content stream `plainMarks` could not parse, may hold
- * marked content with properties: a word `BDC` or `DP` standing alone.
+ * Whether `bytes`, a content stream, may hold marked content with
+ * properties: a word `BDC` or `DP` standing alone.
  */
 export const mayHoldMarks = (bytes) => holdsWord(bytes, PLAIN);
 

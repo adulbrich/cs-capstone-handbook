@@ -1,7 +1,14 @@
-// Tesseract for the PDF redaction tool (#738), its worker, core, and
+// Tesseract for the PDF redaction tool (#738), its workers, core, and
 // English model all from the site's own /vendor/ paths (the page hands
 // them over), with nothing cached, so OCR never asks another origin.
 import { createWorker, OEM, PSM } from "tesseract.js";
+
+/**
+ * The page layouts OCR reads each image in, one worker each: its automatic
+ * layout, then sparse text, which finds a short label on a photo that the
+ * layout skips. Each misses names the other reads, so every reading counts.
+ */
+const MODES = [PSM.AUTO, PSM.SPARSE_TEXT];
 
 /** OCR's lines as arrays of `{ text, bbox }` words, in image pixels. */
 function linesOf(data) {
@@ -30,30 +37,43 @@ function canvasOf({ width, height, rgba }) {
 }
 
 /**
- * Starts Tesseract. `lines(png)` reads a rendered page's PNG bytes into
- * lines of words; `text(view)` reads an RGBA view's text, for the check.
+ * Starts Tesseract. `readings(png)` reads a rendered page's PNG bytes once
+ * in each of MODES, each reading its lines of words, the automatic
+ * layout's first; `text(view)` reads an RGBA view's text in each, joined,
+ * for the check.
  */
 export async function startOcr(assets) {
-  const worker = await createWorker("eng", OEM.LSTM_ONLY, {
-    cacheMethod: "none",
-    corePath: assets.tesseractCore,
-    langPath: assets.tesseractLang,
-    workerBlobURL: false,
-    workerPath: assets.tesseractWorker,
-  });
-  // Tesseract's own default reads a page as one block of even text and
-  // drops a line far from its size, which can be a name; the automatic
-  // layout reads each block apart.
-  await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO });
+  const workers = await Promise.all(
+    MODES.map(async (mode) => {
+      const worker = await createWorker("eng", OEM.LSTM_ONLY, {
+        cacheMethod: "none",
+        corePath: assets.tesseractCore,
+        langPath: assets.tesseractLang,
+        workerBlobURL: false,
+        workerPath: assets.tesseractWorker,
+      });
+      await worker.setParameters({ tessedit_pageseg_mode: mode });
+      return worker;
+    })
+  );
   return {
-    async lines(png) {
+    readings(png) {
       const image = new Blob([png], { type: "image/png" });
-      const { data } = await worker.recognize(image, {}, { blocks: true });
-      return linesOf(data);
+      return Promise.all(
+        workers.map(async (worker) => {
+          const { data } = await worker.recognize(image, {}, { blocks: true });
+          return linesOf(data);
+        })
+      );
     },
     async text(view) {
-      const { data } = await worker.recognize(canvasOf(view));
-      return data.text;
+      const canvas = canvasOf(view);
+      const texts = await Promise.all(
+        workers.map(
+          async (worker) => (await worker.recognize(canvas)).data.text
+        )
+      );
+      return texts.join("\n");
     },
   };
 }

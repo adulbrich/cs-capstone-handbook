@@ -5,7 +5,8 @@
 //
 // - `mu`: `normalize`, `open`, `read`, `render`, `close`, `redact`, as in
 //   the MuPDF worker (src/components/tools/redact/mupdf-client.js)
-// - `ocr.lines(png)`: a rendered page's OCR lines of `{ text, bbox }` words
+// - `ocr.readings(png)`: a rendered page's OCR readings, each its lines of
+//   `{ text, bbox }` words, the first the one a rebuilt page writes
 // - `check(bytes)`: `checkPdf`'s `{ hits, problems }` for the finished file
 
 import {
@@ -50,11 +51,23 @@ async function readText(mu, key, index, terms, dictionary) {
   };
 }
 
-/** A page drawn at OCR_DPI and read by OCR: `ocrBoxes`'s result. */
+/**
+ * A page drawn at OCR_DPI and read by OCR, as `ocrBoxes` gives each
+ * reading: the boxes and matches of every reading, and the first
+ * reading's lines, each word also marked where another reading's match
+ * lies over it (`markWords`).
+ */
 async function readImage({ mu, ocr }, key, index, terms, dictionary) {
   const rendered = await mu.render(key, index, OCR_DPI);
-  const lines = await ocr.lines(rendered.png);
-  return ocrBoxes(lines, terms, dictionary, pixelsToPage(rendered), PAD);
+  const [first, ...others] = (await ocr.readings(rendered.png)).map((lines) =>
+    ocrBoxes(lines, terms, dictionary, pixelsToPage(rendered), PAD)
+  );
+  const more = others.flatMap((reading) => reading.boxes);
+  return {
+    boxes: [...first.boxes, ...more],
+    lines: markWords(first.lines, [], more),
+    matches: [...first.matches, ...others.flatMap((r) => r.matches)],
+  };
 }
 
 /** One page's analysis, as `analyzeFile` describes it. */

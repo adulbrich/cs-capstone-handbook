@@ -25,6 +25,7 @@ import {
   redactedName,
   reviewCounts,
   takeFiles,
+  textSource,
   zipFiles,
 } from "../../../lib/tools/redact-batch.mjs";
 import {
@@ -40,6 +41,7 @@ import {
 } from "../../../lib/tools/redact-run.mjs";
 import Button from "../ui/Button.svelte";
 import Callout from "../ui/Callout.svelte";
+import Checkbox from "../ui/Checkbox.svelte";
 import Field from "../ui/Field.svelte";
 import FileDrop from "../ui/FileDrop.svelte";
 import Step from "../ui/Step.svelte";
@@ -91,6 +93,8 @@ let images = $state.raw({});
 let previews = $state.raw({});
 
 let busy = $state.raw("");
+/** Whether the files whose text is all OCR's stay out of the downloads. */
+let skipOcr = $state.raw(false);
 let progress = $state.raw("");
 let engineError = $state.raw("");
 
@@ -255,7 +259,7 @@ async function findNames() {
     update(entry.id, { state: "reading" });
     const at = readProgress(mine, entry, i + 1, pending.length);
     try {
-      // biome-ignore lint/performance/noAwaitInLoops: one file at a time, through one OCR worker.
+      // biome-ignore lint/performance/noAwaitInLoops: one file at a time, through the same OCR workers.
       const analysis = await readOne(entry, services, words, at);
       if (mine === run) {
         update(entry.id, {
@@ -388,7 +392,7 @@ async function redactAll() {
     });
     let result;
     try {
-      // biome-ignore lint/performance/noAwaitInLoops: one file at a time, through one OCR worker.
+      // biome-ignore lint/performance/noAwaitInLoops: one file at a time, through the same OCR workers.
       result = await finishFile(
         services,
         entry.analysis,
@@ -409,7 +413,9 @@ async function redactAll() {
     const now = files.find((f) => f.id === entry.id);
     if (mine === run && now?.review === entry.review) {
       update(entry.id, {
-        redacted: result.bytes ? redactedName(() => crypto.randomUUID()) : null,
+        redacted: result.bytes
+          ? redactedName(() => crypto.randomUUID(), textSource(entry.review))
+          : null,
         result,
       });
     }
@@ -435,12 +441,19 @@ async function reviewPage(id, number) {
   await drawn;
 }
 
+/** The clean files whose text is all OCR's (`textSource`). */
+const ocrFiles = $derived(
+  cleanFiles.filter((f) => textSource(f.review) === "ocr")
+);
 const shipped = $derived(
-  cleanFiles.map((f) => ({
-    bytes: f.result.bytes,
-    original: f.file.name,
-    redacted: f.redacted,
-  }))
+  cleanFiles
+    .filter((f) => !(skipOcr && ocrFiles.includes(f)))
+    .map((f) => ({
+      bytes: f.result.bytes,
+      original: f.file.name,
+      redacted: f.redacted,
+      source: textSource(f.review),
+    }))
 );
 </script>
 
@@ -680,6 +693,18 @@ const shipped = $derived(
       {/if}
     {/snippet}
     {#snippet destination()}
+      {#if ocrFiles.length > 0}
+        <p class="not-content">
+          <Checkbox
+            checked={skipOcr}
+            onchange={(event) => {
+              skipOcr = event.currentTarget.checked;
+            }}
+          >
+            {finishText.skipOcr(ocrFiles.length)}
+          </Checkbox>
+        </p>
+      {/if}
       <p class="not-content downloads">
         <Button
           disabled={shipped.length === 0}
@@ -697,6 +722,7 @@ const shipped = $derived(
         </Button>
       </p>
       <p>{finishText.mappingWarning}</p>
+      <p>{finishText.textColumn}</p>
     {/snippet}
   </Step>
 </Stepper>

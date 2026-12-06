@@ -283,7 +283,7 @@ function plainPages(doc) {
 
 /** Whether `obj` has the name `value` under `key`. */
 const named = (obj, key, value) => {
-  const name = obj.isDictionary() && obj.get(key);
+  const name = obj.isDictionary() ? obj.get(key) : null;
   return Boolean(name?.isName()) && name.asName() === value;
 };
 
@@ -298,28 +298,34 @@ function values(obj) {
 }
 
 /** A Type3 font's glyphs with their marked content plain, and its resources (`plainResources`). */
-function plainType3(font) {
+function plainType3(font, seen = new Set()) {
   for (const glyph of values(font.get("CharProcs"))) {
     if (glyph.isStream()) {
       writePlain(glyph);
     }
   }
-  plainResources(font.get("Resources"));
+  plainResources(font.get("Resources"), seen);
 }
 
 /**
  * A resource dictionary without the property lists marked content names,
  * and each Type3 font written in it directly, not as an object of its own,
  * plain (`plainType3`): the walk over the document's objects misses those.
+ * `seen` holds the numbers of the resource dictionaries already walked that
+ * are objects of their own, as a font's resources can name the dictionary
+ * holding the font.
  */
-function plainResources(resources) {
-  if (!resources.isDictionary()) {
+function plainResources(resources, seen = new Set()) {
+  if (!resources.isDictionary() || seen.has(resources.asIndirect())) {
     return;
+  }
+  if (resources.isIndirect()) {
+    seen.add(resources.asIndirect());
   }
   resources.delete("Properties");
   for (const font of values(resources.get("Font"))) {
     if (!font.isIndirect() && named(font, "Subtype", "Type3")) {
-      plainType3(font);
+      plainType3(font, seen);
     }
   }
 }
@@ -467,8 +473,8 @@ function holdsHiddenText(resources, hidden, seen) {
       (form) => named(form, "Subtype", "Form") && holds(form, hidden)
     ) ||
     values(resources.get("ExtGState")).some((state) => {
-      const mask = state.isDictionary() && state.get("SMask");
-      return mask?.isDictionary() && holds(mask.get("G"), true);
+      const mask = state.isDictionary() ? state.get("SMask") : null;
+      return Boolean(mask?.isDictionary()) && holds(mask.get("G"), true);
     }) ||
     values(resources.get("Pattern")).some(
       (pattern) =>
