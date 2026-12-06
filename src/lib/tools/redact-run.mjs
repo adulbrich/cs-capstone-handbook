@@ -8,7 +8,14 @@
 // - `ocr.lines(png)`: a rendered page's OCR lines of `{ text, bbox }` words
 // - `check(bytes)`: `checkPdf`'s `{ hits, problems }` for the finished file
 
-import { ocrBoxes, pixelsToPage, textBoxes } from "./redact-boxes.mjs";
+import {
+  centredIn,
+  glyphsLeft,
+  ocrBoxes,
+  pixelsToPage,
+  textBand,
+  textBoxes,
+} from "./redact-boxes.mjs";
 import { findMatches } from "./redact-match.mjs";
 import { isScannedPage } from "./redact-pdf.mjs";
 
@@ -88,22 +95,32 @@ export async function analyzeFile(
   return { normalized, pages };
 }
 
-/** `lines` with every word that one of `boxes` overlaps marked to redact. */
-const markWords = (lines, boxes) =>
+/**
+ * `lines` with every word marked to redact that a found box's band
+ * (`textBand`) overlaps or that is centred in a found box, as a piece of a
+ * sideways name is, or that a box in `whole` overlaps.
+ */
+const markWords = (lines, found, whole) =>
   lines.map((words) =>
     words.map((word) => ({
       ...word,
-      redact: word.redact || boxes.some((box) => overlaps(box, word.box)),
+      redact:
+        word.redact ||
+        found.some(
+          (box) => overlaps(textBand(box), word.box) || centredIn(box, word.box)
+        ) ||
+        whole.some((box) => overlaps(box, word.box)),
     }))
   );
 
 /**
- * A rebuilt page's OCR words, each marked to redact when OCR matched it or
- * a match in the page's own text, or a box in `drawn`, touches it: a name
- * the text layer read and OCR misread still goes.
+ * A rebuilt page's OCR words, each marked to redact when OCR matched it,
+ * a match in the page's own text lies over it (`markWords`), or a box in
+ * `drawn` touches it: a name the text layer read and OCR misread still
+ * goes.
  */
 const rebuiltWords = (page, drawn) =>
-  markWords(page.lines, [...page.textBoxes, ...drawn]);
+  markWords(page.lines, page.textBoxes, drawn);
 
 /**
  * The boxes the review shows over a page as found, before any drawn by
@@ -124,7 +141,8 @@ export const foundBoxes = (page, rebuild) =>
  * takes it. `review[i]` holds the reviewer's choices for page `i`:
  * `rebuild` (true or false; the default is whether the page is a scan) and
  * `drawn`, boxes drawn by hand. A rebuilt page redacts every OCR word a
- * match or a drawn box touches; a kept page redacts under every box.
+ * match lies over or a drawn box touches; a kept page redacts under every
+ * box, its text only along a match's band and wholly under a drawn box.
  */
 export function planFile(analysis, review = []) {
   return analysis.pages.map((page, index) => {
@@ -132,7 +150,7 @@ export function planFile(analysis, review = []) {
     if (rebuild) {
       return { rebuild: rebuiltWords(page, drawn) };
     }
-    return { boxes: [...foundBoxes(page, false), ...drawn] };
+    return { boxes: foundBoxes(page, false), whole: drawn };
   });
 }
 
@@ -141,18 +159,21 @@ export function planFile(analysis, review = []) {
  * boxes. A rebuilt page holds only the words the tool wrote, so its text is
  * read again and not its image. A kept page that had something removed is
  * read both ways, since removing text can leave a shape OCR reads. A kept
- * page with nothing removed is the page the analysis read clean.
+ * page with nothing removed is the page the analysis read clean. A kept
+ * page also gives back each of its boxes a glyph is still centred in, text
+ * the box's band left (`glyphsLeft`).
  */
 async function leftovers(services, key, index, plan, terms, dictionary) {
   if (plan.rebuild) {
     return (await readText(services.mu, key, index, terms, dictionary)).boxes;
   }
-  if (plan.boxes.length === 0) {
+  const { boxes = [], whole = [] } = plan;
+  if (boxes.length + whole.length === 0) {
     return [];
   }
   const text = await readText(services.mu, key, index, terms, dictionary);
   const image = await readImage(services, key, index, terms, dictionary);
-  return [...text.boxes, ...image.boxes];
+  return [...text.boxes, ...image.boxes, ...glyphsLeft(text.read, boxes)];
 }
 
 /** Every page of the bare redaction by `plan`, read for leftovers. */
@@ -177,9 +198,11 @@ async function readBack(services, normalized, plan, terms, dictionary) {
 }
 
 /**
- * The plan with each page's `found` boxes added. A kept page that needed
- * a second pass also removes the line art its boxes touch, not only what
- * they cover, since a name drawn as shapes is not text.
+ * The plan with each page's `found` boxes added, each removing all it
+ * touches, text included: a box found again means its band was not
+ * enough. A kept page that needed a second pass also removes the line art
+ * its boxes touch, not only what they cover, since a name drawn as shapes
+ * is not text.
  */
 const widen = (plan, found) =>
   plan.map((page, index) => {
@@ -188,9 +211,9 @@ const widen = (plan, found) =>
       return page;
     }
     if (page.rebuild) {
-      return { rebuild: markWords(page.rebuild, boxes) };
+      return { rebuild: markWords(page.rebuild, [], boxes) };
     }
-    return { boxes: [...page.boxes, ...boxes], touched: true };
+    return { ...page, touched: true, whole: [...(page.whole ?? []), ...boxes] };
   });
 
 /**

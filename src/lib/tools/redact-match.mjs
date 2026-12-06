@@ -215,9 +215,9 @@ export function literalHits(folded, terms) {
 }
 
 /**
- * The hits of the email, ID, and phone patterns, of the roster IDs, and of
- * the roster logins and local parts written whole, separators and all
- * ("li-wu"), which word matching sees only in pieces.
+ * The hits of the email, ID, and phone patterns, of the roster IDs and
+ * number lines, and of the roster logins and local parts written whole,
+ * separators and all ("li-wu"), which word matching sees only in pieces.
  */
 function shapeHits(folded, terms, add) {
   for (const [pattern, kind] of [
@@ -229,7 +229,7 @@ function shapeHits(folded, terms, add) {
       add(m.index, m.index + m[0].length, kind);
     }
   }
-  for (const id of terms.ids) {
+  for (const id of [...terms.ids, ...(terms.numbers ?? [])]) {
     if (DIGITS.test(id)) {
       for (const at of bounded(folded, id, DIGIT)) {
         add(at, at + id.length, "id");

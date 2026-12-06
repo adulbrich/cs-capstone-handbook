@@ -14,7 +14,7 @@
 // The English words a typo match must not be (#738): SCOWL levels 10 to 50
 // of the English and American lists, loaded when the tool needs them.
 
-const MARKS = /\p{M}/gu;
+import { plainFold } from "../../../lib/tools/redact-match.mjs";
 
 /** The words, lowercase, accents folded, as one Set. */
 export async function loadDictionary() {
@@ -33,7 +33,7 @@ export async function loadDictionary() {
   const words = new Set();
   for (const { default: list } of lists) {
     for (const word of list) {
-      words.add(word.normalize("NFKD").replace(MARKS, "").toLowerCase());
+      words.add(plainFold(word));
     }
   }
   return words;

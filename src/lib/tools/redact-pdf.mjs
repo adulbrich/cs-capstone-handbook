@@ -7,6 +7,8 @@
 // normalized bytes only, so the boxes a reviewer sees are boxes on the same
 // content the redaction removes.
 
+import { textBand } from "./redact-boxes.mjs";
+
 /** Why a PDF cannot be redacted: `code` is "password", "unreadable", or "empty". */
 export class RedactError extends Error {
   constructor(code, options) {
@@ -92,13 +94,16 @@ function numbers(obj) {
  * JPEG segments that only describe the image, kept: JFIF, an ICC color
  * profile, and Adobe's color transform, by marker and the identifier each
  * starts with. Every other application segment (EXIF, XMP, Photoshop's,
- * multi-picture) and every comment can hold a name or a thumbnail, and goes.
+ * multi-picture) and every comment can hold a name or a thumbnail, and goes;
+ * so does a JFIF segment longer than JFIF_LENGTH, which holds a thumbnail.
  */
 const JPEG_KEEP = new Map([
   [0xe0, "JFIF\0"],
   [0xe2, "ICC_PROFILE\0"],
   [0xee, "Adobe"],
 ]);
+/** A JFIF segment's length with no thumbnail in it. */
+const JFIF_LENGTH = 16;
 const JPEG_EOI = 0xd9;
 const JPEG_SOS = 0xda;
 const JPEG_COM = 0xfe;
@@ -116,9 +121,11 @@ function keptSegment(bytes, at, marker) {
     return true;
   }
   const id = JPEG_KEEP.get(marker) ?? "";
+  const length = bytes[at + 2] * 256 + bytes[at + 3];
   return (
     id !== "" &&
-    [...id].every((char, i) => bytes[at + 4 + i] === char.charCodeAt(0))
+    [...id].every((char, i) => bytes[at + 4 + i] === char.charCodeAt(0)) &&
+    (marker !== 0xe0 || length === JFIF_LENGTH)
   );
 }
 
@@ -478,29 +485,50 @@ export function rebuiltContent(lines, height, advance, blackBoxes) {
   return content;
 }
 
-/** Applies one kept page's boxes, removing what lies under them. */
+/** Redacts `boxes` on `page` with MuPDF's `options` for applyRedactions. */
+function redactBoxes(page, boxes, ...options) {
+  for (const box of boxes) {
+    page.createAnnotation("Redact").setRect(box);
+  }
+  page.applyRedactions(...options);
+}
+
+/**
+ * Applies one kept page's boxes in two passes: image pixels and line art
+ * under every box go, with its black box; then text, along each found
+ * box's band (`textBand`) and under the whole of each box in `whole`.
+ */
 function applyBoxes(
   mupdf,
   doc,
   index,
-  { boxes = [], touched = false },
+  { boxes = [], touched = false, whole = [] },
   blackBoxes
 ) {
-  const valid = boxes.filter(finiteBox);
-  if (valid.length === 0) {
+  const found = boxes.filter(finiteBox);
+  const all = whole.filter(finiteBox);
+  if (found.length + all.length === 0) {
     return;
   }
+  const { PDFPage } = mupdf;
   const page = doc.loadPage(index);
-  for (const box of valid) {
-    page.createAnnotation("Redact").setRect(box);
-  }
-  page.applyRedactions(
+  redactBoxes(
+    page,
+    [...found, ...all],
     blackBoxes,
-    mupdf.PDFPage.REDACT_IMAGE_PIXELS,
+    PDFPage.REDACT_IMAGE_PIXELS,
     touched
-      ? mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_TOUCHED
-      : mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED,
-    mupdf.PDFPage.REDACT_TEXT_REMOVE
+      ? PDFPage.REDACT_LINE_ART_REMOVE_IF_TOUCHED
+      : PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED,
+    PDFPage.REDACT_TEXT_NONE
+  );
+  redactBoxes(
+    page,
+    [...found.map(textBand), ...all],
+    false,
+    PDFPage.REDACT_IMAGE_NONE,
+    PDFPage.REDACT_LINE_ART_NONE,
+    PDFPage.REDACT_TEXT_REMOVE
   );
   page.destroy();
 }
@@ -508,9 +536,11 @@ function applyBoxes(
 /**
  * The normalized PDF redacted page by page, as `pages[i]` says:
  *
- * - `{ boxes, touched }` keeps the page and removes everything under each
- *   box (page space): text, image pixels, and line art the box covers, or
- *   touches when `touched` is true.
+ * - `{ boxes, whole, touched }` keeps the page and removes what lies under
+ *   each box (page space): image pixels, and line art the box covers, or
+ *   touches when `touched` is true; and text along each of `boxes`' bands
+ *   (`textBand`), so the lines above and below keep theirs, and under the
+ *   whole of each box in `whole`.
  * - `{ rebuild: lines }` replaces the page with the text of OCR `lines`
  *   (see `rebuiltContent`): no image or drawing of the original survives.
  *

@@ -235,26 +235,19 @@ function segment(marker, words) {
   return [0xff, marker, Math.floor(length / 256), length % 256, ...body];
 }
 
-/**
- * A page holding a small photo over a short caption, as a title page holds
- * a logo: a JPEG that carries the student's name where a JPEG hides text,
- * in its EXIF, a comment, and data after its end, which no box covers.
- */
-export function buildPhoto(mupdf) {
+/** A 32 by 16 gray JPEG, as MuPDF writes one: its JFIF segment and the image. */
+function grayJpeg(mupdf) {
   const pixmap = new mupdf.Pixmap(
     mupdf.ColorSpace.DeviceRGB,
     [0, 0, 32, 16],
     false
   );
   pixmap.clear(200);
-  const jpeg = pixmap.asJPEG(90, false);
-  const photo = new Uint8Array([
-    ...jpeg.subarray(0, 2),
-    ...segment(0xe1, `Exif\0\0Artist ${STUDENT.last}`),
-    ...segment(0xfe, `Taken by ${STUDENT.first}`),
-    ...jpeg.subarray(2),
-    ...new TextEncoder().encode(`Thumbnail ${STUDENT.last}`),
-  ]);
+  return pixmap.asJPEG(90, false);
+}
+
+/** A page with `photo`, a JPEG, drawn small over the caption "Team Lantern". */
+function photoPage(mupdf, photo) {
   const doc = new mupdf.PDFDocument();
   const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
   const image = doc.addImage(new mupdf.Image(photo));
@@ -272,3 +265,49 @@ export function buildPhoto(mupdf) {
   buffer.destroy();
   return bytes;
 }
+
+/**
+ * A page holding a small photo over a short caption, as a title page holds
+ * a logo: a JPEG that carries the student's name where a JPEG hides text,
+ * in its EXIF, a comment, and data after its end, which no box covers.
+ */
+export function buildPhoto(mupdf) {
+  const jpeg = grayJpeg(mupdf);
+  return photoPage(
+    mupdf,
+    new Uint8Array([
+      ...jpeg.subarray(0, 2),
+      ...segment(0xe1, `Exif\0\0Artist ${STUDENT.last}`),
+      ...segment(0xfe, `Taken by ${STUDENT.first}`),
+      ...jpeg.subarray(2),
+      ...new TextEncoder().encode(`Thumbnail ${STUDENT.last}`),
+    ])
+  );
+}
+
+/**
+ * `jpeg`, written by MuPDF, with a one-pixel thumbnail in its JFIF
+ * segment, a picture of its own that no OCR of the image reads.
+ */
+export function withThumbnail(jpeg) {
+  // MuPDF's JFIF segment: marker, length 16, then 12 bytes of fields
+  // before the thumbnail's width and height, both 0.
+  return new Uint8Array([
+    ...jpeg.subarray(0, 2),
+    0xff,
+    0xe0,
+    0,
+    19,
+    ...jpeg.subarray(6, 18),
+    1,
+    1,
+    0,
+    0,
+    0,
+    ...jpeg.subarray(20),
+  ]);
+}
+
+/** The photo page with a JPEG whose only extra is a JFIF thumbnail. */
+export const buildThumbnail = (mupdf) =>
+  photoPage(mupdf, withThumbnail(grayJpeg(mupdf)));

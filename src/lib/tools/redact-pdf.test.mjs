@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as mupdf from "mupdf";
-import { textBoxes } from "./redact-boxes.mjs";
+import { glyphsLeft, textBoxes } from "./redact-boxes.mjs";
 import { findMatches } from "./redact-match.mjs";
 import {
   buildFixture,
@@ -10,6 +10,7 @@ import {
   buildSlides,
   KEPT,
   STUDENT,
+  withThumbnail,
 } from "./redact-pdf.fixture.mjs";
 import {
   isScannedPage,
@@ -139,6 +140,72 @@ test("redactPdf removes every match the text gives and keeps the other words", (
   for (const word of KEPT) {
     assert.ok(text.includes(word), `${word} kept`);
   }
+});
+
+/**
+ * A page of `lines` in 12 pt Helvetica at 14.4 pt leading, the first at
+ * text matrix `matrix`.
+ */
+function linesPdf(lines, matrix = "1 0 0 1 72 700") {
+  const doc = new mupdf.PDFDocument();
+  const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const shown = lines.map((line) => `(${line}) Tj`).join(" T* ");
+  doc.insertPage(
+    -1,
+    doc.addPage(
+      [0, 0, 612, 792],
+      0,
+      { Font: { F1: helv } },
+      `BT /F1 12 Tf 14.4 TL ${matrix} Tm ${shown} ET`
+    )
+  );
+  const buffer = doc.saveToBuffer("");
+  const bytes = buffer.asUint8Array().slice();
+  buffer.destroy();
+  return bytes;
+}
+
+/** The lines of text left on the first page of `bytes`. */
+const linesLeft = (bytes) =>
+  allText(bytes)[0]
+    .split("\n")
+    .filter((line) => line.trim() !== "");
+
+const THREE_LINES = [
+  "Display your query output",
+  `${STUDENT.first} wrote the parser`,
+  "Highlight the table",
+];
+
+test("redactPdf takes a name's text and leaves the lines above and below whole", () => {
+  const bytes = linesPdf(THREE_LINES);
+  assert.deepEqual(linesLeft(redactPdf(mupdf, bytes, textMatchBoxes(bytes))), [
+    "Display your query output",
+    " wrote the parser",
+    "Highlight the table",
+  ]);
+});
+
+test("redactPdf takes all the text a whole box touches", () => {
+  const bytes = linesPdf(THREE_LINES);
+  // A thin box from the first line's descenders into the second's capitals.
+  const plan = [{ boxes: [], whole: [[72, 93, 300, 99]] }];
+  assert.deepEqual(linesLeft(redactPdf(mupdf, bytes, plan)), [
+    "Highlight the table",
+  ]);
+});
+
+test("glyphsLeft finds a sideways name's ends, which its band missed", () => {
+  const bytes = linesPdf([`${STUDENT.first} wrote it`], "0 1 -1 0 300 300");
+  const [{ boxes }] = textMatchBoxes(bytes);
+  const out = openPdf(mupdf, redactPdf(mupdf, bytes, [{ boxes }]));
+  assert.deepEqual(glyphsLeft(readPage(mupdf, out, 0), boxes), boxes);
+  const again = redactPdf(mupdf, bytes, [{ boxes, whole: boxes }]);
+  assert.deepEqual(
+    glyphsLeft(readPage(mupdf, openPdf(mupdf, again), 0), boxes),
+    []
+  );
+  assert.ok(!allText(again)[0].includes(STUDENT.first.slice(0, 2)));
 });
 
 test("redactPdf leaves no name in any object, stream, or attached file", () => {
@@ -286,6 +353,20 @@ test("normalizePdf strips a JPEG's metadata, comment, and data after its end", (
   assert.ok(text.includes("JFIF"), "the JFIF header stays");
   const doc = openPdf(mupdf, photo);
   assert.ok(renderPage(mupdf, doc, 0, 72).png.length > 0, "the photo draws");
+});
+
+test("stripJpeg drops a JFIF segment that holds a thumbnail", () => {
+  const pixmap = new mupdf.Pixmap(
+    mupdf.ColorSpace.DeviceRGB,
+    [0, 0, 8, 8],
+    false
+  );
+  pixmap.clear(128);
+  const jpeg = withThumbnail(pixmap.asJPEG(90, false));
+  const stripped = stripJpeg(jpeg);
+  // The segment: two marker bytes and its length, 19.
+  assert.equal(stripped.length, jpeg.length - 21);
+  assert.notDeepEqual([...stripped.subarray(2, 4)], [0xff, 0xe0]);
 });
 
 test("stripJpeg returns a JPEG with nothing to strip, or a broken one, as it is", () => {

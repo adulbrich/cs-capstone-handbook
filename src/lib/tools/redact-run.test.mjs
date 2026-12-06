@@ -209,6 +209,7 @@ test("planFile rebuilds scans by default and keeps other pages' layout", () => {
       [10, 10, 20, 20],
       [103, 71, 141, 87],
     ],
+    whole: [],
   });
 });
 
@@ -225,11 +226,13 @@ test("planFile follows the reviewer's choice and drawn boxes", () => {
   );
   assert.ok(text.rebuild, "a page of text rebuilt on request");
   const [kept] = planFile(analysis, [{ drawn, rebuild: false }]);
-  assert.deepEqual(kept.boxes, [
-    [10, 10, 20, 20],
-    [103, 71, 141, 87],
-    [70, 70, 90, 80],
-  ]);
+  assert.deepEqual(kept, {
+    boxes: [
+      [10, 10, 20, 20],
+      [103, 71, 141, 87],
+    ],
+    whole: drawn,
+  });
   assert.equal(analysis.pages[0].lines[0][0].redact, false, "not changed");
 });
 
@@ -251,7 +254,41 @@ test("a rebuilt page leaves out what the text layer matched and OCR misread", ()
   ]);
 });
 
-test("finishFile redacts a PDF of text clean in one round", async () => {
+test("a rebuilt page keeps the word above a name, which the name's box reaches", () => {
+  // A text-layer box runs from ascender to descender, into the line above.
+  const page = {
+    ...handPage(true),
+    lines: [
+      [{ box: [72, 52, 110, 68], redact: false, text: "Display" }],
+      [{ box: [72, 72, 118, 86], redact: false, text: STUDENT.first }],
+    ],
+    textBoxes: [[72, 66, 118, 89]],
+  };
+  const [scan] = planFile({ pages: [page] });
+  assert.deepEqual(
+    scan.rebuild.map((words) => words.map((w) => w.redact)),
+    [[false], [true]]
+  );
+});
+
+test("a rebuilt page leaves out each piece of a name OCR split, centred in its box", () => {
+  // A sideways name: its box is tall, and OCR read it as stacked pieces.
+  const page = {
+    ...handPage(true),
+    lines: [
+      [{ box: [72, 100, 86, 118], redact: false, text: "Ot" }],
+      [{ box: [72, 150, 86, 166], redact: false, text: "ine" }],
+    ],
+    textBoxes: [[70, 98, 88, 168]],
+  };
+  const [scan] = planFile({ pages: [page] });
+  assert.deepEqual(
+    scan.rebuild.map((words) => words.map((w) => w.redact)),
+    [[true], [true]]
+  );
+});
+
+test("finishFile redacts a PDF of text clean, a sideways name in a second round", async () => {
   const run = services();
   const analysis = await analyzeFile(run, fixture, terms, dictionary);
   const result = await finishFile(
@@ -263,7 +300,8 @@ test("finishFile redacts a PDF of text clean in one round", async () => {
   );
   assert.deepEqual(
     { hits: result.hits, problems: result.problems, rounds: result.rounds },
-    { hits: [], problems: [], rounds: 1 }
+    // The rotated page's name runs sideways, so its band misses the ends.
+    { hits: [], problems: [], rounds: 2 }
   );
   const text = allText(result.bytes);
   for (const secret of SECRETS) {

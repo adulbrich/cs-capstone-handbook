@@ -41,12 +41,14 @@ const NAME_TOKEN = /\/[^\s()<>[\]{}/%]*/gu;
  */
 const withoutNames = (syntax) => syntax.replace(NAME_TOKEN, " ");
 
-/** JPEG application segments that only describe the image, by marker. */
+/** JPEG application segments that only describe the image, by marker and identifier. */
 const JPEG_IMAGE_ONLY = new Map([
-  [0xe0, "JFIF"],
-  [0xe2, "ICC_PROFILE"],
+  [0xe0, "JFIF\0"],
+  [0xe2, "ICC_PROFILE\0"],
   [0xee, "Adobe"],
 ]);
+/** A JFIF segment's length with no thumbnail in it. */
+const JFIF_LENGTH = 16;
 /** What may follow a JPEG's end marker in a stream: line ends and padding. */
 const PADDING = /^[\s\0]*$/u;
 
@@ -54,18 +56,27 @@ const PADDING = /^[\s\0]*$/u;
 const noLength = (m) =>
   m === 0x00 || m === 0x01 || m === 0xff || (m >= 0xd0 && m <= 0xd7);
 
-/** Whether the segment with marker `m` and identifier `id` holds more than the image. */
-function holdsMore(m, id) {
+/**
+ * Whether the segment with marker `m`, identifier `id`, and `length` holds
+ * more than the image: a comment, an application segment other than
+ * JFIF, ICC, or Adobe's, or a JFIF segment with a thumbnail.
+ */
+function holdsMore(m, id, length) {
   if (m === 0xfe) {
     return true;
   }
   const kept = JPEG_IMAGE_ONLY.get(m);
-  return m >= 0xe0 && m <= 0xef && !(kept && id.startsWith(kept));
+  return (
+    m >= 0xe0 &&
+    m <= 0xef &&
+    !(kept && id.startsWith(kept) && (m !== 0xe0 || length === JFIF_LENGTH))
+  );
 }
 
 /**
- * What a JPEG holds besides its image: "JPEG metadata" for a comment or an
- * application segment other than JFIF, ICC, or Adobe's, anywhere in it;
+ * What a JPEG holds besides its image: "JPEG metadata" for a comment, an
+ * application segment other than JFIF, ICC, or Adobe's, or a JFIF thumbnail,
+ * anywhere in it;
  * "data after the JPEG" past its end marker; "JPEG unreadable" when its
  * markers never reach an end.
  */
@@ -88,10 +99,11 @@ function jpegExtras(data) {
       }
       return [...extras];
     }
-    if (holdsMore(m, latin1.decode(data.subarray(i + 4, i + 16)))) {
+    const length = data[i + 2] * 256 + data[i + 3];
+    if (holdsMore(m, latin1.decode(data.subarray(i + 4, i + 16)), length)) {
       extras.add("JPEG metadata");
     }
-    i += 2 + data[i + 2] * 256 + data[i + 3];
+    i += 2 + length;
     inScan = m === 0xda;
   }
   return ["JPEG unreadable"];

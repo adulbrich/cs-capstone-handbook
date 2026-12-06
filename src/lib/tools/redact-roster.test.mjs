@@ -140,7 +140,8 @@ test("buildTerms reads a handle as a name and a phone number as written", () => 
   assert.ok(terms.exact.has("ottoq"));
   assert.ok(terms.literals.has("+44 20 7946 0958"));
   assert.ok(terms.ids.has("442079460958"));
-  assert.ok(terms.ids.has("54321"));
+  assert.ok(terms.numbers.has("54321"), "too short for an ID");
+  assert.ok(!terms.ids.has("54321"));
   assert.ok(terms.literals.has("q.ot@example.org"));
   assert.deepEqual(
     findMatches(

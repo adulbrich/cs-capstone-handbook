@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  centredIn,
+  glyphsLeft,
   ocrBoxes,
   ocrLines,
   pixelsToPage,
+  textBand,
   textBoxes,
 } from "./redact-boxes.mjs";
 
@@ -53,6 +56,23 @@ test("textBoxes skips characters with no quad", () => {
   assert.deepEqual(textBoxes({ quads, text }, [{ end: 8, start: 0 }]), [
     [10, 0, 80, 12],
   ]);
+});
+
+test("textBand keeps a box's middle, top to bottom, and its whole width", () => {
+  assert.deepEqual(textBand([0, 0, 50, 20]), [0, 6, 50, 14]);
+});
+
+test("centredIn tells a box's centre inside another from one outside", () => {
+  assert.equal(centredIn([0, 0, 50, 20], [40, 5, 58, 15]), true);
+  assert.equal(centredIn([0, 0, 50, 20], [45, 5, 75, 15]), false);
+});
+
+test("glyphsLeft gives each box a glyph is still centred in, once", () => {
+  const text = "Ottoline wrote";
+  const page = { quads: layout(text), text };
+  const name = [0, 0, 80, 12];
+  const gap = [200, 0, 260, 12];
+  assert.deepEqual(glyphsLeft(page, [name, gap]), [name]);
 });
 
 const word = (text, x0, y0, x1, y1) => ({ bbox: { x0, x1, y0, y1 }, text });

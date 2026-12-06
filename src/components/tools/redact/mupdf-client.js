@@ -2,6 +2,8 @@
 // the worker's answer. A worker that fails rejects every call waiting on
 // it, so no file is ever read as clean by default.
 
+import { filesText } from "../../../data/redact-pdfs.mjs";
+
 /**
  * Starts the worker and loads MuPDF from `url`. `call(op, args)` resolves
  * to the result or rejects with the worker's error, whose `code` is a
@@ -26,7 +28,7 @@ export function startMupdf(url) {
   });
   worker.addEventListener("error", (event) => {
     for (const waiting of pending.values()) {
-      waiting.reject(new Error(event.message || "The PDF engine stopped."));
+      waiting.reject(new Error(event.message || filesText.engineStopped));
     }
     pending.clear();
   });

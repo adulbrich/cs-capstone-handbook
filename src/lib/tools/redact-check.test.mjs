@@ -6,7 +6,12 @@ import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { textBoxes } from "./redact-boxes.mjs";
 import { checkPdf, imageViews, rawHits, scanRaw } from "./redact-check.mjs";
 import { findMatches } from "./redact-match.mjs";
-import { buildFixture, buildPhoto, STUDENT } from "./redact-pdf.fixture.mjs";
+import {
+  buildFixture,
+  buildPhoto,
+  buildThumbnail,
+  STUDENT,
+} from "./redact-pdf.fixture.mjs";
 import { normalizePdf, openPdf, readPage, redactPdf } from "./redact-pdf.mjs";
 import { buildTerms } from "./redact-roster.mjs";
 
@@ -247,6 +252,18 @@ test("scanRaw is not misled by a stream keyword inside a string", () => {
   assert.deepEqual(rawHits(scan.texts, terms), ["ottoline"]);
 });
 
+test("scanRaw reports a JPEG whose JFIF segment holds a thumbnail", () => {
+  const { problems } = scanRaw(buildThumbnail(mupdf));
+  assert.deepEqual(
+    problems.map((p) => p.replace(/^image \d+: /u, "")),
+    ["JPEG metadata"]
+  );
+  assert.deepEqual(
+    scanRaw(normalizePdf(mupdf, buildThumbnail(mupdf))).problems,
+    []
+  );
+});
+
 test("scanRaw reports a JPEG still holding metadata or data after its end", () => {
   const { problems } = scanRaw(buildPhoto(mupdf));
   assert.ok(
@@ -282,4 +299,10 @@ test("rawHits finds a login written whole", () => {
     ""
   );
   assert.deepEqual(rawHits(["ask li-wu today"], login), ["li-wu"]);
+});
+
+test("rawHits skips a number line too short for an ID, which PDF syntax is full of", () => {
+  const numbers = buildTerms([], "2278\n541-555-0199");
+  assert.deepEqual(rawHits(["<< /Length 2278 >>"], numbers), []);
+  assert.deepEqual(rawHits(["(5415550199)"], numbers), ["5415550199"]);
 });

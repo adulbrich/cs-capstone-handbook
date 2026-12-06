@@ -100,6 +100,8 @@ const NOT_DIGIT = /\D/gu;
 const LOGIN_LINE = /^[^@\s]+@/u;
 /** The fewest digits a number on its own line is matched by. */
 const NUMBER_MIN = 4;
+/** The fewest digits of a number line the raw file scan looks for, as an ID's. */
+const ID_MIN = 6;
 
 /** Adds one word: two letters only when capitalized, one letter never. */
 function addWord(terms, word) {
@@ -141,14 +143,18 @@ function addLogin(terms, login) {
 
 /**
  * Adds a line with no letter, such as a phone number: the line as written,
- * and its digits run together.
+ * and its digits run together, as an ID when they are as long as one, else
+ * as a number matched in page text only, since PDF syntax is full of four-
+ * and five-digit lengths and offsets.
  */
 function addNumber(terms, line) {
   const { folded } = foldText(line);
   terms.literals.add(folded);
   const digits = folded.replace(NOT_DIGIT, "");
-  if (digits.length >= NUMBER_MIN) {
+  if (digits.length >= ID_MIN) {
     terms.ids.add(digits);
+  } else if (digits.length >= NUMBER_MIN) {
+    terms.numbers.add(digits);
   }
 }
 
@@ -162,6 +168,8 @@ function addNumber(terms, line) {
  * - `exact`: words matched whole, in any case
  * - `capitalized`: two-letter words, matched only when capitalized
  * - `ids`: the ID cells, matched with no digit beside them
+ * - `numbers`: number lines too short for an ID, matched like one in page
+ *   text but not in the raw file scan
  * - `typo`: the letter-only words of four or more, for typo matching
  * - `literals`: whole logins, local parts, and number lines, matched whole
  *   where a separator splits them
@@ -174,6 +182,7 @@ export function buildTerms(people, extraText, keepText = "") {
     exact: new Set(),
     ids: new Set(),
     literals: new Set(),
+    numbers: new Set(),
   };
   for (const person of people) {
     for (const name of person.names) {
@@ -205,6 +214,10 @@ export function buildTerms(people, extraText, keepText = "") {
   terms.typo = [...terms.exact].filter(
     (word) => word.length >= TYPO_MIN && LETTERS.test(word)
   );
-  terms.count = terms.exact.size + terms.capitalized.size + terms.ids.size;
+  terms.count =
+    terms.exact.size +
+    terms.capitalized.size +
+    terms.ids.size +
+    terms.numbers.size;
   return terms;
 }

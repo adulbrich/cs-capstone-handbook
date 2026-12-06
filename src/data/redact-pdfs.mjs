@@ -66,6 +66,7 @@ export const filesText = {
   drop: "PDFs",
   engineError: (message) =>
     `The PDF engine or OCR did not start, so no file was read: ${message}`,
+  engineStopped: "The PDF engine stopped.",
   error: (code, message) =>
     UNREADABLE[code] ?? `It could not be read: ${message}`,
   find: "Find the names",

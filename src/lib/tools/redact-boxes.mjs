@@ -52,6 +52,47 @@ export function textBoxes(page, matches) {
   return boxes;
 }
 
+const SPACE = /\s/u;
+
+/** The share of a found box's height its text band leaves off, top and bottom. */
+const BAND_INSET = 0.3;
+
+/**
+ * The middle of a found box, top to bottom, where text under it is
+ * removed: a glyph's box runs from its font's ascender to its descender,
+ * so a line's boxes reach into the lines above and below, and a word there
+ * would go with the name. A glyph the band misses is left over
+ * (`glyphsLeft`), and removed whole in the next round.
+ */
+export function textBand([x0, y0, x1, y1]) {
+  const inset = (y1 - y0) * BAND_INSET;
+  return [x0, y0 + inset, x1, y1 - inset];
+}
+
+/** Whether the centre of `inner` lies inside `outer`. */
+export function centredIn(outer, inner) {
+  const x = (inner[0] + inner[2]) / 2;
+  const y = (inner[1] + inner[3]) / 2;
+  return x > outer[0] && x < outer[2] && y > outer[1] && y < outer[3];
+}
+
+/**
+ * The boxes of `boxes` a glyph of `page` (as `readPage` gives it) is still
+ * centred in: text a band left, as on a sideways line.
+ */
+export function glyphsLeft(page, boxes) {
+  const left = new Set();
+  for (let i = 0; i < page.text.length; i += 1) {
+    const glyph = SPACE.test(page.text[i]) ? null : quadBox(page.quads, i);
+    for (const box of glyph ? boxes : []) {
+      if (centredIn(box, glyph)) {
+        left.add(box);
+      }
+    }
+  }
+  return [...left];
+}
+
 /**
  * The function mapping a box in a rendered page's pixels to page space,
  * from `renderPage`'s `x`, `y`, and `scale`.
