@@ -201,3 +201,29 @@ export function buildScanned(mupdf) {
   buffer.destroy();
   return bytes;
 }
+
+/**
+ * Two pages that each paint an image over the whole page: a slide, its text
+ * drawn over its background, and a scan whose OCR text is drawn first and
+ * painted over by the scan, as some older scanners leave it.
+ */
+export function buildSlides(mupdf) {
+  const doc = new mupdf.PDFDocument();
+  const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const background = doc.addImage(grayImage(mupdf, 240));
+  const resources = { Font: { F1: helv }, XObject: { Im1: background } };
+  const paint = "q 960 0 0 540 0 0 cm /Im1 Do Q\n";
+  const words = text(60, 440, `Demo of the parser by ${STUDENT.first}`);
+  doc.insertPage(
+    -1,
+    doc.addPage([0, 0, 960, 540], 0, resources, `${paint}${words}`)
+  );
+  doc.insertPage(
+    -1,
+    doc.addPage([0, 0, 960, 540], 0, resources, `${words}${paint}`)
+  );
+  const buffer = doc.saveToBuffer("");
+  const bytes = buffer.asUint8Array().slice();
+  buffer.destroy();
+  return bytes;
+}

@@ -6,6 +6,7 @@ import { findMatches } from "./redact-match.mjs";
 import {
   buildFixture,
   buildScanned,
+  buildSlides,
   KEPT,
   STUDENT,
 } from "./redact-pdf.fixture.mjs";
@@ -41,7 +42,7 @@ function allText(bytes) {
   const doc = openPdf(mupdf, bytes);
   return Array.from(
     { length: doc.countPages() },
-    (_, i) => readPage(doc, i).text
+    (_, i) => readPage(mupdf, doc, i).text
   );
 }
 
@@ -65,7 +66,7 @@ function allObjects(bytes) {
 function textMatchBoxes(bytes) {
   const doc = openPdf(mupdf, bytes);
   return Array.from({ length: doc.countPages() }, (_, i) => {
-    const page = readPage(doc, i);
+    const page = readPage(mupdf, doc, i);
     return {
       boxes: textBoxes(page, findMatches(page.text, terms, dictionary)),
     };
@@ -112,7 +113,7 @@ test("normalizePdf shows hidden layers, uncrops, and draws annotations into the 
 
 test("readPage gives each text unit a quad and each line break a zero quad", () => {
   const doc = openPdf(mupdf, normalized);
-  const page = readPage(doc, 1);
+  const page = readPage(mupdf, doc, 1);
   assert.equal(page.quads.length, page.text.length * 8);
   assert.deepEqual(page.bounds, [0, 0, 792, 612]);
   const at = page.text.indexOf(STUDENT.first);
@@ -219,16 +220,29 @@ const scanned = normalizePdf(mupdf, buildScanned(mupdf));
 
 test("isScannedPage reads a page's image cover and its text layer", () => {
   const doc = openPdf(mupdf, normalized);
-  const text = readPage(doc, 0);
+  const text = readPage(mupdf, doc, 0);
   assert.ok(text.imageCover > 0.04 && text.imageCover < 0.05);
   assert.equal(isScannedPage(text), false);
-  assert.equal(isScannedPage(readPage(doc, 1)), false, "no image");
+  assert.equal(isScannedPage(readPage(mupdf, doc, 1)), false, "no image");
   const scan = openPdf(mupdf, scanned);
-  const layered = readPage(scan, 0);
+  const layered = readPage(mupdf, scan, 0);
   assert.equal(layered.imageCover, 1);
+  assert.equal(layered.glyphsShown, 0, "the layer is invisible");
   assert.ok(layered.text.includes(STUDENT.first), "the hidden layer");
   assert.equal(isScannedPage(layered), true);
-  assert.equal(isScannedPage(readPage(scan, 1)), true);
+  assert.equal(isScannedPage(readPage(mupdf, scan, 1)), true);
+});
+
+test("isScannedPage tells a slide over its background from a scan over its text", () => {
+  const slides = openPdf(mupdf, normalizePdf(mupdf, buildSlides(mupdf)));
+  const slide = readPage(mupdf, slides, 0);
+  const covered = readPage(mupdf, slides, 1);
+  assert.equal(slide.imageCover, 1);
+  assert.ok(slide.glyphsShown > 20, `${slide.glyphsShown} glyphs shown`);
+  assert.equal(isScannedPage(slide), false);
+  assert.equal(covered.glyphsShown, 0);
+  assert.ok(covered.text.includes(STUDENT.first), "read under the scan");
+  assert.equal(isScannedPage(covered), true);
 });
 
 const ocrWord = (text, x0, redact) => ({
@@ -248,7 +262,7 @@ test("redactPdf rebuilds a scanned page as text, a box where each name was", () 
   ];
   const out = redactPdf(mupdf, scanned, [{ rebuild: lines }, { rebuild: [] }]);
   const doc = openPdf(mupdf, out);
-  const page = readPage(doc, 0);
+  const page = readPage(mupdf, doc, 0);
   assert.ok(page.text.includes("Scanned"));
   assert.ok(page.text.includes("Jos\u00e9\u2019s"));
   assert.ok(!page.text.includes(STUDENT.first));
@@ -257,7 +271,7 @@ test("redactPdf rebuilds a scanned page as text, a box where each name was", () 
   assert.ok(Math.abs(first[0] - 72) < 1, `starts at ${first[0]}`);
   assert.ok(first[1] > 95 && first[5] < 121, "within its line");
   assert.ok(!allObjects(out).includes(STUDENT.first));
-  assert.equal(readPage(doc, 1).text, "");
+  assert.equal(readPage(mupdf, doc, 1).text, "");
   const rendered = renderPage(mupdf, doc, 0, 72);
   assert.equal(pixelAt(rendered, 175, 108), 0);
 });

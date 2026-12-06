@@ -313,12 +313,20 @@ export function scanRaw(bytes) {
 const EMAIL =
   /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
 const TOKEN = /[\p{L}\p{N}]+/gu;
+const DIGIT = /\d/u;
 const MARKS = /\p{M}/gu;
+
+/** Whether the token at `at` is one side of a decimal number, as "72.5" is. */
+const inDecimal = (text, at, length) =>
+  (text[at - 1] === "." && DIGIT.test(text[at - 2] ?? "")) ||
+  (text[at + length] === "." && DIGIT.test(text[at + length + 1] ?? ""));
 
 /**
  * The roster terms the raw texts hold: whole words of four or more letters,
  * roster IDs, and any email. No typo or pattern match here: binary data
- * holds digit runs and letter runs by chance.
+ * holds digit runs and letter runs by chance. A roster ID inside a decimal
+ * number does not count: content streams are full of coordinates like
+ * 72.123456, and no ID is written that way.
  */
 export function rawHits(texts, terms) {
   const hits = new Set();
@@ -327,10 +335,10 @@ export function rawHits(texts, terms) {
     for (const [email] of folded.matchAll(EMAIL)) {
       hits.add(email);
     }
-    for (const [token] of folded.matchAll(TOKEN)) {
+    for (const { 0: token, index } of folded.matchAll(TOKEN)) {
       if (
         (token.length >= 4 && terms.exact.has(token)) ||
-        terms.ids.has(token)
+        (terms.ids.has(token) && !inDecimal(folded, index, token.length))
       ) {
         hits.add(token);
       }

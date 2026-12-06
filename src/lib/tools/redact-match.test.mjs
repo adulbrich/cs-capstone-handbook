@@ -161,3 +161,11 @@ test("US phone numbers match", () => {
 test("single letters and team words never match", () => {
   assert.deepEqual(found("Plan A for Team Lantern"), []);
 });
+
+test("a name against a digit matches, as a footnote mark leaves it", () => {
+  assert.deepEqual(found("1Ottoline wrote it, ref2Griffin read it, An3 an3"), [
+    "Ottoline",
+    "Griffin",
+    "An",
+  ]);
+});

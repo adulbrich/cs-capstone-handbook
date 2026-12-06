@@ -17,16 +17,15 @@ export class RedactError extends Error {
 }
 
 /**
- * Keep the spaces as drawn, read text outside the crop box too, and report
- * image blocks, for the scanned-page test.
+ * Keep the spaces as drawn and read text outside the crop box too.
  */
-const TEXT_OPTIONS = "preserve-whitespace,preserve-images,clip=no";
+const TEXT_OPTIONS = "preserve-whitespace,clip=no";
 
-/** A page with fewer characters than this has no text layer to speak of. */
+/** A page showing fewer glyphs than this over its images is a scan. */
 const TEXT_LAYER_MIN = 20;
 
-/** Images covering this share of a page make it a scan, text layer or not. */
-const SCAN_COVER = 0.85;
+/** An image covering this share of a page hides the text drawn before it. */
+const COVERING = 0.5;
 
 /** The keys a redacted page keeps; every other page key is dropped. */
 const PAGE_KEEP = new Set([
@@ -142,19 +141,62 @@ function areaWithin([x0, y0, x1, y1], [bx0, by0, bx1, by1]) {
 }
 
 /**
+ * What a page paints, run through a device: `imageCover`, the share of the
+ * page its images cover, at most 1, and `glyphsShown`, the glyphs it fills
+ * or strokes that no image covering half the page or more paints over.
+ * Invisible text (render mode 3, as an OCR layer is drawn) is not painted,
+ * and an OCR layer drawn under its scan is painted over, so a scan shows
+ * none; a slide's text drawn over its background shows all of it.
+ */
+function paintedLayers(mupdf, page, bounds) {
+  const pageArea = areaWithin(bounds, bounds);
+  let imageArea = 0;
+  let glyphsShown = 0;
+  const text = (painted) => {
+    painted.walk({
+      showGlyph() {
+        glyphsShown += 1;
+      },
+    });
+  };
+  const image = (_image, ctm) => {
+    const area = areaWithin(mupdf.Rect.transform([0, 0, 1, 1], ctm), bounds);
+    imageArea += area;
+    if (area >= pageArea * COVERING) {
+      glyphsShown = 0;
+    }
+  };
+  const device = new mupdf.Device({
+    fillImage: image,
+    fillImageMask: image,
+    fillText: text,
+    strokeText: text,
+  });
+  try {
+    page.run(device, mupdf.Matrix.identity);
+    device.close();
+  } finally {
+    device.destroy();
+  }
+  return {
+    glyphsShown,
+    imageCover: pageArea > 0 ? Math.min(1, imageArea / pageArea) : 0,
+  };
+}
+
+/**
  * One page's text as MuPDF reads it: `text`, one line per "\n", with
  * `quads`, eight numbers per text unit, all zero for a line break. Units and
- * quads are in page space: points, origin at the page's top left, y down,
- * rotation applied. `bounds` is the page's box in the same space and
- * `imageCover` the share of it images cover, at most 1.
+ * quads are in the page's own space (top-left origin, rotation applied), as
+ * `bounds` is. `imageCover` and `glyphsShown` say what the page paints, for
+ * the scanned-page test.
  */
-export function readPage(doc, index) {
+export function readPage(mupdf, doc, index) {
   const page = doc.loadPage(index);
   const bounds = page.getBounds();
   const stext = page.toStructuredText(TEXT_OPTIONS);
   let text = "";
   const quads = [];
-  let imageArea = 0;
   stext.walk({
     endLine() {
       text += "\n";
@@ -166,33 +208,19 @@ export function readPage(doc, index) {
         quads.push(...quad);
       }
     },
-    onImageBlock(bbox) {
-      imageArea += areaWithin(bbox, bounds);
-    },
   });
   stext.destroy();
+  const painted = paintedLayers(mupdf, page, bounds);
   page.destroy();
-  const pageArea = areaWithin(bounds, bounds);
-  return {
-    bounds,
-    imageCover: pageArea > 0 ? Math.min(1, imageArea / pageArea) : 0,
-    quads: Float32Array.from(quads),
-    text,
-  };
+  return { bounds, ...painted, quads: Float32Array.from(quads), text };
 }
 
 /**
  * Whether a page read by `readPage` is a scan, which the tool rebuilds as
- * text by default: it has images, and either almost no text of its own or
- * images over nearly all of it (a scan with a hidden text layer).
+ * text by default: it has images, and shows almost no text over them.
  */
-export function isScannedPage({ text, imageCover }) {
-  if (imageCover === 0) {
-    return false;
-  }
-  const characters = text.replace(/\s/gu, "").length;
-  return characters < TEXT_LAYER_MIN || imageCover >= SCAN_COVER;
-}
+export const isScannedPage = ({ imageCover, glyphsShown }) =>
+  imageCover > 0 && glyphsShown < TEXT_LAYER_MIN;
 
 /**
  * One page drawn at `dpi` on white, as PNG bytes. `x` and `y` are the

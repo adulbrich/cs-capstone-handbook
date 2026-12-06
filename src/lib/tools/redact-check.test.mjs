@@ -32,7 +32,7 @@ const noText = () => Promise.resolve("");
 const normalized = normalizePdf(mupdf, buildFixture(mupdf));
 const doc = openPdf(mupdf, normalized);
 const boxes = Array.from({ length: doc.countPages() }, (_, i) => {
-  const page = readPage(doc, i);
+  const page = readPage(mupdf, doc, i);
   return { boxes: textBoxes(page, findMatches(page.text, terms, dictionary)) };
 });
 const redacted = redactPdf(mupdf, normalized, boxes);
@@ -77,6 +77,14 @@ test("scanRaw searches a JPEG's bytes, where its EXIF lives", () => {
     new TextEncoder().encode(`\xff\xd8 Exif Artist ${STUDENT.last} \xff\xd9`)
   );
   assert.deepEqual(rawHits(scanRaw(jpeg).texts, terms), ["quillfeather"]);
+});
+
+test("rawHits does not count a roster ID inside a decimal number", () => {
+  assert.deepEqual(
+    rawHits([`72.${STUDENT.id} Td ${STUDENT.id}.5 cm`], terms),
+    []
+  );
+  assert.deepEqual(rawHits([`(ID ${STUDENT.id}.) Tj`], terms), [STUDENT.id]);
 });
 
 test("rawHits ignores short words and finds any email", () => {

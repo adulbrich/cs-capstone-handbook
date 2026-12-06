@@ -31,7 +31,7 @@ const ops = {
     docs.set(key, doc);
     return doc.countPages();
   },
-  read: (key, index) => readPage(docs.get(key), index),
+  read: (key, index) => readPage(mupdf, docs.get(key), index),
   redact: (bytes, pages, options) => redactPdf(mupdf, bytes, pages, options),
   render: (key, index, dpi) => renderPage(mupdf, docs.get(key), index, dpi),
 };

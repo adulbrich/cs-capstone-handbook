@@ -58,7 +58,7 @@ function inProcess(renders = []) {
       docs.set(key, doc);
       return doc.countPages();
     }),
-    read: later((key, index) => readPage(docs.get(key), index)),
+    read: later((key, index) => readPage(mupdf, docs.get(key), index)),
     redact: later((bytes, pages, options) =>
       redactPdf(mupdf, bytes, pages, options)
     ),
@@ -120,7 +120,7 @@ function allText(bytes) {
   const doc = openPdf(mupdf, bytes);
   return Array.from(
     { length: doc.countPages() },
-    (_, i) => readPage(doc, i).text
+    (_, i) => readPage(mupdf, doc, i).text
   ).join("\n");
 }
 
@@ -269,7 +269,7 @@ test("finishFile rebuilds a scan as text with the name gone", async () => {
   assert.deepEqual(result.problems, []);
   const doc = openPdf(mupdf, result.bytes);
   for (let i = 0; i < doc.countPages(); i += 1) {
-    const page = readPage(doc, i);
+    const page = readPage(mupdf, doc, i);
     assert.ok(page.text.includes("Scanned by"), `page ${i} keeps its words`);
     assert.ok(!page.text.includes(STUDENT.first), `page ${i} keeps the name`);
     assert.equal(page.imageCover, 0, `page ${i} keeps its image`);

@@ -111,6 +111,7 @@ const ID =
 const PHONE =
   /(?<![\p{L}\p{N}+])(?:\+?1[-. ]?)?(?:\(\d{3}\) ?|\d{3}[-. ])\d{3}[-. ]\d{4}(?![\p{L}\p{N}])/gu;
 const WORD = /[\p{L}\p{N}]+/gu;
+const LETTER_RUN = /\p{L}+/gu;
 const LETTERS = /^\p{L}+$/u;
 const DIGITS = /^\d+$/u;
 const LINE_END_HYPHEN = /^-[^\S\n]*\n\s*$/u;
@@ -191,6 +192,20 @@ function shapeHits(folded, terms, add) {
   }
 }
 
+/**
+ * The hits among the letter runs of word match `m`, which holds digits: a
+ * name against a digit, as a footnote mark leaves it ("1Jo").
+ */
+function letterRunHits(text, starts, m, terms, dictionary, add) {
+  for (const part of m[0].matchAll(LETTER_RUN)) {
+    const at = m.index + part.index;
+    const kind = wordKind(part[0], text[starts[at]] ?? "", terms, dictionary);
+    if (kind) {
+      add(at, at + part[0].length, kind);
+    }
+  }
+}
+
 /** The hits of roster words and their typos, whole or split at a line end. */
 function wordHits(text, folded, starts, terms, dictionary, add) {
   const words = [...folded.matchAll(WORD)];
@@ -202,6 +217,9 @@ function wordHits(text, folded, starts, terms, dictionary, add) {
     if (kind) {
       add(from, to, kind);
       continue;
+    }
+    if (!LETTERS.test(m[0])) {
+      letterRunHits(text, starts, m, terms, dictionary, add);
     }
     // A word broken by a hyphen at the end of a line: "Staf-" then "ford".
     const next = words[i + 1];
