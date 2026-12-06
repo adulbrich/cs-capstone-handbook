@@ -168,3 +168,48 @@ test("checkPdf blocks bytes pdf.js cannot open", async () => {
   });
   assert.ok(problems.includes("unreadable"));
 });
+
+test("imageRgba lays transparent pixels over white", () => {
+  const { rgba } = imageRgba({
+    data: new Uint8Array([0, 0, 0, 0, 0, 0, 0, 255]),
+    height: 1,
+    kind: 3,
+    width: 2,
+  });
+  assert.deepEqual([...rgba], [255, 255, 255, 255, 0, 0, 0, 255]);
+});
+
+/** A PDF of objects given as text, numbered from 1. */
+const objectsPdf = (...objects) =>
+  new TextEncoder().encode(
+    `%PDF-1.7\n${objects.map((o, i) => `${i + 1} 0 obj\n${o}\nendobj\n`).join("")}%%EOF\n`
+  );
+
+test("scanRaw decodes escaped and UTF-16 strings before it searches", () => {
+  const utf16 = [...STUDENT.first]
+    .map((c) => `00${c.charCodeAt(0).toString(16)}`)
+    .join("");
+  const file = objectsPdf("<< /A (Ott\\157line) >>", `<< /B <FEFF${utf16}> >>`);
+  const { texts } = scanRaw(file);
+  assert.deepEqual(rawHits(texts.slice(0, 2), terms), ["ottoline"]);
+  assert.deepEqual(rawHits(texts.slice(2), terms), ["ottoline"]);
+});
+
+test("scanRaw counts an image as a mask only when an image names it", () => {
+  const file = objectsPdf(
+    "<< /Subtype /Image /Width 2 /Height 2 /Length 0 >>\nstream\n\nendstream",
+    "<< /SMask 1 0 R >>"
+  );
+  assert.deepEqual([...scanRaw(file).images], [["2x2", 1]]);
+});
+
+test("scanRaw is not misled by a stream keyword inside a string", () => {
+  const data = zlibSync(new TextEncoder().encode(`(${STUDENT.first}) Tj`));
+  const head = new TextEncoder().encode(
+    `%PDF-1.7\n1 0 obj\n<< /Note (x stream\n) /Filter /FlateDecode /Length ${data.length} >>\nstream\n`
+  );
+  const tail = new TextEncoder().encode("\nendstream\nendobj\n%%EOF\n");
+  const scan = scanRaw(new Uint8Array([...head, ...data, ...tail]));
+  assert.deepEqual(scan.problems, []);
+  assert.deepEqual(rawHits(scan.texts, terms), ["ottoline"]);
+});

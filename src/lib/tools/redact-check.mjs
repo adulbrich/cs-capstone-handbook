@@ -20,7 +20,7 @@ const IMAGE_FILTERS = new Set([
 ]);
 
 const OBJECT_START = /(?<num>\d+)\s+\d+\s+obj\b/gu;
-const STREAM_START = /\bstream\r?\n/gu;
+const STREAM_END = /\bendstream\b/gu;
 const STREAM_END_AHEAD = /^\s*endstream/u;
 const FILTER = /\/Filter\s*(?<filters>\/[^\s/<>[\]()]+|\[[^\]]*\])/u;
 const DIRECT_LENGTH = /\/Length\s+(?<length>\d+)(?!\s+\d+\s+R)/u;
@@ -32,6 +32,145 @@ const FONT_PROGRAM =
 const NAME = /\/(?<name>[^\s/<>[\]()]+)/gu;
 const WIDTH = /\/Width\s+(?<value>\d+)/u;
 const HEIGHT = /\/Height\s+(?<value>\d+)/u;
+
+/** What a backslash and the character after it stand for in a PDF string. */
+const ESCAPES = {
+  "(": "(",
+  ")": ")",
+  "\\": "\\",
+  b: "\b",
+  f: "\f",
+  n: "\n",
+  r: "\r",
+  t: "\t",
+};
+const OCTAL = /^[0-7]{1,3}/u;
+const NOT_HEX = /[^0-9a-f]/giu;
+const DELIMITER = /[\s()<>[\]{}/%]/u;
+const EOL = /[\r\n]/u;
+
+/** A string's bytes as text: UTF-16 when it says so, else Latin-1, no NULs. */
+function stringText(bytes) {
+  if (bytes.startsWith("\u00fe\u00ff") || bytes.startsWith("\u00ff\u00fe")) {
+    const littleEnd = bytes.startsWith("\u00ff\u00fe");
+    let text = "";
+    for (let i = 2; i + 1 < bytes.length; i += 2) {
+      const [high, low] = littleEnd ? [i + 1, i] : [i, i + 1];
+      text += String.fromCharCode(
+        bytes.charCodeAt(high) * 256 + bytes.charCodeAt(low)
+      );
+    }
+    return text;
+  }
+  return bytes.replaceAll("\u0000", "");
+}
+
+/** The escape at backslash `j`: the character it stands for and its length. */
+function escapeAt(text, j) {
+  const octal = OCTAL.exec(text.slice(j + 1, j + 4));
+  if (octal) {
+    return {
+      length: octal[0].length + 1,
+      value: String.fromCharCode(Number.parseInt(octal[0], 8) % 256),
+    };
+  }
+  const next = text[j + 1] ?? "";
+  return {
+    length: 2,
+    value: ESCAPES[next] ?? (next === "\n" || next === "\r" ? "" : next),
+  };
+}
+
+/** The literal string opening at `i`: where it ends and its bytes. */
+function literalString(text, i) {
+  let depth = 0;
+  let value = "";
+  for (let j = i; j < text.length; j += 1) {
+    const char = text[j];
+    if (char === "\\") {
+      const escaped = escapeAt(text, j);
+      value += escaped.value;
+      j += escaped.length - 1;
+    } else if (char === "(") {
+      depth += 1;
+      if (depth > 1) {
+        value += char;
+      }
+    } else if (char === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        return { end: j + 1, value };
+      }
+      value += char;
+    } else {
+      value += char;
+    }
+  }
+  return { end: text.length, value };
+}
+
+/** The hex string opening at `i`: where it ends and its bytes. */
+function hexString(text, i) {
+  const close = text.indexOf(">", i);
+  const end = close === -1 ? text.length : close + 1;
+  const hex = text.slice(i + 1, end - 1).replace(NOT_HEX, "");
+  let value = "";
+  for (let k = 0; k < hex.length; k += 2) {
+    value += String.fromCharCode(
+      Number.parseInt(hex.slice(k, k + 2).padEnd(2, "0"), 16)
+    );
+  }
+  return { end, value };
+}
+
+/** Whether `word` stands as a keyword at `i`: delimited on both sides. */
+const keywordAt = (text, i, word) =>
+  text.startsWith(word, i) &&
+  (i === 0 || DELIMITER.test(text[i - 1])) &&
+  (i + word.length >= text.length || DELIMITER.test(text[i + word.length]));
+
+/**
+ * Reads PDF syntax from `from`, skipping comments and collecting every
+ * string, decoded. With `keywords`, stops at the first `stream` or `endobj`
+ * outside a string: `{ strings, keyword, at }`, `keyword` null at the end.
+ */
+function readSyntax(text, from, keywords) {
+  const strings = [];
+  let i = from;
+  while (i < text.length) {
+    const char = text[i];
+    if (char === "%") {
+      const eol = text.slice(i).search(EOL);
+      i = eol === -1 ? text.length : i + eol;
+    } else if (char === "(") {
+      const string = literalString(text, i);
+      strings.push(stringText(string.value));
+      i = string.end;
+    } else if (char === "<" && text[i + 1] === "<") {
+      i += 2;
+    } else if (char === "<") {
+      const string = hexString(text, i);
+      strings.push(stringText(string.value));
+      i = string.end;
+    } else if (keywords && keywordAt(text, i, "endobj")) {
+      return { at: i, keyword: "endobj", strings };
+    } else if (keywords && keywordAt(text, i, "stream")) {
+      return { at: i, keyword: "stream", strings };
+    } else {
+      i += 1;
+    }
+  }
+  return { at: text.length, keyword: null, strings };
+}
+
+/** Where a stream's data starts after the `stream` keyword at `at`, or -1. */
+function streamDataStart(text, at) {
+  const after = at + "stream".length;
+  if (text.startsWith("\r\n", after)) {
+    return after + 2;
+  }
+  return text[after] === "\n" || text[after] === "\r" ? after + 1 : -1;
+}
 
 /** The value of an indirect integer object `num`, or null. */
 function indirectNumber(text, num) {
@@ -90,6 +229,9 @@ function scanStream(scan, num, dict, data) {
     : [];
   const isImage = IMAGE.test(dict);
   if (isImage) {
+    for (const ref of dict.matchAll(MASK_REF)) {
+      scan.masks.add(ref.groups.num);
+    }
     const width = WIDTH.exec(dict);
     const height = HEIGHT.exec(dict);
     if (width && height) {
@@ -111,7 +253,8 @@ function scanStream(scan, num, dict, data) {
     return;
   }
   if (!(isImage || FONT_PROGRAM.test(dict))) {
-    scan.texts.push(latin1.decode(decoded));
+    const content = latin1.decode(decoded);
+    scan.texts.push(content, ...readSyntax(content, 0, false).strings);
   }
 }
 
@@ -119,45 +262,44 @@ function scanStream(scan, num, dict, data) {
  * Every object of the file, read without a PDF library: `texts` holds each
  * object's dictionary, each decoded stream but image pixels and font
  * programs, and the raw bytes of each JPEG, JPEG 2000, JBIG2, or fax image
- * (where EXIF and XMP live); `images` counts, by "widthxheight", the image
- * objects that are not another image's mask. A stream the scan cannot
- * decode is a problem, never skipped.
+ * (where EXIF and XMP live), and every string in those, decoded;
+ * `images` counts, by "widthxheight", the image objects no image names as
+ * its mask. A stream the scan cannot find or decode is a problem, never
+ * skipped.
  */
 export function scanRaw(bytes) {
   const text = latin1.decode(bytes);
-  const scan = { imageObjects: [], problems: [], texts: [] };
-  const masks = new Set();
+  const scan = { imageObjects: [], masks: new Set(), problems: [], texts: [] };
+  let streams = 0;
   OBJECT_START.lastIndex = 0;
   let match = OBJECT_START.exec(text);
   while (match) {
     const { num } = match.groups;
     const bodyStart = match.index + match[0].length;
-    const objEnd = text.indexOf("endobj", bodyStart);
-    STREAM_START.lastIndex = bodyStart;
-    const stream = STREAM_START.exec(text);
-    let next = objEnd === -1 ? text.length : objEnd;
-    if (stream && (objEnd === -1 || stream.index < objEnd)) {
-      const dict = text.slice(bodyStart, stream.index);
-      scan.texts.push(dict);
-      const data = streamData(bytes, text, dict, STREAM_START.lastIndex);
+    const body = readSyntax(text, bodyStart, true);
+    scan.texts.push(text.slice(bodyStart, body.at), ...body.strings);
+    let next = body.at;
+    if (body.keyword === "stream") {
+      streams += 1;
+      const dict = text.slice(bodyStart, body.at);
+      const start = streamDataStart(text, body.at);
+      const data = start === -1 ? null : streamData(bytes, text, dict, start);
       if (data) {
         scanStream(scan, num, dict, data.data);
         next = data.end;
       } else {
-        scan.problems.push(`stream ${num}: no end`);
+        scan.problems.push(`stream ${num}: no data`);
       }
-    } else {
-      scan.texts.push(text.slice(bodyStart, next));
-    }
-    for (const ref of scan.texts.at(-1).matchAll(MASK_REF)) {
-      masks.add(ref.groups.num);
     }
     OBJECT_START.lastIndex = next;
     match = OBJECT_START.exec(text);
   }
+  if ((text.match(STREAM_END) ?? []).length !== streams) {
+    scan.problems.push("stream count");
+  }
   const images = new Map();
   for (const { num, size } of scan.imageObjects) {
-    if (!masks.has(num)) {
+    if (!scan.masks.has(num)) {
       images.set(size, (images.get(size) ?? 0) + 1);
     }
   }
@@ -198,15 +340,21 @@ const bitSet = (row, x) =>
   Math.floor(row[Math.floor(x / 8)] / 2 ** (7 - (x % 8))) % 2 === 1;
 
 /**
- * A pdf.js image as RGBA pixels. pdf.js gives 1-bit images and stencil
- * masks packed eight pixels a byte, rows padded to a byte, a set bit white;
- * kind 2 is RGB and kind 3 RGBA.
+ * A pdf.js image as opaque RGBA pixels. pdf.js gives 1-bit images and
+ * stencil masks packed eight pixels a byte, rows padded to a byte, a set
+ * bit white; kind 2 is RGB and kind 3 RGBA, laid over white here so a shape
+ * drawn only in the alpha channel still reads.
  */
 export function imageRgba(image) {
   const { width, height, kind, data } = image;
   const rgba = new Uint8ClampedArray(width * height * 4).fill(255);
   if (kind === 3) {
-    rgba.set(data.subarray(0, rgba.length));
+    for (let at = 0; at < rgba.length; at += 4) {
+      const alpha = data[at + 3] / 255;
+      for (let c = 0; c < 3; c += 1) {
+        rgba[at + c] = data[at + c] * alpha + 255 * (1 - alpha);
+      }
+    }
     return { height, rgba, width };
   }
   const rowBytes = Math.ceil(width / 8);
