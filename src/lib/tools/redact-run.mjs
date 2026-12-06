@@ -15,7 +15,7 @@ import {
   textBand,
   textBoxes,
 } from "./redact-boxes.mjs";
-import { findMatches } from "./redact-match.mjs";
+import { findMatches, holdsOnly, unmatchedText } from "./redact-match.mjs";
 import { isScannedPage } from "./redact-pdf.mjs";
 
 /** The resolution pages are drawn at for OCR. */
@@ -32,8 +32,9 @@ const overlaps = (a, b) =>
   a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
 /**
- * A page's own text, its matches, and the boxes over them: `boxes` over
- * the level matches, `sideways` over the rest (`isSideways`).
+ * A page's own text, its matches, the boxes over them (`boxes` over the
+ * level matches, `sideways` over the rest, `isSideways`), and the text it
+ * keeps (`unmatchedText`).
  */
 async function readText(mu, key, index, terms, dictionary) {
   const read = await mu.read(key, index);
@@ -42,6 +43,7 @@ async function readText(mu, key, index, terms, dictionary) {
   const level = matches.filter((match) => !sideways.includes(match));
   return {
     boxes: textBoxes(read, level),
+    kept: unmatchedText(read.text, matches),
     matches,
     read,
     sideways: textBoxes(read, sideways),
@@ -61,6 +63,7 @@ async function analyzePage(services, key, index, terms, dictionary) {
   const image = await readImage(services, key, index, terms, dictionary);
   return {
     bounds: text.read.bounds,
+    keptText: text.kept,
     lines: image.lines,
     matches: [...text.matches, ...image.matches],
     ocrBoxes: image.boxes,
@@ -74,8 +77,8 @@ async function analyzePage(services, key, index, terms, dictionary) {
  * Reads one file: `{ normalized, pages }`, the normalized bytes every later
  * step works on, and per page its `bounds`, whether it is `scanned`, the
  * `textBoxes` over level matches in its own text and the `sidewaysBoxes`
- * over the rest, the `ocrBoxes` over matches OCR read, the OCR `lines`
- * with each word marked, and the `matches`.
+ * over the rest, the `keptText` they leave, the `ocrBoxes` over matches
+ * OCR read, the OCR `lines` with each word marked, and the `matches`.
  * `progress(done, total)` follows the pages. Rejects with the engine's
  * error, its `code` a RedactError code, for a file that cannot be read.
  */
@@ -170,10 +173,19 @@ export function planFile(analysis, review = []) {
  * What one page of the bare redaction (no black boxes) still holds, as
  * boxes. A rebuilt page holds only the words the tool wrote, so its text is
  * read again and not its image. A kept page that had something removed is
- * read both ways, since removing text can leave a shape OCR reads. A kept
- * page with nothing removed is the page the analysis read clean.
+ * read both ways, since removing text can leave a shape OCR reads, and
+ * gives back all its boxes when its text holds more than the analyzed
+ * `page` kept (`holdsOnly`): a piece of a name its band missed. A kept page
+ * with nothing removed is the page the analysis read clean.
  */
-async function leftovers(services, key, index, plan, terms, dictionary) {
+async function leftovers(
+  services,
+  key,
+  index,
+  { page, plan },
+  terms,
+  dictionary
+) {
   const { boxes = [], rebuild, whole = [] } = plan;
   if (!rebuild && boxes.length + whole.length === 0) {
     return [];
@@ -183,12 +195,15 @@ async function leftovers(services, key, index, plan, terms, dictionary) {
     return [...text.boxes, ...text.sideways];
   }
   const image = await readImage(services, key, index, terms, dictionary);
-  return [...text.boxes, ...text.sideways, ...image.boxes];
+  const missed = holdsOnly(text.read.text, page.keptText)
+    ? []
+    : [...boxes, ...whole];
+  return [...text.boxes, ...text.sideways, ...image.boxes, ...missed];
 }
 
-/** Every page of the bare redaction by `plan`, read for leftovers. */
-async function readBack(services, normalized, plan, terms, dictionary) {
-  const bare = await services.mu.redact(normalized, plan, {
+/** Every page of `analysis`'s bare redaction by `plan`, read for leftovers. */
+async function readBack(services, analysis, plan, terms, dictionary) {
+  const bare = await services.mu.redact(analysis.normalized, plan, {
     blackBoxes: false,
   });
   const key = crypto.randomUUID();
@@ -198,7 +213,14 @@ async function readBack(services, normalized, plan, terms, dictionary) {
     for (let index = 0; index < count; index += 1) {
       found.push(
         // biome-ignore lint/performance/noAwaitInLoops: one page at a time, as in analyzeFile.
-        await leftovers(services, key, index, plan[index], terms, dictionary)
+        await leftovers(
+          services,
+          key,
+          index,
+          { page: analysis.pages[index], plan: plan[index] },
+          terms,
+          dictionary
+        )
       );
     }
   } finally {
@@ -240,13 +262,7 @@ export async function finishFile(services, analysis, plan, terms, dictionary) {
   let found = [];
   for (let round = 1; round <= MAX_ROUNDS; round += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: each round redacts what the one before it found.
-    found = await readBack(
-      services,
-      analysis.normalized,
-      pages,
-      terms,
-      dictionary
-    );
+    found = await readBack(services, analysis, pages, terms, dictionary);
     if (found.every((boxes) => boxes.length === 0)) {
       const bytes = await services.mu.redact(analysis.normalized, pages, {
         blackBoxes: true,

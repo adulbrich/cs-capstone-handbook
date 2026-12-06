@@ -336,3 +336,41 @@ export function findMatches(text, terms, dictionary) {
   }
   return kept;
 }
+
+const SPACE = /\s/u;
+
+/** `text` with its spaces and every unit inside `matches` left out. */
+export function unmatchedText(text, matches) {
+  const matched = new Uint8Array(text.length);
+  for (const { start, end } of matches) {
+    matched.fill(1, start, end);
+  }
+  let kept = "";
+  for (let i = 0; i < text.length; i += 1) {
+    if (!(matched[i] || SPACE.test(text[i]))) {
+      kept += text[i];
+    }
+  }
+  return kept;
+}
+
+/**
+ * Whether `text`, read from a page after its redaction, holds nothing but
+ * `kept`, the page's `unmatchedText` from before: its units but spaces
+ * must appear in `kept` in the same order. A redaction only removes, at
+ * times a match's neighbours too, so a piece of a match left behind breaks
+ * the order unless removed neighbours spell that same piece. Where a glyph
+ * sits is no test: MuPDF moves the glyphs after a string's removed tail.
+ */
+export function holdsOnly(text, kept) {
+  let at = 0;
+  for (const char of text) {
+    if (!SPACE.test(char)) {
+      at = kept.indexOf(char, at) + 1;
+      if (at === 0) {
+        return false;
+      }
+    }
+  }
+  return true;
+}

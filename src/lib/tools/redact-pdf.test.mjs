@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as mupdf from "mupdf";
 import { isSideways, textBoxes } from "./redact-boxes.mjs";
-import { findMatches } from "./redact-match.mjs";
+import { findMatches, holdsOnly, unmatchedText } from "./redact-match.mjs";
 import {
   buildFixture,
   buildPhoto,
@@ -195,7 +195,7 @@ test("redactPdf takes all the text a whole box touches", () => {
   ]);
 });
 
-test("isSideways finds a turned name, which a whole box removes", () => {
+test("isSideways finds a turned name, which its band leaves pieces of and a whole box removes", () => {
   const bytes = linesPdf([`${STUDENT.first} wrote it`], "0 1 -1 0 300 300");
   const page = readPage(mupdf, openPdf(mupdf, bytes), 0);
   const matches = findMatches(page.text, terms, dictionary);
@@ -208,10 +208,14 @@ test("isSideways finds a turned name, which a whole box removes", () => {
     findMatches(level.text, terms, dictionary).map((m) => isSideways(level, m)),
     [false]
   );
-  const out = redactPdf(mupdf, bytes, [
-    { boxes: [], whole: textBoxes(page, matches) },
-  ]);
-  assert.deepEqual(linesLeft(out), [" wrote it"]);
+  const kept = unmatchedText(page.text, matches);
+  const textAfter = (plan) =>
+    readPage(mupdf, openPdf(mupdf, redactPdf(mupdf, bytes, [plan])), 0).text;
+  const boxes = textBoxes(page, matches);
+  assert.equal(holdsOnly(textAfter({ boxes }), kept), false);
+  const whole = textAfter({ boxes: [], whole: boxes });
+  assert.equal(holdsOnly(whole, kept), true);
+  assert.deepEqual(whole.trim(), "wrote it");
 });
 
 test("redactPdf leaves no name in any object, stream, or attached file", () => {

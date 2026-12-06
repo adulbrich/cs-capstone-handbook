@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { editDistanceAtMost, findMatches, foldText } from "./redact-match.mjs";
+import {
+  editDistanceAtMost,
+  findMatches,
+  foldText,
+  holdsOnly,
+  unmatchedText,
+} from "./redact-match.mjs";
 
 // Invented people only.
 const terms = {
@@ -209,4 +215,21 @@ test("a name with a digit OCR read for a letter matches, a number never", () => 
     findMatches("room 1015, 1o1a, L0la", lola, dictionary).map((m) => m.word),
     ["1o1a", "l0la"]
   );
+});
+
+test("unmatchedText leaves out spaces and every unit a match covers", () => {
+  const text = "By Ottoline, on\nthe parser";
+  assert.equal(unmatchedText(text, [{ end: 11, start: 3 }]), "By,ontheparser");
+});
+
+test("holdsOnly lets a redaction remove, never keep a piece of a match", () => {
+  const kept = unmatchedText("By Ottoline, on the parser", [
+    { end: 11, start: 3 },
+  ]);
+  assert.equal(holdsOnly("By , on the parser", kept), true);
+  // A neighbour removed with the name, and spaces read again differently.
+  assert.equal(holdsOnly("By on\nthe  parser", kept), true);
+  // The band missed the name's ends.
+  assert.equal(holdsOnly("By Ot e, on the parser", kept), false);
+  assert.equal(holdsOnly("By , on the parser line", kept), false);
 });

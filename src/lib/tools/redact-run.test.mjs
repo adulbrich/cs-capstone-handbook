@@ -359,6 +359,19 @@ test("finishFile redacts again what reading the result back finds", async () => 
   assert.equal(ocr.calls - before, 2 * boxed, "pages with boxes, each round");
 });
 
+test("finishFile removes whole a name its band left pieces of, in a second round", async () => {
+  const run = services();
+  const analysis = await analyzeFile(run, fixture, terms, dictionary);
+  // The rotated page's sideways name, planned as if it ran level.
+  const plan = planFile(analysis).map(({ boxes, whole }) => ({
+    boxes: [...boxes, ...whole],
+  }));
+  const result = await finishFile(run, analysis, plan, terms, dictionary);
+  assert.equal(result.rounds, 2);
+  const rotated = readPage(mupdf, openPdf(mupdf, result.bytes), 1).text;
+  assert.equal(rotated.trim(), "Rotated page for");
+});
+
 test("finishFile blocks a file in which a name is still found after the last round", async () => {
   const run = services(ocrSays([[word(STUDENT.first, 300)]]));
   const analysis = await analyzeFile(run, fixture, terms, dictionary);
