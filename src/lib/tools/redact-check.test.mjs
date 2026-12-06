@@ -1,0 +1,170 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { zlibSync } from "fflate";
+import * as mupdf from "mupdf";
+import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
+import { textBoxes } from "./redact-boxes.mjs";
+import { checkPdf, imageRgba, rawHits, scanRaw } from "./redact-check.mjs";
+import { findMatches } from "./redact-match.mjs";
+import { buildFixture, STUDENT } from "./redact-pdf.fixture.mjs";
+import { normalizePdf, openPdf, readPage, redactPdf } from "./redact-pdf.mjs";
+import { buildTerms } from "./redact-roster.mjs";
+
+const terms = buildTerms(
+  [
+    {
+      ids: [STUDENT.id],
+      logins: [STUDENT.login],
+      names: [`${STUDENT.last}, ${STUDENT.first}`],
+    },
+  ],
+  ""
+);
+const dictionary = new Set();
+const documentOptions = {
+  standardFontDataUrl: new URL(
+    "../../../node_modules/pdfjs-dist/standard_fonts/",
+    import.meta.url
+  ).pathname,
+};
+const noText = () => Promise.resolve("");
+
+const normalized = normalizePdf(mupdf, buildFixture(mupdf));
+const doc = openPdf(mupdf, normalized);
+const boxes = Array.from({ length: doc.countPages() }, (_, i) => {
+  const page = readPage(doc, i);
+  return textBoxes(page, findMatches(page.text, terms, dictionary));
+});
+const redacted = redactPdf(mupdf, normalized, boxes);
+
+/** A one-object PDF holding a stream with `dict` entries and `data`. */
+function streamPdf(dict, data) {
+  const head = new TextEncoder().encode(
+    `%PDF-1.7\n1 0 obj\n<< ${dict} /Length ${data.length} >>\nstream\n`
+  );
+  const tail = new TextEncoder().encode("\nendstream\nendobj\n%%EOF\n");
+  return new Uint8Array([...head, ...data, ...tail]);
+}
+
+test("scanRaw decodes Flate streams and counts the images a page could paint", () => {
+  const scan = scanRaw(redacted);
+  assert.deepEqual(scan.problems, []);
+  assert.deepEqual([...scan.images], [["100x50", 1]]);
+  assert.deepEqual(rawHits(scan.texts, terms), []);
+  const source = scanRaw(normalized);
+  assert.deepEqual([...source.images], [["100x50", 2]]);
+  const found = rawHits(source.texts, terms);
+  for (const word of ["ottoline", "quillfeather", STUDENT.id, STUDENT.login]) {
+    assert.ok(found.includes(word), word);
+  }
+});
+
+test("scanRaw names a stream it cannot decode", () => {
+  const lzw = streamPdf("/Filter /LZWDecode", new Uint8Array([1, 2, 3]));
+  assert.deepEqual(scanRaw(lzw).problems, ["stream 1: LZWDecode"]);
+  const broken = streamPdf("/Filter /FlateDecode", new Uint8Array([1, 2, 3]));
+  assert.deepEqual(scanRaw(broken).problems, ["stream 1: FlateDecode"]);
+  const good = streamPdf(
+    "/Filter /FlateDecode",
+    zlibSync(new TextEncoder().encode(`(${STUDENT.first}) Tj`))
+  );
+  assert.deepEqual(rawHits(scanRaw(good).texts, terms), ["ottoline"]);
+});
+
+test("scanRaw searches a JPEG's bytes, where its EXIF lives", () => {
+  const jpeg = streamPdf(
+    "/Subtype /Image /Width 1 /Height 1 /Filter /DCTDecode",
+    new TextEncoder().encode(`\xff\xd8 Exif Artist ${STUDENT.last} \xff\xd9`)
+  );
+  assert.deepEqual(rawHits(scanRaw(jpeg).texts, terms), ["quillfeather"]);
+});
+
+test("rawHits ignores short words and finds any email", () => {
+  const short = buildTerms([{ ids: [], logins: [], names: ["Lin An"] }], "");
+  assert.deepEqual(rawHits(["Lin An wrote lin"], short), []);
+  assert.deepEqual(rawHits(["mail x.y@example.org"], short), [
+    "x.y@example.org",
+  ]);
+});
+
+test("imageRgba unpacks 1-bit, RGB, and RGBA pixels", () => {
+  const bits = imageRgba({
+    data: new Uint8Array([0b1010_0000, 0b0100_0000]),
+    height: 2,
+    kind: 1,
+    width: 3,
+  });
+  assert.deepEqual(
+    [...bits.rgba].filter((_, i) => i % 4 === 0),
+    [255, 0, 255, 0, 255, 0]
+  );
+  const rgb = imageRgba({
+    data: new Uint8Array([1, 2, 3]),
+    height: 1,
+    kind: 2,
+    width: 1,
+  });
+  assert.deepEqual([...rgb.rgba], [1, 2, 3, 255]);
+});
+
+test("checkPdf passes a redacted file", async () => {
+  const result = await checkPdf({
+    bytes: redacted,
+    dictionary,
+    documentOptions,
+    ocrImage: noText,
+    pdfjs,
+    terms,
+  });
+  assert.deepEqual(result, { hits: [], problems: [] });
+});
+
+test("checkPdf finds names in the text, the metadata, and the file", async () => {
+  const { hits, problems } = await checkPdf({
+    bytes: normalized,
+    dictionary,
+    documentOptions,
+    ocrImage: noText,
+    pdfjs,
+    terms,
+  });
+  const where = new Set(hits.map((h) => h.where));
+  for (const place of ["text", "info Author", "info Title", "file"]) {
+    assert.ok(where.has(place), place);
+  }
+  for (const problem of ["outline", "attachments"]) {
+    assert.ok(problems.includes(problem), problem);
+  }
+  assert.ok(problems.includes("an image no page paints (100x50)"));
+});
+
+test("checkPdf reads every painted image's pixels", async () => {
+  const sizes = [];
+  const { hits } = await checkPdf({
+    bytes: redacted,
+    dictionary,
+    documentOptions,
+    ocrImage: ({ width, height, rgba }) => {
+      sizes.push([width, height, rgba.length]);
+      return Promise.resolve(`Scanned by ${STUDENT.first}`);
+    },
+    pdfjs,
+    terms,
+  });
+  assert.deepEqual(sizes, [[100, 50, 20_000]]);
+  assert.deepEqual(hits, [
+    { kind: "name", page: 1, where: "image", word: "ottoline" },
+  ]);
+});
+
+test("checkPdf blocks bytes pdf.js cannot open", async () => {
+  const { problems } = await checkPdf({
+    bytes: new TextEncoder().encode("not a pdf"),
+    dictionary,
+    documentOptions,
+    ocrImage: noText,
+    pdfjs,
+    terms,
+  });
+  assert.ok(problems.includes("unreadable"));
+});
