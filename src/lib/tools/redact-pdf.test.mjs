@@ -5,6 +5,7 @@ import { textBoxes } from "./redact-boxes.mjs";
 import { findMatches } from "./redact-match.mjs";
 import {
   buildFixture,
+  buildPhoto,
   buildScanned,
   buildSlides,
   KEPT,
@@ -18,6 +19,7 @@ import {
   readPage,
   redactPdf,
   renderPage,
+  stripJpeg,
 } from "./redact-pdf.mjs";
 import { buildTerms } from "./redact-roster.mjs";
 
@@ -274,4 +276,35 @@ test("redactPdf rebuilds a scanned page as text, a box where each name was", () 
   assert.equal(readPage(mupdf, doc, 1).text, "");
   const rendered = renderPage(mupdf, doc, 0, 72);
   assert.equal(pixelAt(rendered, 175, 108), 0);
+});
+
+test("normalizePdf strips a JPEG's metadata, comment, and data after its end", () => {
+  const photo = normalizePdf(mupdf, buildPhoto(mupdf));
+  const text = new TextDecoder("latin1").decode(photo);
+  assert.ok(!text.includes(STUDENT.last), "EXIF and the data after the end");
+  assert.ok(!text.includes(STUDENT.first), "the comment");
+  assert.ok(text.includes("JFIF"), "the JFIF header stays");
+  const doc = openPdf(mupdf, photo);
+  assert.ok(renderPage(mupdf, doc, 0, 72).png.length > 0, "the photo draws");
+});
+
+test("stripJpeg returns a JPEG with nothing to strip, or a broken one, as it is", () => {
+  const pixmap = new mupdf.Pixmap(
+    mupdf.ColorSpace.DeviceGray,
+    [0, 0, 8, 8],
+    false
+  );
+  pixmap.clear(128);
+  const plain = pixmap.asJPEG(90, false);
+  assert.equal(stripJpeg(plain), plain);
+  const broken = new Uint8Array([0xff, 0xd8, 0x00, 0x01]);
+  assert.equal(stripJpeg(broken), broken);
+});
+
+test("isScannedPage keeps a page with a small image and a few words", () => {
+  const doc = openPdf(mupdf, normalizePdf(mupdf, buildPhoto(mupdf)));
+  const page = readPage(mupdf, doc, 0);
+  assert.ok(page.imageCover > 0 && page.imageCover < 0.01);
+  assert.ok(page.glyphsShown < 20);
+  assert.equal(isScannedPage(page), false);
 });

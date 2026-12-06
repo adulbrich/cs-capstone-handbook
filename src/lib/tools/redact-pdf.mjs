@@ -24,7 +24,10 @@ const TEXT_OPTIONS = "preserve-whitespace,clip=no";
 /** A page showing fewer glyphs than this over its images is a scan. */
 const TEXT_LAYER_MIN = 20;
 
-/** An image covering this share of a page hides the text drawn before it. */
+/**
+ * An image covering this share of a page hides the text drawn before it,
+ * and images covering this share make a page with little text a scan.
+ */
 const COVERING = 0.5;
 
 /** The keys a redacted page keeps; every other page key is dropped. */
@@ -85,14 +88,133 @@ function numbers(obj) {
   return Array.from({ length: obj.length }, (_, i) => obj.get(i).asNumber());
 }
 
-/** Drops the OBJECT_DROP keys from every object of `doc`. */
+/**
+ * JPEG segments that only describe the image, kept: JFIF, an ICC color
+ * profile, and Adobe's color transform, by marker and the identifier each
+ * starts with. Every other application segment (EXIF, XMP, Photoshop's,
+ * multi-picture) and every comment can hold a name or a thumbnail, and goes.
+ */
+const JPEG_KEEP = new Map([
+  [0xe0, "JFIF\0"],
+  [0xe2, "ICC_PROFILE\0"],
+  [0xee, "Adobe"],
+]);
+const JPEG_EOI = 0xd9;
+const JPEG_SOS = 0xda;
+const JPEG_COM = 0xfe;
+
+/** Whether `marker` stands alone, with no length: a restart, or TEM. */
+const standalone = (marker) =>
+  marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7);
+
+/** Whether a JPEG segment, its marker at `at`, describes only the image. */
+function keptSegment(bytes, at, marker) {
+  if (marker === JPEG_COM) {
+    return false;
+  }
+  if (marker < 0xe0 || marker > 0xef) {
+    return true;
+  }
+  const id = JPEG_KEEP.get(marker) ?? "";
+  return (
+    id !== "" &&
+    [...id].every((char, i) => bytes[at + 4 + i] === char.charCodeAt(0))
+  );
+}
+
+/** Where the entropy-coded data from `from` ends: the next marker. */
+function scanEnd(bytes, from) {
+  let at = from;
+  while (at + 1 < bytes.length) {
+    const next = bytes[at + 1];
+    if (bytes[at] === 0xff && next !== 0 && !standalone(next)) {
+      return at;
+    }
+    at += bytes[at] === 0xff ? 2 : 1;
+  }
+  return bytes.length;
+}
+
+/** The kept pieces of a JPEG, ending at its end marker, or null when it breaks first. */
+function jpegPieces(bytes) {
+  const pieces = [bytes.subarray(0, 2)];
+  let at = 2;
+  while (at + 1 < bytes.length && bytes[at] === 0xff) {
+    const marker = bytes[at + 1];
+    if (marker === JPEG_EOI) {
+      pieces.push(bytes.subarray(at, at + 2));
+      return pieces;
+    }
+    const end =
+      marker === 0xff || standalone(marker)
+        ? at + (marker === 0xff ? 1 : 2)
+        : at + 2 + bytes[at + 2] * 256 + bytes[at + 3];
+    if (end > bytes.length) {
+      return null;
+    }
+    if (marker !== 0xff && keptSegment(bytes, at, marker)) {
+      pieces.push(bytes.subarray(at, end));
+    }
+    at = marker === JPEG_SOS ? scanEnd(bytes, end) : end;
+    if (marker === JPEG_SOS) {
+      pieces.push(bytes.subarray(end, at));
+    }
+  }
+  return null;
+}
+
+/**
+ * A JPEG with nothing left but the image: no metadata segment, comment, or
+ * data after its end marker (where some cameras put a second picture). The
+ * same bytes when there is nothing to strip, or when the JPEG breaks before
+ * its end, which the check then reports.
+ */
+export function stripJpeg(bytes) {
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) {
+    return bytes;
+  }
+  const pieces = jpegPieces(bytes);
+  const length = pieces?.reduce((sum, piece) => sum + piece.length, 0) ?? 0;
+  if (!pieces || length === bytes.length) {
+    return bytes;
+  }
+  const out = new Uint8Array(length);
+  let at = 0;
+  for (const piece of pieces) {
+    out.set(piece, at);
+    at += piece.length;
+  }
+  return out;
+}
+
+/** Whether `obj`, a stream, is a JPEG and nothing else: DCTDecode its only filter. */
+function isJpeg(obj) {
+  const filter = obj.get("Filter");
+  const only = filter.isArray() && filter.length === 1 ? filter.get(0) : filter;
+  return only.isName() && only.asName() === "DCTDecode";
+}
+
+/**
+ * Drops the OBJECT_DROP keys from every object of `doc`, and strips every
+ * JPEG to its image.
+ */
 function dropAttached(doc) {
   for (let num = 1; num < doc.countObjects(); num += 1) {
-    const obj = doc.newIndirect(num).resolve();
+    const ref = doc.newIndirect(num);
+    const obj = ref.resolve();
     if (obj.isDictionary()) {
       for (const key of OBJECT_DROP) {
         obj.delete(key);
       }
+    }
+    if (ref.isStream() && isJpeg(obj)) {
+      const raw = ref.readRawStream();
+      const bytes = raw.asUint8Array();
+      const image = stripJpeg(bytes);
+      if (image !== bytes) {
+        ref.writeRawStream(image);
+      }
+      raw.destroy();
     }
   }
 }
@@ -100,8 +222,9 @@ function dropAttached(doc) {
 /**
  * The PDF with nothing hidden from the steps after it: every layer shown
  * (the layer settings removed), every page's crop box set to its media box,
- * every annotation and form field drawn into the page content, and no
- * object's metadata or attached files. MuPDF reads layer settings when it
+ * every annotation and form field drawn into the page content, no
+ * object's metadata or attached files, and every JPEG stripped to its image
+ * (`stripJpeg`). MuPDF reads layer settings when it
  * opens a file, so the result is saved and opened again to confirm them
  * gone.
  *
@@ -217,10 +340,11 @@ export function readPage(mupdf, doc, index) {
 
 /**
  * Whether a page read by `readPage` is a scan, which the tool rebuilds as
- * text by default: it has images, and shows almost no text over them.
+ * text by default: images cover half of it or more, and it shows almost no
+ * text over them.
  */
 export const isScannedPage = ({ imageCover, glyphsShown }) =>
-  imageCover > 0 && glyphsShown < TEXT_LAYER_MIN;
+  imageCover >= COVERING && glyphsShown < TEXT_LAYER_MIN;
 
 /**
  * One page drawn at `dpi` on white, as PNG bytes. `x` and `y` are the

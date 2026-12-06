@@ -80,8 +80,9 @@ function servedFiles() {
 }
 
 /**
- * The URLs the redaction tool's page hands its code: directories end in a
- * slash, as Tesseract and pdf.js expect.
+ * The URLs the redaction tool's page hands its code: pdf.js's directories
+ * end in a slash, as pdf.js expects, and Tesseract's in none, as
+ * Tesseract.js expects.
  */
 export function redactAssets() {
   const tesseract = vendorBase("tesseract.js");

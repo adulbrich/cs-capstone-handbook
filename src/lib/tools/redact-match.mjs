@@ -20,6 +20,13 @@ const APOSTROPHE = /^[‘’ʼ′]$/u;
 const HYPHEN = /^[‐‑]$/u;
 const MARKS = /\p{M}/gu;
 
+/**
+ * Text with case and accents folded, as matching compares words: what the
+ * dictionary and the raw file scan fold with too.
+ */
+export const plainFold = (text) =>
+  text.normalize("NFKD").replace(MARKS, "").toLowerCase();
+
 /** One character as matching sees it. */
 function foldChar(char) {
   if (LIGATURES[char]) {
@@ -34,7 +41,7 @@ function foldChar(char) {
   if (HYPHEN.test(char)) {
     return "-";
   }
-  return char.normalize("NFKD").replace(MARKS, "").toLowerCase();
+  return plainFold(char);
 }
 
 /**
@@ -101,10 +108,14 @@ export function editDistanceAtMost(a, b, max) {
 /** The edits a typo of `word` may have: 2 for 8 letters or more, else 1. */
 export const typoEdits = (word) => (word.length >= 8 ? 2 : 1);
 
-/** The shortest word, on either side, typo matching considers. */
+/** The shortest roster word typo matching considers. */
 export const TYPO_MIN = 4;
 
-const EMAIL =
+/** The shortest word in the text typo matching considers: "Jon" for John. */
+const TYPO_WORD_MIN = 3;
+
+/** Any email address, on the roster or not. */
+export const EMAIL =
   /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
 const ID =
   /(?<![\p{L}\p{N}])(?:\d{3}[- ]\d{3}[- ]\d{3}|\d{6,})(?![\p{L}\p{N}])/gu;
@@ -125,7 +136,7 @@ const typoCache = new WeakMap();
 
 function isTypo(word, terms, dictionary) {
   if (
-    word.length < TYPO_MIN ||
+    word.length < TYPO_WORD_MIN ||
     !LETTERS.test(word) ||
     dictionary.has(word) ||
     terms.exact.has(word) ||
@@ -161,14 +172,23 @@ function wordKind(word, sourceFirst, terms, dictionary) {
   return isTypo(word, terms, dictionary) ? "typo" : null;
 }
 
-/** Every index where `needle` occurs in `haystack` with no digit beside it. */
-function digitBounded(haystack, needle) {
+const DIGIT = /\d/u;
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+/** A login word matching sees only in pieces: letters or digits both sides of a separator. */
+const SEPARATED = /[\p{L}\p{N}][^\p{L}\p{N}]+[\p{L}\p{N}]/u;
+
+/**
+ * Every index where `needle` occurs in `haystack` with no character beside
+ * it that `inside` matches: no digit beside an ID, no letter or digit
+ * beside a login.
+ */
+function bounded(haystack, needle, inside) {
   const found = [];
   let at = haystack.indexOf(needle);
   while (at !== -1) {
-    const before = haystack[at - 1];
-    const after = haystack[at + needle.length];
-    if (!((before >= "0" && before <= "9") || (after >= "0" && after <= "9"))) {
+    const before = haystack[at - 1] ?? "";
+    const after = haystack[at + needle.length] ?? "";
+    if (!(inside.test(before) || inside.test(after))) {
       found.push(at);
     }
     at = haystack.indexOf(needle, at + 1);
@@ -176,7 +196,29 @@ function digitBounded(haystack, needle) {
   return found;
 }
 
-/** The hits of the email, ID, and phone patterns, and of the roster IDs. */
+/**
+ * Where folded text `folded` holds a roster login, local part, or number
+ * line written whole, separators and all ("li-wu"), as `{ at, literal }`:
+ * word matching sees such a term only in pieces. A literal with no
+ * separator is left to word matching and its rules.
+ */
+export function literalHits(folded, terms) {
+  const hits = [];
+  for (const literal of terms.literals ?? []) {
+    if (SEPARATED.test(literal)) {
+      for (const at of bounded(folded, literal, WORD_CHAR)) {
+        hits.push({ at, literal });
+      }
+    }
+  }
+  return hits;
+}
+
+/**
+ * The hits of the email, ID, and phone patterns, of the roster IDs, and of
+ * the roster logins and local parts written whole, separators and all
+ * ("li-wu"), which word matching sees only in pieces.
+ */
 function shapeHits(folded, terms, add) {
   for (const [pattern, kind] of [
     [EMAIL, "email"],
@@ -189,10 +231,13 @@ function shapeHits(folded, terms, add) {
   }
   for (const id of terms.ids) {
     if (DIGITS.test(id)) {
-      for (const at of digitBounded(folded, id)) {
+      for (const at of bounded(folded, id, DIGIT)) {
         add(at, at + id.length, "id");
       }
     }
+  }
+  for (const { at, literal } of literalHits(folded, terms)) {
+    add(at, at + literal.length, "login");
   }
 }
 

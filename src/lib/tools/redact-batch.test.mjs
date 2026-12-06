@@ -88,3 +88,13 @@ test("zipFiles stores each file under its redacted name, undated", () => {
   assert.deepEqual([...unzipSync(zip)[`${ID}.pdf`]], [...bytes]);
   assert.ok(!new TextDecoder().decode(zip).includes("x.pdf"));
 });
+
+test("zipFiles orders entries by redacted name, not as the files were added", () => {
+  const bytes = new Uint8Array([37]);
+  const zip = zipFiles([
+    { bytes, original: "Avery.pdf", redacted: "f0.pdf" },
+    { bytes, original: "Blake.pdf", redacted: "0a.pdf" },
+    { bytes, original: "Casey.pdf", redacted: "9c.pdf" },
+  ]);
+  assert.deepEqual(Object.keys(unzipSync(zip)), ["0a.pdf", "9c.pdf", "f0.pdf"]);
+});

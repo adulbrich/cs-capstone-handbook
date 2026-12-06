@@ -12,8 +12,7 @@ import { setupPdfjs } from "./pdfjs.js";
 /** Starts the engines; resolves when OCR and the word list are ready. */
 export async function startEngines(assets) {
   const mu = startMupdf(assets.mupdf);
-  const pdf = setupPdfjs(assets);
-  const { documentOptions, pdfjs } = pdf;
+  const { documentOptions, pdfjs } = setupPdfjs(assets);
   const [ocr, dictionary] = await Promise.all([
     startOcr(assets),
     loadDictionary(),
@@ -34,10 +33,5 @@ export async function startEngines(assets) {
       mu,
       ocr,
     }),
-    stop() {
-      mu.terminate();
-      ocr.terminate();
-      pdf.stop();
-    },
   };
 }

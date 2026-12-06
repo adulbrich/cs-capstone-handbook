@@ -112,8 +112,29 @@ test("a typo of a roster word matches unless it is an English word", () => {
   assert.deepEqual(found("The ward staff"), []);
 });
 
-test("a short word is never typo-matched", () => {
-  assert.deepEqual(found("Wil and Mar"), []);
+test("a three-letter word is typo-matched only against a four-letter name", () => {
+  // "Wil" is one edit from "will"; "Mar" is two from "marsh", "Wi" too short.
+  assert.deepEqual(found("Wil and Mar and Wi"), ["Wil"]);
+  assert.deepEqual(kinds("Wil"), ["typo"]);
+});
+
+test("a login with a separator in it matches whole, bounded", () => {
+  const login = {
+    capitalized: new Set(["li", "wu"]),
+    exact: new Set(),
+    ids: new Set(),
+    literals: new Set(["li-wu", "li-wu@oregonstate.edu"]),
+    typo: [],
+  };
+  const hits = findMatches("ask li-wu or Li-Wu, not li-wuz", login, dictionary);
+  assert.deepEqual(
+    hits.map((m) => m.word),
+    ["li-wu", "li-wu"]
+  );
+  assert.deepEqual(
+    hits.map((m) => m.kind),
+    ["login", "login"]
+  );
 });
 
 test("a two-letter name matches only when capitalized", () => {

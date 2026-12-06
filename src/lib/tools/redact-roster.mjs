@@ -94,6 +94,12 @@ const NOT_NAME_PART = /[^\p{L}\p{N}']+/u;
 const LOGIN_PIECE = /[._+-]+/u;
 const DIGITS = /^\d+$/u;
 const LETTERS = /^\p{L}+$/u;
+const HAS_LETTER = /\p{L}/u;
+const NOT_DIGIT = /\D/gu;
+/** An extra line read as a login: text, then "@". "@ottoq" is a handle. */
+const LOGIN_LINE = /^[^@\s]+@/u;
+/** The fewest digits a number on its own line is matched by. */
+const NUMBER_MIN = 4;
 
 /** Adds one word: two letters only when capitalized, one letter never. */
 function addWord(terms, word) {
@@ -134,8 +140,22 @@ function addLogin(terms, login) {
 }
 
 /**
+ * Adds a line with no letter, such as a phone number: the line as written,
+ * and its digits run together.
+ */
+function addNumber(terms, line) {
+  const { folded } = foldText(line);
+  terms.literals.add(folded);
+  const digits = folded.replace(NOT_DIGIT, "");
+  if (digits.length >= NUMBER_MIN) {
+    terms.ids.add(digits);
+  }
+}
+
+/**
  * The terms to look for, from the roster's people and the extra-terms text
- * (one term per line, read like a name, or like a login when it holds "@"),
+ * (one term per line: a login when text comes before "@", a number as
+ * written when it has no letter, else a name, "@ottoq" included),
  * less the words in the keep text (one or more a line), which are never a
  * name or a typo of one:
  *
@@ -143,7 +163,8 @@ function addLogin(terms, login) {
  * - `capitalized`: two-letter words, matched only when capitalized
  * - `ids`: the ID cells, matched with no digit beside them
  * - `typo`: the letter-only words of four or more, for typo matching
- * - `literals`: whole logins and local parts, for the raw file scan
+ * - `literals`: whole logins, local parts, and number lines, matched whole
+ *   where a separator splits them
  * - `keep`: the words kept
  * - `count`: how many terms the roster gave
  */
@@ -167,8 +188,10 @@ export function buildTerms(people, extraText, keepText = "") {
   }
   for (const line of extraText.split("\n")) {
     const term = line.trim();
-    if (term.includes("@")) {
+    if (LOGIN_LINE.test(term)) {
       addLogin(terms, term);
+    } else if (term !== "" && !HAS_LETTER.test(term)) {
+      addNumber(terms, term);
     } else if (term !== "") {
       addName(terms, term);
     }

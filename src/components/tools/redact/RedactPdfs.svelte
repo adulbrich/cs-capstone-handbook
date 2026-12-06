@@ -34,6 +34,8 @@ import {
 import {
   analyzeFile,
   finishFile,
+  foundBoxes,
+  MAX_ROUNDS,
   planFile,
 } from "../../../lib/tools/redact-run.mjs";
 import Button from "../ui/Button.svelte";
@@ -368,15 +370,6 @@ function changePage(id, index, patch) {
   refreshPreview(id);
 }
 
-/** The boxes a page shows as found: what its plan removes beside the drawn boxes. */
-const foundBoxes = (page, choice) =>
-  choice.rebuild
-    ? page.lines
-        .flat()
-        .filter((word) => word.redact)
-        .map((word) => word.box)
-    : [...page.textBoxes, ...page.ocrBoxes];
-
 async function redactAll() {
   run += 1;
   const mine = run;
@@ -611,7 +604,7 @@ const shipped = $derived(
                 number={index + 1}
                 image={images[entry.id]?.[index] ?? null}
                 preview={previews[entry.id] ? (previews[entry.id][index] ?? {}) : null}
-                found={foundBoxes(page, entry.review[index])}
+                found={foundBoxes(page, entry.review[index].rebuild)}
                 drawn={entry.review[index].drawn}
                 matches={page.matches}
                 rebuild={entry.review[index].rebuild}
@@ -631,7 +624,7 @@ const shipped = $derived(
     waiting={finishText.waiting}
   >
     {#snippet source()}
-      <p>{finishText.lead}</p>
+      <p>{finishText.lead(MAX_ROUNDS)}</p>
       <Callout title={finishText.changesTitle}>{finishText.changes}</Callout>
       <p class="not-content run">
         <Button
@@ -666,7 +659,7 @@ const shipped = $derived(
                 {/if}
                 {#each blockReasons(entry.result) as item}
                   <li>
-                    {finishText.reason(item)}
+                    {finishText.reason(item, MAX_ROUNDS)}
                     {#if item.page > 0}
                       <Button variant="link" onclick={() => reviewPage(entry.id, item.page)}>
                         {finishText.review(item.page)}

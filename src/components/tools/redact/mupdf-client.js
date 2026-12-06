@@ -48,6 +48,5 @@ export function startMupdf(url) {
     read: (key, index) => call("read", key, index),
     redact: (bytes, pages, options) => call("redact", bytes, pages, options),
     render: (key, index, dpi) => call("render", key, index, dpi),
-    terminate: () => worker.terminate(),
   };
 }

@@ -6,7 +6,7 @@ import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { textBoxes } from "./redact-boxes.mjs";
 import { checkPdf, imageViews, rawHits, scanRaw } from "./redact-check.mjs";
 import { findMatches } from "./redact-match.mjs";
-import { buildFixture, STUDENT } from "./redact-pdf.fixture.mjs";
+import { buildFixture, buildPhoto, STUDENT } from "./redact-pdf.fixture.mjs";
 import { normalizePdf, openPdf, readPage, redactPdf } from "./redact-pdf.mjs";
 import { buildTerms } from "./redact-roster.mjs";
 
@@ -245,4 +245,41 @@ test("scanRaw is not misled by a stream keyword inside a string", () => {
   const scan = scanRaw(new Uint8Array([...head, ...data, ...tail]));
   assert.deepEqual(scan.problems, []);
   assert.deepEqual(rawHits(scan.texts, terms), ["ottoline"]);
+});
+
+test("scanRaw reports a JPEG still holding metadata or data after its end", () => {
+  const { problems } = scanRaw(buildPhoto(mupdf));
+  assert.ok(
+    problems.some((p) => p.endsWith("JPEG metadata")),
+    problems.join("; ")
+  );
+  assert.ok(
+    problems.some((p) => p.endsWith("data after the JPEG")),
+    problems.join("; ")
+  );
+  assert.deepEqual(
+    scanRaw(normalizePdf(mupdf, buildPhoto(mupdf))).problems,
+    []
+  );
+});
+
+test("rawHits skips PDF names, so a student named Page passes, and reads strings", () => {
+  const page = buildTerms(
+    [{ ids: [], logins: [], names: ["Ottoline Page"] }],
+    ""
+  );
+  const photo = normalizePdf(mupdf, buildPhoto(mupdf));
+  assert.deepEqual(rawHits(scanRaw(photo).texts, page), [], "/Type /Page");
+  const note = new TextEncoder().encode(
+    "%PDF-1.7\n1 0 obj\n<< /Type /Page /Note (Written by Page) >>\nendobj\n"
+  );
+  assert.deepEqual(rawHits(scanRaw(note).texts, page), ["page"]);
+});
+
+test("rawHits finds a login written whole", () => {
+  const login = buildTerms(
+    [{ ids: [], logins: ["li-wu@oregonstate.edu"], names: ["Li Wu"] }],
+    ""
+  );
+  assert.deepEqual(rawHits(["ask li-wu today"], login), ["li-wu"]);
 });

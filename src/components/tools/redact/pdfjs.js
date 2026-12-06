@@ -22,6 +22,5 @@ export function setupPdfjs(assets) {
       worker,
     },
     pdfjs,
-    stop: () => worker.destroy(),
   };
 }

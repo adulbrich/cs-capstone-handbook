@@ -132,6 +132,26 @@ test("buildTerms adds each extra term's words and counts every term", () => {
   assert.equal(terms.count, 3);
 });
 
+test("buildTerms reads a handle as a name and a phone number as written", () => {
+  const terms = buildTerms(
+    [],
+    "@ottoq\n+44 20 7946 0958\n54321\nq.ot@example.org"
+  );
+  assert.ok(terms.exact.has("ottoq"));
+  assert.ok(terms.literals.has("+44 20 7946 0958"));
+  assert.ok(terms.ids.has("442079460958"));
+  assert.ok(terms.ids.has("54321"));
+  assert.ok(terms.literals.has("q.ot@example.org"));
+  assert.deepEqual(
+    findMatches(
+      "by @ottoq, call +44 20 7946 0958 or 442079460958, ref 54321, not 2021",
+      terms,
+      new Set()
+    ).map((m) => m.word),
+    ["ottoq", "+44 20 7946 0958", "442079460958", "54321"]
+  );
+});
+
 test("buildTerms drops the words to keep, whole and as typos", () => {
   const people = [{ ids: [], logins: [], names: ["Will Marsh"] }];
   const terms = buildTerms(people, "", "will\nWills");

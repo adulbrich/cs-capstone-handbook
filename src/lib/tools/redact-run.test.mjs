@@ -20,6 +20,7 @@ import { buildTerms } from "./redact-roster.mjs";
 import {
   analyzeFile,
   finishFile,
+  foundBoxes,
   MAX_ROUNDS,
   OCR_DPI,
   planFile,
@@ -230,6 +231,24 @@ test("planFile follows the reviewer's choice and drawn boxes", () => {
     [70, 70, 90, 80],
   ]);
   assert.equal(analysis.pages[0].lines[0][0].redact, false, "not changed");
+});
+
+test("a rebuilt page leaves out what the text layer matched and OCR misread", () => {
+  // The text layer matched under "Ada", as when OCR misreads a name.
+  const page = { ...handPage(true), textBoxes: [[71, 71, 101, 87]] };
+  const [scan] = planFile({ pages: [page] });
+  assert.deepEqual(
+    scan.rebuild[0].map((w) => w.redact),
+    [true, true]
+  );
+  assert.deepEqual(foundBoxes(page, true), [
+    [72, 72, 100, 86],
+    [104, 72, 140, 86],
+  ]);
+  assert.deepEqual(foundBoxes(page, false), [
+    [71, 71, 101, 87],
+    [103, 71, 141, 87],
+  ]);
 });
 
 test("finishFile redacts a PDF of text clean in one round", async () => {

@@ -11,7 +11,7 @@ export const page = {
   description:
     "Remove students' names, emails, and IDs from PDFs in your browser, and check each file before you share it.",
   intro:
-    "Give the tool the Canvas roster and the PDFs. It finds every name, email, and ID on the roster, first names alone and misspellings included, and any number shaped like an ID; shows you each page; then removes what it found, reads each result again, and lets you download only the files that pass its check. Everything runs in this page: the roster and the PDFs never leave your browser.",
+    "Give the tool the Canvas roster and the PDFs. It finds every name, email, and ID on the roster, first names alone and misspellings included, and any email address, phone number, or number shaped like an ID; shows you each page; then removes what it found, reads each result again, and lets you download only the files that pass its check. Everything runs in this page: the roster and the PDFs never leave your browser.",
   notice: "Its misspelling check skips English words, from the SCOWL lists,",
   noticeLink: "under their copyright notice",
   title: "Redact Student Names from PDFs",
@@ -39,7 +39,7 @@ export const rosterText = {
     `${plural(people, "student")}, ${plural(terms, "word")} to look for.`,
   drop: "Canvas roster (CSV)",
   extra: {
-    help: "One a line: a nickname, a former name, a phone number. A line with @ is read as a login.",
+    help: "One a line: a nickname, a former name, a handle, or a phone number as the PDFs write it. A line with text before @ is read as a login.",
     label: "Other words to remove",
   },
   keep: {
@@ -71,7 +71,7 @@ export const filesText = {
   find: "Find the names",
   lead: "Each page is read twice: its own text, and its image through OCR, which finds a name in a scan, a screenshot, or a picture. Allow a second or two a page.",
   loading:
-    "Starting the PDF engine and OCR. The first time, the page downloads about 30 MB from this site.",
+    "Starting the PDF engine and OCR. The first time, the page downloads about 20 MB from this site.",
   pending: "Not read yet",
   progress: ({ at, file, n, of, pages }) =>
     `Reading ${file}, file ${n} of ${of}: page ${at} of ${pages}.`,
@@ -151,7 +151,8 @@ export const finishText = {
     "Besides the matches, each redacted file loses what could hide a name: its metadata, bookmarks, attachments, links, and form fields. Comments and form entries are drawn into the page before the redaction, hidden layers are shown, and each page shows its full area, crop removed.",
   changesTitle: "What else changes",
   clean: "Passed the check",
-  lead: "The tool removes every match and every drawn box, reads the result again by text and by OCR, and removes anything it still finds, up to three rounds. Then a second PDF reader checks the finished file on its own. Only a file that passes goes in the ZIP.",
+  lead: (rounds) =>
+    `The tool removes every match and every drawn box, reads the result again by text and by OCR, and removes anything it still finds, up to ${plural(rounds, "round")}. Then a second PDF reader checks the finished file on its own. Only a file that passes goes in the ZIP.`,
   mapping: "Download the mapping (CSV)",
   mappingFile: "redacted-pdfs-mapping.csv",
   mappingWarning:
@@ -159,12 +160,12 @@ export const finishText = {
   pending: "Not redacted yet",
   progress: ({ file, n, of }) =>
     `Redacting and checking ${file}, file ${n} of ${of}.`,
-  reason: (item) => {
+  reason: (item, rounds) => {
     if (item.reason === "leftover") {
-      return `Page ${item.page}: a match was still there after three rounds.`;
+      return `Page ${item.page}: a match was still there after ${plural(rounds, "round")}.`;
     }
     if (item.reason === "problem") {
-      return `The check could not read part of the file: ${item.problem}.`;
+      return `The check found what a redacted file should not hold, or could not read it: ${item.problem}.`;
     }
     return item.page > 0
       ? `Page ${item.page}: "${item.word}" in ${where(item.where)}.`

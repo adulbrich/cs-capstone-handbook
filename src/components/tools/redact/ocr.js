@@ -47,7 +47,6 @@ export async function startOcr(assets) {
       const { data } = await worker.recognize(image, {}, { blocks: true });
       return linesOf(data);
     },
-    terminate: () => worker.terminate(),
     async text(view) {
       const { data } = await worker.recognize(canvasOf(view));
       return data.text;

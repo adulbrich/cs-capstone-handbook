@@ -90,14 +90,18 @@ export const mappingCsv = (entries) =>
 /**
  * The ZIP of the clean files, each under its redacted name, stored rather
  * than compressed (a PDF is compressed already) and dated ZIP_EPOCH, so
- * the archive does not record when it was made.
+ * the archive does not record when it was made. Entries go in the order of
+ * their random names: the order files were added follows their original
+ * names, which can follow the roster.
  */
 export const zipFiles = (entries) =>
   zipSync(
     Object.fromEntries(
-      entries.map(({ bytes, redacted }) => [
-        redacted,
-        [bytes, { level: 0, mtime: ZIP_EPOCH }],
-      ])
+      entries
+        .map(({ bytes, redacted }) => [
+          redacted,
+          [bytes, { level: 0, mtime: ZIP_EPOCH }],
+        ])
+        .sort(([a], [b]) => (a < b ? -1 : 1))
     )
   );

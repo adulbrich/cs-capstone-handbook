@@ -98,6 +98,28 @@ const markWords = (lines, boxes) =>
   );
 
 /**
+ * A rebuilt page's OCR words, each marked to redact when OCR matched it or
+ * a match in the page's own text, or a box in `drawn`, touches it: a name
+ * the text layer read and OCR misread still goes.
+ */
+const rebuiltWords = (page, drawn) =>
+  markWords(page.lines, [...page.textBoxes, ...drawn]);
+
+/**
+ * The boxes the review shows over a page as found, before any drawn by
+ * hand: on a rebuilt page, the words the rebuild leaves out; on a kept
+ * page, every match's box. The same rules as `planFile`, so the review
+ * shows what the redaction removes.
+ */
+export const foundBoxes = (page, rebuild) =>
+  rebuild
+    ? rebuiltWords(page, [])
+        .flat()
+        .filter((word) => word.redact)
+        .map((word) => word.box)
+    : [...page.textBoxes, ...page.ocrBoxes];
+
+/**
  * The redaction plan for an analyzed file, page by page, as `redactPdf`
  * takes it. `review[i]` holds the reviewer's choices for page `i`:
  * `rebuild` (true or false; the default is whether the page is a scan) and
@@ -108,9 +130,9 @@ export function planFile(analysis, review = []) {
   return analysis.pages.map((page, index) => {
     const { drawn = [], rebuild = page.scanned } = review[index] ?? {};
     if (rebuild) {
-      return { rebuild: markWords(page.lines, drawn) };
+      return { rebuild: rebuiltWords(page, drawn) };
     }
-    return { boxes: [...page.textBoxes, ...page.ocrBoxes, ...drawn] };
+    return { boxes: [...foundBoxes(page, false), ...drawn] };
   });
 }
 

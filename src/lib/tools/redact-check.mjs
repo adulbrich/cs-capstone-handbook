@@ -7,7 +7,7 @@
 // it. Any hit or any problem blocks the file.
 
 import { inflateSync, unzlibSync } from "fflate";
-import { findMatches } from "./redact-match.mjs";
+import { EMAIL, findMatches, literalHits, plainFold } from "./redact-match.mjs";
 
 const latin1 = new TextDecoder("latin1");
 
@@ -31,6 +31,71 @@ const FONT_PROGRAM =
   /\/Length[123]\b|\/Subtype\s*\/(?:Type1C|CIDFontType0C|OpenType)\b/u;
 const NAME = /\/(?<name>[^\s/<>[\]()]+)/gu;
 const WIDTH = /\/Width\s+(?<value>\d+)/u;
+const XML = /\/Subtype\s*\/XML\b/u;
+/** A PDF name token: structure ("/Type /Page"), never a person's name. */
+const NAME_TOKEN = /\/[^\s()<>[\]{}/%]*/gu;
+
+/**
+ * PDF syntax without its name tokens, so a student named Page is not found
+ * in every "/Type /Page". Strings are searched decoded besides.
+ */
+const withoutNames = (syntax) => syntax.replace(NAME_TOKEN, " ");
+
+/** JPEG application segments that only describe the image, by marker. */
+const JPEG_IMAGE_ONLY = new Map([
+  [0xe0, "JFIF"],
+  [0xe2, "ICC_PROFILE"],
+  [0xee, "Adobe"],
+]);
+/** What may follow a JPEG's end marker in a stream: line ends and padding. */
+const PADDING = /^[\s\0]*$/u;
+
+/** Whether marker `m` carries no length: a restart, TEM, a stuffed zero, or fill. */
+const noLength = (m) =>
+  m === 0x00 || m === 0x01 || m === 0xff || (m >= 0xd0 && m <= 0xd7);
+
+/** Whether the segment with marker `m` and identifier `id` holds more than the image. */
+function holdsMore(m, id) {
+  if (m === 0xfe) {
+    return true;
+  }
+  const kept = JPEG_IMAGE_ONLY.get(m);
+  return m >= 0xe0 && m <= 0xef && !(kept && id.startsWith(kept));
+}
+
+/**
+ * What a JPEG holds besides its image: "JPEG metadata" for a comment or an
+ * application segment other than JFIF, ICC, or Adobe's, anywhere in it;
+ * "data after the JPEG" past its end marker; "JPEG unreadable" when its
+ * markers never reach an end.
+ */
+function jpegExtras(data) {
+  const extras = new Set();
+  let i = 2;
+  let inScan = false;
+  while (i + 1 < data.length) {
+    const m = data[i + 1];
+    if (data[i] !== 0xff || noLength(m)) {
+      if (data[i] !== 0xff && !inScan) {
+        return ["JPEG unreadable"];
+      }
+      i += data[i] === 0xff && m !== 0xff ? 2 : 1;
+      continue;
+    }
+    if (m === 0xd9) {
+      if (!PADDING.test(latin1.decode(data.subarray(i + 2)))) {
+        extras.add("data after the JPEG");
+      }
+      return [...extras];
+    }
+    if (holdsMore(m, latin1.decode(data.subarray(i + 4, i + 16)))) {
+      extras.add("JPEG metadata");
+    }
+    i += 2 + data[i + 2] * 256 + data[i + 3];
+    inScan = m === 0xda;
+  }
+  return ["JPEG unreadable"];
+}
 const HEIGHT = /\/Height\s+(?<value>\d+)/u;
 
 /** What a backslash and the character after it stand for in a PDF string. */
@@ -225,6 +290,19 @@ function streamData(bytes, text, dict, dataStart) {
   return { data: bytes.subarray(dataStart, end), end };
 }
 
+/**
+ * Records a compressed image's bytes, searched as they are, where EXIF and
+ * XMP live; a JPEG holding more than its image is a problem.
+ */
+function scanImageBytes(scan, num, filter, data) {
+  scan.texts.push(latin1.decode(data));
+  if (filter === "DCTDecode") {
+    for (const extra of jpegExtras(data)) {
+      scan.problems.push(`image ${num}: ${extra}`);
+    }
+  }
+}
+
 /** Records what one stream object holds into `scan`. */
 function scanStream(scan, num, dict, data) {
   const filterMatch = FILTER.exec(dict);
@@ -248,7 +326,7 @@ function scanStream(scan, num, dict, data) {
     }
   }
   if (filters.length === 1 && IMAGE_FILTERS.has(filters[0])) {
-    scan.texts.push(latin1.decode(data));
+    scanImageBytes(scan, num, filters[0], data);
     return;
   }
   const decoded = decode(data, filters);
@@ -258,7 +336,10 @@ function scanStream(scan, num, dict, data) {
   }
   if (!(isImage || FONT_PROGRAM.test(dict))) {
     const content = latin1.decode(decoded);
-    scan.texts.push(content, ...readSyntax(content, 0, false).strings);
+    scan.texts.push(
+      XML.test(dict) ? content : withoutNames(content),
+      ...readSyntax(content, 0, false).strings
+    );
   }
 }
 
@@ -281,7 +362,10 @@ export function scanRaw(bytes) {
     const { num } = match.groups;
     const bodyStart = match.index + match[0].length;
     const body = readSyntax(text, bodyStart, true);
-    scan.texts.push(text.slice(bodyStart, body.at), ...body.strings);
+    scan.texts.push(
+      withoutNames(text.slice(bodyStart, body.at)),
+      ...body.strings
+    );
     let next = body.at;
     if (body.keyword === "stream") {
       streams += 1;
@@ -310,11 +394,8 @@ export function scanRaw(bytes) {
   return { images, problems: scan.problems, texts: scan.texts };
 }
 
-const EMAIL =
-  /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
 const TOKEN = /[\p{L}\p{N}]+/gu;
 const DIGIT = /\d/u;
-const MARKS = /\p{M}/gu;
 
 /** Whether the token at `at` is one side of a decimal number, as "72.5" is. */
 const inDecimal = (text, at, length) =>
@@ -323,7 +404,7 @@ const inDecimal = (text, at, length) =>
 
 /**
  * The roster terms the raw texts hold: whole words of four or more letters,
- * roster IDs, and any email. No typo or pattern match here: binary data
+ * roster IDs, logins written whole, and any email. No typo or pattern match here: binary data
  * holds digit runs and letter runs by chance. A roster ID inside a decimal
  * number does not count: content streams are full of coordinates like
  * 72.123456, and no ID is written that way.
@@ -331,9 +412,12 @@ const inDecimal = (text, at, length) =>
 export function rawHits(texts, terms) {
   const hits = new Set();
   for (const raw of texts) {
-    const folded = raw.normalize("NFKD").replace(MARKS, "").toLowerCase();
+    const folded = plainFold(raw);
     for (const [email] of folded.matchAll(EMAIL)) {
       hits.add(email);
+    }
+    for (const { literal } of literalHits(folded, terms)) {
+      hits.add(literal);
     }
     for (const { 0: token, index } of folded.matchAll(TOKEN)) {
       if (

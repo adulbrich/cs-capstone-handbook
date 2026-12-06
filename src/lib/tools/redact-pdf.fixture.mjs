@@ -227,3 +227,48 @@ export function buildSlides(mupdf) {
   buffer.destroy();
   return bytes;
 }
+
+/** A JPEG segment: `marker`, its length, and `words` as its body. */
+function segment(marker, words) {
+  const body = new TextEncoder().encode(words);
+  const length = body.length + 2;
+  return [0xff, marker, Math.floor(length / 256), length % 256, ...body];
+}
+
+/**
+ * A page holding a small photo over a short caption, as a title page holds
+ * a logo: a JPEG that carries the student's name where a JPEG hides text,
+ * in its EXIF, a comment, and data after its end, which no box covers.
+ */
+export function buildPhoto(mupdf) {
+  const pixmap = new mupdf.Pixmap(
+    mupdf.ColorSpace.DeviceRGB,
+    [0, 0, 32, 16],
+    false
+  );
+  pixmap.clear(200);
+  const jpeg = pixmap.asJPEG(90, false);
+  const photo = new Uint8Array([
+    ...jpeg.subarray(0, 2),
+    ...segment(0xe1, `Exif\0\0Artist ${STUDENT.last}`),
+    ...segment(0xfe, `Taken by ${STUDENT.first}`),
+    ...jpeg.subarray(2),
+    ...new TextEncoder().encode(`Thumbnail ${STUDENT.last}`),
+  ]);
+  const doc = new mupdf.PDFDocument();
+  const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const image = doc.addImage(new mupdf.Image(photo));
+  doc.insertPage(
+    -1,
+    doc.addPage(
+      [0, 0, 612, 792],
+      0,
+      { Font: { F1: helv }, XObject: { Im1: image } },
+      `q 64 0 0 32 72 680 cm /Im1 Do Q\n${text(72, 660, "Team Lantern")}`
+    )
+  );
+  const buffer = doc.saveToBuffer("compress");
+  const bytes = buffer.asUint8Array().slice();
+  buffer.destroy();
+  return bytes;
+}
