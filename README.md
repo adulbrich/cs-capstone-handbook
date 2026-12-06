@@ -80,4 +80,4 @@ gh workflow run links.yml
 
 ## License
 
-The text, rubrics, templates, and slides are licensed under [CC BY-SA 4.0](LICENSE). The code that builds the site and runs its tools and scripts is licensed under [AGPL-3.0-or-later](LICENSE-CODE).
+The text, rubrics, templates, slides, and images are licensed under [CC BY-SA 4.0](LICENSE) wherever they sit, the slide decks' text and the tools' wording included. The code that builds the site and runs its tools and scripts is licensed under [AGPL-3.0-or-later](LICENSE-CODE).

@@ -69,9 +69,9 @@ export const filesText = {
   error: (code, message) =>
     UNREADABLE[code] ?? `It could not be read: ${message}`,
   find: "Find the names",
-  lead: "Each page is read twice: its own text, and its image through OCR, which finds a name in a scan, a screenshot, or a picture. Allow a second or two a page.",
+  lead: "Each page is read twice: its own text, and its image through OCR, which finds a name in a scan, a screenshot, or a picture, so each page takes a moment.",
   loading:
-    "Starting the PDF engine and OCR. The first time, the page downloads about 20 MB from this site.",
+    "Starting the PDF engine and OCR. The first time, the page downloads them from this site.",
   pending: "Not read yet",
   progress: ({ at, file, n, of, pages }) =>
     `Reading ${file}, file ${n} of ${of}: page ${at} of ${pages}.`,
