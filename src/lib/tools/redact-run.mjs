@@ -22,6 +22,12 @@ import { isScannedPage } from "./redact-pdf.mjs";
 /** The resolution pages are drawn at for OCR. */
 export const OCR_DPI = 300;
 
+/**
+ * A letter or digit: text a page holds as its own, where text of nothing
+ * but spaces and characters no font maps (U+FFFD) leaves OCR alone to read it.
+ */
+const HAS_TEXT = /[\p{L}\p{N}]/u;
+
 /** Points added on each side of an OCR word's box. */
 const PAD = 1;
 
@@ -32,8 +38,13 @@ export const MAX_ROUNDS = 3;
 const overlaps = (a, b) =>
   a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
-/** Whether a box is at least as wide as it is tall, as level text's is. */
-const isLevel = ([x0, y0, x1, y1]) => x1 - x0 >= y1 - y0;
+/**
+ * Whether an OCR box is more than twice as tall as it is wide, as a name
+ * stacked or set sideways is: a band across its middle misses its ends. A
+ * short level name's padded box can be a little taller than wide, and a
+ * name stacked two letters high meets the band.
+ */
+const isTall = ([x0, y0, x1, y1]) => y1 - y0 > 2 * (x1 - x0);
 
 /**
  * A page's own text, its matches, the boxes over them (`boxes` over the
@@ -58,9 +69,8 @@ async function readText(mu, key, index, terms, dictionary) {
  * A page drawn at OCR_DPI and read by OCR, as `ocrBoxes` gives each
  * reading: the boxes and matches of every reading, and the first
  * reading's lines, each word also marked where another reading's match
- * lies over it (`markWords`): a level match's band, so a padded box does
- * not take the line above or below, and any other match's whole box, as
- * a band across it would miss its ends.
+ * lies over it (`markWords`): its band, so a padded box does not take the
+ * line above or below, or its whole box when it is tall (`isTall`).
  */
 async function readImage({ mu, ocr }, key, index, terms, dictionary) {
   const rendered = await mu.render(key, index, OCR_DPI);
@@ -68,13 +78,12 @@ async function readImage({ mu, ocr }, key, index, terms, dictionary) {
     ocrBoxes(lines, terms, dictionary, pixelsToPage(rendered), PAD)
   );
   const more = others.flatMap((reading) => reading.boxes);
-  const level = more.filter(isLevel);
   return {
     boxes: [...first.boxes, ...more],
     lines: markWords(
       first.lines,
-      level,
-      more.filter((box) => !level.includes(box))
+      more.filter((box) => !isTall(box)),
+      more.filter(isTall)
     ),
     matches: [...first.matches, ...others.flatMap((r) => r.matches)],
   };
@@ -90,7 +99,7 @@ async function analyzePage(services, key, index, terms, dictionary) {
     lines: image.lines,
     matches: [...text.matches, ...image.matches],
     ocrBoxes: image.boxes,
-    ownText: text.read.text.trim() !== "",
+    ownText: HAS_TEXT.test(text.read.text),
     scanned: isScannedPage(text.read),
     sidewaysBoxes: text.sideways,
     textBoxes: text.boxes,
@@ -101,7 +110,7 @@ async function analyzePage(services, key, index, terms, dictionary) {
 /**
  * Reads one file: `{ normalized, pages }`, the normalized bytes every later
  * step works on, and per page its `bounds`, whether it is `scanned` and
- * whether it has `ownText`, any text of its own, the
+ * whether it has `ownText`, a letter or digit in its own text, the
  * `textBoxes` over level matches in its own text and the `sidewaysBoxes`
  * over the rest, the `keptText` they leave, the `ocrBoxes` over matches
  * OCR read, the OCR `lines` with each word marked, the `matches`, and
@@ -163,11 +172,11 @@ const rebuiltWords = (page, drawn) =>
 /**
  * A kept page's boxes: `boxes`, over each match found level in the text or
  * by OCR, its text removed along the band; and `whole`, each sideways
- * match's and each box in `drawn`.
+ * match's, each tall OCR match's (`isTall`), and each box in `drawn`.
  */
 const keptBoxes = (page, drawn) => ({
-  boxes: [...page.textBoxes, ...page.ocrBoxes],
-  whole: [...page.sidewaysBoxes, ...drawn],
+  boxes: [...page.textBoxes, ...page.ocrBoxes.filter((box) => !isTall(box))],
+  whole: [...page.sidewaysBoxes, ...page.ocrBoxes.filter(isTall), ...drawn],
 });
 
 /**

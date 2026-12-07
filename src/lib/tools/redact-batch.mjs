@@ -82,9 +82,10 @@ export function blockReasons(result) {
 }
 
 /**
- * How an analyzed file was read, by its review: "ocr" when only OCR read
- * every page, "pdf" when it read none, and "mixed". Only OCR reads a page
- * the review rebuilds as text, and a page with no text of its own.
+ * How an analyzed file was read, by its review: "ocr" when every page
+ * counts as OCR's, "pdf" when none does, and "mixed". A page counts as
+ * OCR's when the review rebuilds it as text from OCR, or when it has no
+ * text of its own.
  */
 export function textSource(analysis, review) {
   const ocr = review.filter(

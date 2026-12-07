@@ -179,6 +179,21 @@ test("analyzeFile reads each page's text and OCR and tells a scan from a page of
   assert.equal(scan.pages[1].ocrBoxes.length, 1);
 });
 
+test("analyzeFile counts a page's text as its own only when it holds a letter or digit", async () => {
+  const run = services();
+  const texts = ["\uFFFD\uFFFD \u200B", "3"];
+  const { read } = run.mu;
+  run.mu.read = async (key, index) => ({
+    ...(await read(key, index)),
+    text: texts[index],
+  });
+  const analysis = await analyzeFile(run, scanned, terms, dictionary);
+  assert.deepEqual(
+    analysis.pages.map((page) => page.ownText),
+    [false, true]
+  );
+});
+
 test("analyzeFile rejects a file the engine cannot open", async () => {
   await assert.rejects(
     analyzeFile(
@@ -428,6 +443,38 @@ test("analyzeFile marks every piece under a vertical name only the second OCR re
       ["rv", true],
     ]
   );
+});
+
+test("analyzeFile keeps the line above a short name only the second OCR reading finds, its box a little taller than wide", async () => {
+  const at = (text, y0, x1 = 760) => ({
+    bbox: { x0: 700, x1, y0, y1: y0 + 60 },
+    text,
+  });
+  const run = services(
+    ocrSays(
+      [[at("gauge", 238)], [at("Xq", 300, 750)]],
+      [[at(STUDENT.first, 300, 750)]]
+    )
+  );
+  const analysis = await analyzeFile(run, scanned, terms, dictionary);
+  assert.deepEqual(
+    analysis.pages[1].lines.flat().map((w) => [w.text, w.redact]),
+    [
+      ["gauge", false],
+      ["Xq", true],
+    ]
+  );
+});
+
+test("planFile removes a kept page's text wholly under a tall OCR box, and along the band under a level one", () => {
+  const tall = [300, 100, 312, 160];
+  const page = { ...handPage(false), ocrBoxes: [[103, 71, 141, 87], tall] };
+  const [kept] = planFile({ pages: [page] });
+  assert.deepEqual(kept.boxes, [
+    [10, 10, 20, 20],
+    [103, 71, 141, 87],
+  ]);
+  assert.deepEqual(kept.whole, [tall]);
 });
 
 test("finishFile redacts again what reading the result back finds", async () => {
