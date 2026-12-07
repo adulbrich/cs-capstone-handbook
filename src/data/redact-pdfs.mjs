@@ -158,13 +158,13 @@ const pagesNamed = (pages) =>
 export const finishText = {
   blocked: "Blocked",
   blockedNote: (n) =>
-    `${plural(n, "file")} blocked, and left out of the ZIP and the mapping. On each page named, box what the check found, then redact and check the rest.`,
+    `${plural(n, "file")} blocked, and left out of the ZIP and the mapping. On each page named, box what the check found or rebuild the page, then redact and check the rest.`,
   changes:
     "Besides the matches, each redacted file loses what could hide a name: its metadata, bookmarks, attachments, links, form fields, and tags, alternate text included. Comments and form entries are drawn into the page before the redaction, hidden layers are shown, and each page shows its full area, crop removed.",
   changesTitle: "What else changes",
   clean: "Passed the check",
   lead: (rounds) =>
-    `The tool removes every match and every drawn box, reads the result again by text and by OCR, and removes anything it still finds, up to ${plural(rounds, "round")}. Then a second PDF reader checks the finished file on its own. When a page fails, the tool rebuilds it as text, which drops its images, and redacts and checks the file again. Only a file that passes goes in the ZIP.`,
+    `The tool removes every match and every drawn box, reads the result again by text and by OCR, and removes anything it still finds, up to ${plural(rounds, "round")}. Then a second PDF reader checks the finished file on its own. When the check fails only on pages not yet rebuilt, the tool rebuilds them as text, which drops their images, and redacts and checks the file again. Only a file that passes goes in the ZIP.`,
   mapping: "Download the mapping (CSV)",
   mappingFile: "redacted-pdfs-mapping.csv",
   mappingWarning:
@@ -190,13 +190,16 @@ export const finishText = {
       return `Page ${item.page}: text drawn inside a mask or a pattern, which the redaction cannot reach. Rebuild the page as text.`;
     }
     if (item.reason === "problem") {
-      return `The check found what a redacted file should not hold, or could not read it: ${item.problem}.`;
+      const found = `found what a redacted file should not hold, or could not read it: ${item.problem}.`;
+      return item.page > 0
+        ? `Page ${item.page}: the check ${found}`
+        : `The check ${found}`;
     }
     return item.page > 0
       ? `Page ${item.page}: "${item.word}" in ${where(item.where)}.`
       : `"${item.word}" in ${where(item.where)}, outside every page.`;
   },
-  rebuilt: (pages) => `${pagesNamed(pages)} rebuilt as text`,
+  rebuilt: (pages) => `(${pagesNamed(pages)} rebuilt as text)`,
   failed: (message) => `Redaction stopped: ${message}`,
   review: (n) => `Review page ${n}`,
   run: "Redact and check",

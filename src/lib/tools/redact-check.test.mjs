@@ -72,9 +72,13 @@ test("scanRaw decodes Flate streams and counts the images a page could paint", (
 
 test("scanRaw names a stream it cannot decode", () => {
   const lzw = streamPdf("/Filter /LZWDecode", new Uint8Array([1, 2, 3]));
-  assert.deepEqual(scanRaw(lzw).problems, ["stream 1: LZWDecode"]);
+  assert.deepEqual(scanRaw(lzw).problems, [
+    { num: "1", problem: "stream 1: LZWDecode" },
+  ]);
   const broken = streamPdf("/Filter /FlateDecode", new Uint8Array([1, 2, 3]));
-  assert.deepEqual(scanRaw(broken).problems, ["stream 1: FlateDecode"]);
+  assert.deepEqual(scanRaw(broken).problems, [
+    { num: "1", problem: "stream 1: FlateDecode" },
+  ]);
   const good = streamPdf(
     "/Filter /FlateDecode",
     zlibSync(new TextEncoder().encode(`(${STUDENT.first}) Tj`))
@@ -124,33 +128,61 @@ test("scanRaw searches a JPEG's segments, not its compressed image, whose bytes 
     jpegOf([segment(0xe1, bytesOf(`Exif\0\0Artist ${STUDENT.last}`))], chance)
   );
   assert.deepEqual(rawHits(exif, terms), ["quillfeather"]);
-  assert.deepEqual(exif.problems, ["image 1: JPEG metadata"]);
-  const fax = streamPdf(
-    "/Subtype /Image /Width 8 /Height 1 /Filter /CCITTFaxDecode",
-    new Uint8Array(chance)
-  );
-  assert.deepEqual(rawHits(scanRaw(fax), terms), []);
+  assert.deepEqual(exif.problems, [
+    { num: "1", problem: "image 1: JPEG metadata" },
+  ]);
+  const fax = (dict) =>
+    rawHits(
+      scanRaw(streamPdf(`${dict} /Filter /CCITTFaxDecode`, chance)),
+      terms
+    );
+  assert.deepEqual(fax("/Subtype /Image /Width 8 /Height 1"), []);
+  assert.deepEqual(fax(""), ["aae@su.on", "ottoline"]);
 });
 
 /** The raw hits of a one-stream file whose stream holds `content`. */
-const contentHits = (content) =>
-  rawHits(scanRaw(streamPdf("", new TextEncoder().encode(content))), terms);
+const contentHits = (content, words = terms) =>
+  rawHits(scanRaw(streamPdf("", new TextEncoder().encode(content))), words);
 
 test("scanRaw reads the text a stream shows as a reader sees it, a piece of a longer word only as that word", () => {
+  const mark = buildTerms([], "Mark");
+  assert.deepEqual(contentHits("BT [(The bench)-15(mark)] TJ ET", mark), []);
+  assert.deepEqual(contentHits("BT (The bench) Tj (mark) Tj ET", mark), []);
+  assert.deepEqual(contentHits("BT [(The)-300(mark)] TJ ET", mark), ["mark"]);
+  assert.deepEqual(contentHits("BT [(Ottoline)-15(s)] TJ ET"), []);
   for (const content of [
-    "BT [(Otto)-15(lines)] TJ ET",
-    "BT (Ottoline) Tj /F2 9 Tf (s) Tj ET",
-    "BT [(The bench)-15(mark)] TJ ET",
-  ]) {
-    assert.deepEqual(contentHits(content), [], content);
-  }
-  for (const content of [
+    "BT [(Otto)-15(line)] TJ ET",
     "BT [(Ottoline)-300(wrote)] TJ ET",
     "BT (Ottoline) Tj 10 0 Td (s) Tj ET",
+    "BT (Ottoline) Tj /F2 9 Tf (s) Tj ET",
+    "BT (Ottoline) Tj 1 0 0 rg (s) Tj ET",
     "BT (Ottoline) Tj ET BT (s) Tj ET",
     "BT (x) Tj T* (Ottoline) ' ET",
     "/Span << /ActualText (Ottoline) >> BDC BT (s) Tj ET EMC",
+    "/P (Ottoline) gs BT (s) Tj ET",
     "[(Ottoline",
+  ]) {
+    assert.deepEqual(contentHits(content), ["ottoline"], content);
+  }
+});
+
+test("scanRaw reads no inline image's data and no stray bracket as syntax, so the text after either is still found", () => {
+  const image = (byte) =>
+    `q BI /W 4 /H 1 /BPC 8 /CS /G ID \x01${byte}\x02 EI Q`;
+  for (const byte of ["<", "(", "[", "%"]) {
+    const shown = (text) => `${image(byte)}\nBT (${text}) Tj ET`;
+    assert.deepEqual(
+      contentHits(shown("Quillfeather")),
+      ["quillfeather"],
+      byte
+    );
+    assert.deepEqual(contentHits(shown(STUDENT.id)), [STUDENT.id], byte);
+    assert.deepEqual(contentHits(shown("x@y.edu")), ["x@y.edu"], byte);
+  }
+  for (const content of [
+    "BT [(Ottoline) Tj (s)] TJ ET",
+    "BT < (Ottoline) Tj ET BT <4F> Tj ET",
+    "BT <4F (Ottoline) Tj ET BT <4F> Tj ET",
   ]) {
     assert.deepEqual(contentHits(content), ["ottoline"], content);
   }
@@ -229,6 +261,32 @@ test("checkPdf puts a hit in the file's bytes on the page that holds it, and on 
   );
 });
 
+test("checkPdf puts a problem with an object on each page that holds it, and on page 0 when none does", async () => {
+  const pdf = new mupdf.PDFDocument();
+  const unread = () => pdf.addRawStream("x", { Filter: "LZWDecode" });
+  for (const resources of [{}, { Hidden: unread() }]) {
+    pdf.insertPage(-1, pdf.addPage([0, 0, 612, 792], 0, resources, ""));
+  }
+  pdf.getTrailer().get("Root").put("Hidden", unread());
+  const { problems } = await checkPdf({
+    bytes: pdf.saveToBuffer("").asUint8Array().slice(),
+    dictionary,
+    documentOptions,
+    ocrImage: noText,
+    pdfjs,
+    terms,
+  });
+  assert.deepEqual(
+    problems
+      .map(({ page, problem }) => [page, problem.replace(/\d+/u, "N")])
+      .sort(),
+    [
+      [0, "stream N: LZWDecode"],
+      [2, "stream N: LZWDecode"],
+    ]
+  );
+});
+
 test("rawHits does not count a roster ID inside a decimal number", () => {
   assert.deepEqual(
     rawHits({ texts: [`72.${STUDENT.id} Td ${STUDENT.id}.5 cm`] }, terms),
@@ -292,10 +350,14 @@ test("checkPdf finds names in the text, the metadata, and the file", async () =>
   for (const place of ["text", "info Author", "info Title", "file"]) {
     assert.ok(where.has(place), place);
   }
-  for (const problem of ["outline", "attachments"]) {
-    assert.ok(problems.includes(problem), problem);
+  const onFile = problems.filter((p) => p.page === 0).map((p) => p.problem);
+  for (const problem of [
+    "outline",
+    "attachments",
+    "an image no page paints (100x50)",
+  ]) {
+    assert.ok(onFile.includes(problem), problem);
   }
-  assert.ok(problems.includes("an image no page paints (100x50)"));
 });
 
 test("checkPdf reads every painted image's pixels", async () => {
@@ -394,7 +456,10 @@ test("checkPdf finds marked content in a tiling pattern, and takes a tag named T
   });
   assert.deepEqual(result, {
     hits: [],
-    problems: ["marked content on page 1", "marked content on page 2"],
+    problems: [
+      { page: 1, problem: "marked content" },
+      { page: 2, problem: "marked content" },
+    ],
   });
 });
 
@@ -420,7 +485,7 @@ test("checkPdf blocks marked content that keeps its properties", async () => {
       terms,
     });
   assert.deepEqual((await check(marked)).problems, [
-    "marked content on page 1",
+    { page: 1, problem: "marked content" },
   ]);
   const plain = redactPdf(mupdf, normalizePdf(mupdf, marked), []);
   assert.deepEqual(await check(plain), { hits: [], problems: [] });
@@ -435,7 +500,7 @@ test("checkPdf blocks bytes pdf.js cannot open", async () => {
     pdfjs,
     terms,
   });
-  assert.ok(problems.includes("unreadable"));
+  assert.deepEqual(problems, [{ page: 0, problem: "unreadable" }]);
 });
 
 test("imageViews reads a transparent image over white, without alpha, and as alpha", () => {
@@ -526,7 +591,7 @@ test("scanRaw is not misled by a stream keyword inside a string", () => {
 test("scanRaw reports a JPEG whose JFIF segment holds a thumbnail", () => {
   const { problems } = scanRaw(buildThumbnail(mupdf));
   assert.deepEqual(
-    problems.map((p) => p.replace(/^image \d+: /u, "")),
+    problems.map((p) => p.problem.replace(/^image \d+: /u, "")),
     ["JPEG metadata"]
   );
   assert.deepEqual(
@@ -538,12 +603,12 @@ test("scanRaw reports a JPEG whose JFIF segment holds a thumbnail", () => {
 test("scanRaw reports a JPEG still holding metadata or data after its end", () => {
   const { problems } = scanRaw(buildPhoto(mupdf));
   assert.ok(
-    problems.some((p) => p.endsWith("JPEG metadata")),
-    problems.join("; ")
+    problems.some((p) => p.problem.endsWith("JPEG metadata")),
+    JSON.stringify(problems)
   );
   assert.ok(
-    problems.some((p) => p.endsWith("data after the JPEG")),
-    problems.join("; ")
+    problems.some((p) => p.problem.endsWith("data after the JPEG")),
+    JSON.stringify(problems)
   );
   assert.deepEqual(
     scanRaw(normalizePdf(mupdf, buildPhoto(mupdf))).problems,

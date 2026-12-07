@@ -683,7 +683,7 @@ const shipped = $derived(
                 <strong>{finishText.blocked}</strong>
               {/if}
               {#if entry.result?.rebuilt.length > 0}
-                ({finishText.rebuilt(entry.result.rebuilt)})
+                {finishText.rebuilt(entry.result.rebuilt)}
               {/if}
             </span>
             {#if entry.result && !entry.result.bytes}

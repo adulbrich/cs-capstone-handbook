@@ -56,7 +56,10 @@ test("blockReasons lists the check's hits, the leftover and unreachable pages, a
   const reasons = blockReasons({
     hits: [{ kind: "name", page: 2, where: "text", word: "ottoline" }],
     leftovers: [3],
-    problems: ["outline"],
+    problems: [
+      { page: 0, problem: "outline" },
+      { page: 3, problem: "annotations" },
+    ],
     unreachable: [4],
   });
   assert.deepEqual(reasons, [
@@ -64,6 +67,7 @@ test("blockReasons lists the check's hits, the leftover and unreachable pages, a
     { page: 3, reason: "leftover" },
     { page: 4, reason: "unreachable" },
     { page: 0, problem: "outline", reason: "problem" },
+    { page: 3, problem: "annotations", reason: "problem" },
   ]);
   assert.deepEqual(
     blockReasons({ hits: [], leftovers: [], problems: [], unreachable: [] }),

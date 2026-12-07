@@ -768,12 +768,23 @@ test("pagesToRebuild names the pages a blocked file's reasons name, when the rev
     ),
     [1, 2]
   );
+  assert.deepEqual(
+    pagesToRebuild(
+      analysis,
+      review,
+      blocked({ problems: [{ page: 2, problem: "annotations" }] })
+    ),
+    [2]
+  );
   const second = review.map((page, i) =>
     i === 1 ? { ...page, rebuild: true } : page
   );
   for (const [result, choices] of [
     [{ ...blocked({}), bytes: new Uint8Array(1) }, review],
-    [blocked({ hits: [hit(1)], problems: ["metadata"] }), review],
+    [
+      blocked({ hits: [hit(1)], problems: [{ page: 0, problem: "metadata" }] }),
+      review,
+    ],
     [blocked({ hits: [hit(0)] }), review],
     [blocked({ leftovers: [3] }), review],
     [blocked({ unreachable: [1, 2] }), second],
