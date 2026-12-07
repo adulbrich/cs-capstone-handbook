@@ -615,8 +615,8 @@ test("finishFile counts the pages each round has read back, then the check, and 
   const round = (r) =>
     Array.from({ length: pages + 1 }, (_, done) => ({ done, pages, round: r }));
   assert.deepEqual(steps, [...round(1), ...round(2), { checking: true }]);
-  // In lanes, the first page's reading ends last: no round counts all its
-  // pages read before it has.
+  // In lanes, the first page's reading ends last. Every page here reads by
+  // OCR, so no step counts more pages read than readings ended.
   const held = heldOcr(3, { hold: firstHeld });
   const laneSteps = [];
   const again = await finishFile(
@@ -625,12 +625,20 @@ test("finishFile counts the pages each round has read back, then the check, and 
     plan,
     terms,
     dictionary,
-    (s) => laneSteps.push({ ...s, firstEnded: held.ended.has(1) })
+    (s) => laneSteps.push({ ...s, ended: held.ended.size })
   );
   assert.deepEqual(again.bytes, result.bytes);
-  const allRead = laneSteps.filter((s) => s.round === 1 && s.done === s.pages);
-  assert.equal(allRead.length, 1);
-  assert.ok(allRead[0].firstEnded, "all pages counted while the first read");
+  const first = laneSteps.filter((s) => s.round === 1);
+  assert.deepEqual(
+    first.map((s) => s.done),
+    round(1).map((s) => s.done)
+  );
+  for (const step of first) {
+    assert.ok(
+      step.done <= step.ended,
+      `${step.done} counted, ${step.ended} read`
+    );
+  }
 });
 
 test("finishFile removes whole a name its band left pieces of, in a second round", async () => {
