@@ -55,10 +55,10 @@ test("scanRaw decodes Flate streams and counts the images a page could paint", (
   const scan = scanRaw(redacted);
   assert.deepEqual(scan.problems, []);
   assert.deepEqual([...scan.images], [["100x50", 1]]);
-  assert.deepEqual(rawHits(scan.texts, terms), []);
+  assert.deepEqual(rawHits(scan, terms), []);
   const source = scanRaw(normalized);
   assert.deepEqual([...source.images], [["100x50", 2]]);
-  const found = rawHits(source.texts, terms);
+  const found = rawHits(source, terms);
   for (const word of ["ottoline", "quillfeather", STUDENT.id, STUDENT.login]) {
     assert.ok(found.includes(word), word);
   }
@@ -73,7 +73,7 @@ test("scanRaw names a stream it cannot decode", () => {
     "/Filter /FlateDecode",
     zlibSync(new TextEncoder().encode(`(${STUDENT.first}) Tj`))
   );
-  assert.deepEqual(rawHits(scanRaw(good).texts, terms), ["ottoline"]);
+  assert.deepEqual(rawHits(scanRaw(good), terms), ["ottoline"]);
 });
 
 test("scanRaw searches a JPEG's bytes, where its EXIF lives", () => {
@@ -81,21 +81,23 @@ test("scanRaw searches a JPEG's bytes, where its EXIF lives", () => {
     "/Subtype /Image /Width 1 /Height 1 /Filter /DCTDecode",
     new TextEncoder().encode(`\xff\xd8 Exif Artist ${STUDENT.last} \xff\xd9`)
   );
-  assert.deepEqual(rawHits(scanRaw(jpeg).texts, terms), ["quillfeather"]);
+  assert.deepEqual(rawHits(scanRaw(jpeg), terms), ["quillfeather"]);
 });
 
 test("rawHits does not count a roster ID inside a decimal number", () => {
   assert.deepEqual(
-    rawHits([`72.${STUDENT.id} Td ${STUDENT.id}.5 cm`], terms),
+    rawHits({ texts: [`72.${STUDENT.id} Td ${STUDENT.id}.5 cm`] }, terms),
     []
   );
-  assert.deepEqual(rawHits([`(ID ${STUDENT.id}.) Tj`], terms), [STUDENT.id]);
+  assert.deepEqual(rawHits({ texts: [`(ID ${STUDENT.id}.) Tj`] }, terms), [
+    STUDENT.id,
+  ]);
 });
 
 test("rawHits ignores short words and finds any email", () => {
   const short = buildTerms([{ ids: [], logins: [], names: ["Lin An"] }], "");
-  assert.deepEqual(rawHits(["Lin An wrote lin"], short), []);
-  assert.deepEqual(rawHits(["mail x.y@example.org"], short), [
+  assert.deepEqual(rawHits({ texts: ["Lin An wrote lin"] }, short), []);
+  assert.deepEqual(rawHits({ texts: ["mail x.y@example.org"] }, short), [
     "x.y@example.org",
   ]);
 });
@@ -337,8 +339,23 @@ test("scanRaw decodes escaped and UTF-16 strings before it searches", () => {
     "<< /A (Otto\\\r\nline) >>",
     `<< /A <FEFF${utf16}> >>`,
   ]) {
-    const { texts } = scanRaw(objectsPdf(object));
-    assert.deepEqual(rawHits(texts, terms), ["ottoline"], object);
+    assert.deepEqual(
+      rawHits(scanRaw(objectsPdf(object)), terms),
+      ["ottoline"],
+      object
+    );
+  }
+});
+
+test("rawHits counts a roster ID inside a decimal in a string, which holds no coordinates", () => {
+  assert.deepEqual(rawHits({ strings: [`${STUDENT.id}.5`] }, terms), [
+    STUDENT.id,
+  ]);
+  for (const file of [
+    objectsPdf(`<< /A (${STUDENT.id}.5) >>`),
+    streamPdf("", new TextEncoder().encode(`(72.${STUDENT.id}) Tj`)),
+  ]) {
+    assert.deepEqual(rawHits(scanRaw(file), terms), [STUDENT.id]);
   }
 });
 
@@ -358,7 +375,7 @@ test("scanRaw is not misled by a stream keyword inside a string", () => {
   const tail = new TextEncoder().encode("\nendstream\nendobj\n%%EOF\n");
   const scan = scanRaw(new Uint8Array([...head, ...data, ...tail]));
   assert.deepEqual(scan.problems, []);
-  assert.deepEqual(rawHits(scan.texts, terms), ["ottoline"]);
+  assert.deepEqual(rawHits(scan, terms), ["ottoline"]);
 });
 
 test("scanRaw reports a JPEG whose JFIF segment holds a thumbnail", () => {
@@ -395,11 +412,11 @@ test("rawHits skips PDF names, so a student named Page passes, and reads strings
     ""
   );
   const photo = normalizePdf(mupdf, buildPhoto(mupdf));
-  assert.deepEqual(rawHits(scanRaw(photo).texts, page), [], "/Type /Page");
+  assert.deepEqual(rawHits(scanRaw(photo), page), [], "/Type /Page");
   const note = new TextEncoder().encode(
     "%PDF-1.7\n1 0 obj\n<< /Type /Page /Note (Written by Page) >>\nendobj\n"
   );
-  assert.deepEqual(rawHits(scanRaw(note).texts, page), ["page"]);
+  assert.deepEqual(rawHits(scanRaw(note), page), ["page"]);
 });
 
 test("rawHits finds a login written whole", () => {
@@ -407,11 +424,13 @@ test("rawHits finds a login written whole", () => {
     [{ ids: [], logins: ["li-wu@oregonstate.edu"], names: ["Li Wu"] }],
     ""
   );
-  assert.deepEqual(rawHits(["ask li-wu today"], login), ["li-wu"]);
+  assert.deepEqual(rawHits({ texts: ["ask li-wu today"] }, login), ["li-wu"]);
 });
 
 test("rawHits skips a number line too short for an ID, which PDF syntax is full of", () => {
   const numbers = buildTerms([], "2278\n541-555-0199");
-  assert.deepEqual(rawHits(["<< /Length 2278 >>"], numbers), []);
-  assert.deepEqual(rawHits(["(5415550199)"], numbers), ["5415550199"]);
+  assert.deepEqual(rawHits({ texts: ["<< /Length 2278 >>"] }, numbers), []);
+  assert.deepEqual(rawHits({ texts: ["(5415550199)"] }, numbers), [
+    "5415550199",
+  ]);
 });

@@ -348,25 +348,34 @@ function scanStream(scan, num, dict, data) {
   }
   if (!(isImage || FONT_PROGRAM.test(dict))) {
     const content = latin1.decode(decoded);
-    scan.texts.push(
-      XML.test(dict) ? content : withoutNames(content),
-      ...readSyntax(content, 0, false).strings
-    );
+    const { strings } = readSyntax(content, 0, false);
+    if (XML.test(dict)) {
+      scan.strings.push(content, ...strings);
+    } else {
+      scan.texts.push(withoutNames(content));
+      scan.strings.push(...strings);
+    }
   }
 }
 
 /**
  * Every object of the file, read without a PDF library: `texts` holds each
- * object's dictionary, each decoded stream but image pixels and font
- * programs, and the raw bytes of each JPEG, JPEG 2000, JBIG2, or fax image
- * (where EXIF and XMP live), and every string in those, decoded;
- * `images` counts, by "widthxheight", the image objects no image names as
- * its mask. A stream the scan cannot find or decode is a problem, never
- * skipped.
+ * object's dictionary, each decoded stream but image pixels, font
+ * programs, and XML, and the raw bytes of each JPEG, JPEG 2000, JBIG2, or
+ * fax image (where EXIF and XMP live); `strings` holds every string in
+ * those, decoded, and each XML stream; `images` counts, by
+ * "widthxheight", the image objects no image names as its mask. A stream
+ * the scan cannot find or decode is a problem, never skipped.
  */
 export function scanRaw(bytes) {
   const text = latin1.decode(bytes);
-  const scan = { imageObjects: [], masks: new Set(), problems: [], texts: [] };
+  const scan = {
+    imageObjects: [],
+    masks: new Set(),
+    problems: [],
+    strings: [],
+    texts: [],
+  };
   let streams = 0;
   OBJECT_START.lastIndex = 0;
   let match = OBJECT_START.exec(text);
@@ -374,10 +383,8 @@ export function scanRaw(bytes) {
     const { num } = match.groups;
     const bodyStart = match.index + match[0].length;
     const body = readSyntax(text, bodyStart, true);
-    scan.texts.push(
-      withoutNames(text.slice(bodyStart, body.at)),
-      ...body.strings
-    );
+    scan.texts.push(withoutNames(text.slice(bodyStart, body.at)));
+    scan.strings.push(...body.strings);
     let next = body.at;
     if (body.keyword === "stream") {
       streams += 1;
@@ -403,7 +410,12 @@ export function scanRaw(bytes) {
       images.set(size, (images.get(size) ?? 0) + 1);
     }
   }
-  return { images, problems: scan.problems, texts: scan.texts };
+  return {
+    images,
+    problems: scan.problems,
+    strings: scan.strings,
+    texts: scan.texts,
+  };
 }
 
 const TOKEN = /[\p{L}\p{N}]+/gu;
@@ -415,15 +427,16 @@ const inDecimal = (text, at, length) =>
   (text[at + length] === "." && DIGIT.test(text[at + length + 1] ?? ""));
 
 /**
- * The roster terms the raw texts hold: whole words of four or more letters,
- * roster IDs, logins written whole, and any email. No typo or pattern match here: binary data
- * holds digit runs and letter runs by chance. A roster ID inside a decimal
- * number does not count: content streams are full of coordinates like
- * 72.123456, and no ID is written that way.
+ * The roster terms a raw scan (`scanRaw`) holds: whole words of four or
+ * more letters, roster IDs, logins written whole, and any email. No typo
+ * or pattern match here: binary data holds digit runs and letter runs by
+ * chance. A roster ID inside a decimal number in `texts` does not count:
+ * PDF syntax is full of coordinates like 72.123456, and no ID is written
+ * that way. `strings` hold no coordinates, so every ID there counts.
  */
-export function rawHits(texts, terms) {
+export function rawHits({ strings = [], texts = [] }, terms) {
   const hits = new Set();
-  for (const raw of texts) {
+  const search = (raw, isSyntax) => {
     const folded = plainFold(raw);
     for (const [email] of folded.matchAll(EMAIL)) {
       hits.add(email);
@@ -434,11 +447,18 @@ export function rawHits(texts, terms) {
     for (const { 0: token, index } of folded.matchAll(TOKEN)) {
       if (
         (token.length >= 4 && terms.exact.has(token)) ||
-        (terms.ids.has(token) && !inDecimal(folded, index, token.length))
+        (terms.ids.has(token) &&
+          !(isSyntax && inDecimal(folded, index, token.length)))
       ) {
         hits.add(token);
       }
     }
+  };
+  for (const raw of texts) {
+    search(raw, true);
+  }
+  for (const raw of strings) {
+    search(raw, false);
   }
   return [...hits];
 }
@@ -711,7 +731,7 @@ export async function checkPdf({
   };
   const raw = scanRaw(bytes);
   const problems = [...raw.problems];
-  for (const word of rawHits(raw.texts, terms)) {
+  for (const word of rawHits(raw, terms)) {
     hits.push({ kind: "raw", page: 0, where: "file", word });
   }
   const task = pdfjs.getDocument({
