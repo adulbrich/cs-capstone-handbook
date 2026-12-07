@@ -2,6 +2,7 @@
 // English model all from the site's own /vendor/ paths (the page hands
 // them over), with nothing cached, so OCR never asks another origin.
 import { createWorker, OEM, PSM } from "tesseract.js";
+import { laneCount, lanePool } from "../../../lib/tools/redact-lanes.mjs";
 
 /**
  * The page layouts OCR reads each image in, one worker each: its automatic
@@ -36,16 +37,7 @@ function canvasOf({ width, height, rgba }) {
   return canvas;
 }
 
-/**
- * How many pages OCR reads at once. A lane is one worker per mode, each a
- * core while it reads, and OCR is nearly all of a file's time, so the
- * lanes take every core but two, which the page and MuPDF keep, up to
- * three lanes.
- */
-export const ocrLanes = (cores = 1) =>
-  Math.min(3, Math.max(1, Math.floor((cores - 2) / MODES.length)));
-
-/** One worker per mode of MODES, in order. */
+/** A lane: one worker per mode of MODES, in order. */
 const startLane = (assets) =>
   Promise.all(
     MODES.map(async (mode) => {
@@ -62,36 +54,23 @@ const startLane = (assets) =>
   );
 
 /**
- * Starts Tesseract in `lanes` lanes. `readings(png)` reads a rendered
- * page's PNG bytes once in each of MODES, each reading its lines of words,
- * the automatic layout's first; `text(view)` reads an RGBA view's text in
- * each, joined, for the check. Each takes the next free lane, and every
- * lane reads alike, so a page reads the same in any of them.
+ * Starts Tesseract in as many lanes as `cores` cores run (`laneCount`).
+ * `readings(png)` reads a rendered page's PNG bytes once in each of MODES,
+ * each reading its lines of words, the automatic layout's first;
+ * `text(view)` reads an RGBA view's text in each, joined, for the check.
+ * Each takes the next free lane, and every lane reads alike, so a page
+ * reads the same in any of them.
  */
-export async function startOcr(assets, lanes = 1) {
-  const free = await Promise.all(
-    Array.from({ length: lanes }, () => startLane(assets))
+export async function startOcr(assets, cores = 1) {
+  const lanes = laneCount(cores, MODES.length);
+  const { withLane } = lanePool(
+    await Promise.all(Array.from({ length: lanes }, () => startLane(assets)))
   );
-  const waiting = [];
-  const using = async (read) => {
-    const lane =
-      free.pop() ?? (await new Promise((resolve) => waiting.push(resolve)));
-    try {
-      return await read(lane);
-    } finally {
-      const next = waiting.shift();
-      if (next) {
-        next(lane);
-      } else {
-        free.push(lane);
-      }
-    }
-  };
   return {
     lanes,
     readings(png) {
       const image = new Blob([png], { type: "image/png" });
-      return using((workers) =>
+      return withLane((workers) =>
         Promise.all(
           workers.map(async (worker) => {
             const { data } = await worker.recognize(
@@ -106,7 +85,7 @@ export async function startOcr(assets, lanes = 1) {
     },
     text(view) {
       const canvas = canvasOf(view);
-      return using(async (workers) => {
+      return withLane(async (workers) => {
         const texts = await Promise.all(
           workers.map(
             async (worker) => (await worker.recognize(canvas)).data.text

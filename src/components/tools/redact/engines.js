@@ -6,7 +6,7 @@
 import { checkPdf } from "../../../lib/tools/redact-check.mjs";
 import { loadDictionary } from "./dictionary.js";
 import { startMupdf } from "./mupdf-client.js";
-import { ocrLanes, startOcr } from "./ocr.js";
+import { startOcr } from "./ocr.js";
 import { setupPdfjs } from "./pdfjs.js";
 
 /** Starts the engines; resolves when OCR and the word list are ready. */
@@ -14,7 +14,7 @@ export async function startEngines(assets) {
   const mu = startMupdf(assets.mupdf);
   const { documentOptions, pdfjs } = setupPdfjs(assets);
   const [ocr, dictionary] = await Promise.all([
-    startOcr(assets, ocrLanes(navigator.hardwareConcurrency)),
+    startOcr(assets, navigator.hardwareConcurrency),
     loadDictionary(),
   ]);
   return {

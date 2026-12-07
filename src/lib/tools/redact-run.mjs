@@ -104,7 +104,7 @@ async function readImage({ mu, ocr }, key, index, terms, dictionary) {
  * rejects once every page under way has ended, so none is left reading a
  * file its caller closes.
  */
-async function eachPage(count, lanes, task, started) {
+async function eachPage(count, lanes, task, started = () => undefined) {
   const results = [];
   let next = 0;
   let failure = null;
@@ -296,30 +296,32 @@ async function leftovers(
 
 /**
  * Every page of `analysis`'s bare redaction by `plan`, read for
- * leftovers, as `analyzeFile` reads pages; `started(index, count)` as
- * each page starts.
+ * leftovers, as `analyzeFile` reads pages; `read(done, count)` once the
+ * file is open and as each page is read back. A page with nothing to read
+ * by OCR ends at once, so it counts pages done, not pages started.
  */
-async function readBack(services, analysis, plan, terms, dictionary, started) {
+async function readBack(services, analysis, plan, terms, dictionary, read) {
   const bare = await services.mu.redact(analysis.normalized, plan, {
     blackBoxes: false,
   });
   const key = crypto.randomUUID();
   const count = await services.mu.open(key, bare);
+  let done = 0;
+  read(done, count);
   try {
-    return await eachPage(
-      count,
-      lanesOf(services),
-      (index) =>
-        leftovers(
-          services,
-          key,
-          index,
-          { page: analysis.pages[index], plan: plan[index] },
-          terms,
-          dictionary
-        ),
-      started
-    );
+    return await eachPage(count, lanesOf(services), async (index) => {
+      const found = await leftovers(
+        services,
+        key,
+        index,
+        { page: analysis.pages[index], plan: plan[index] },
+        terms,
+        dictionary
+      );
+      done += 1;
+      read(done, count);
+      return found;
+    });
   } finally {
     await services.mu.close(key);
   }
@@ -365,8 +367,8 @@ const unreachablePages = (analysis, plan) =>
  * only when the file is clean, and null otherwise; `hits` and `problems`
  * are the check's, `leftovers` the page numbers still holding a match, or a
  * piece of one, when the rounds ran out, and `unreachable` those of
- * `unreachablePages`. `progress` follows the work: `{ page, pages,
- * round }` as each page is read back, then `{ checking: true }`.
+ * `unreachablePages`. `progress` follows the work: `{ done, pages,
+ * round }` as each round reads pages back, then `{ checking: true }`.
  */
 export async function finishFile(
   services,
@@ -386,7 +388,7 @@ export async function finishFile(
       pages,
       terms,
       dictionary,
-      (index, count) => progress({ page: index + 1, pages: count, round })
+      (done, count) => progress({ done, pages: count, round })
     );
     if (found.every((boxes) => boxes.length === 0)) {
       const bytes = await services.mu.redact(analysis.normalized, pages, {
