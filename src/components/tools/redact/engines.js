@@ -1,5 +1,5 @@
 // The redaction tool's engines (#738), started once and shared by every
-// file: MuPDF in its worker, Tesseract in its own, pdf.js for the check, and
+// file: MuPDF in its worker, Tesseract in two, pdf.js for the check, and
 // the English word list. `services(terms)` is what src/lib/tools/redact-run.mjs
 // takes. Every file they load comes from the site's /vendor/ paths, which the
 // page hands over as `assets`.

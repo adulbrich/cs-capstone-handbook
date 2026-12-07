@@ -216,6 +216,41 @@ test("checkPdf reads an image a tiling pattern paints, and counts it painted", a
   });
 });
 
+test("checkPdf finds marked content in a tiling pattern, and takes a tag named TilingPattern for marked content alone", async () => {
+  const source = new mupdf.PDFDocument();
+  const pattern = source.addStream("/Span <</MCID 0>> BDC 0 0 8 8 re f EMC", {
+    BBox: [0, 0, 16, 16],
+    PaintType: 1,
+    PatternType: 1,
+    Resources: {},
+    TilingType: 1,
+    Type: "Pattern",
+    XStep: 16,
+    YStep: 16,
+  });
+  for (const content of [
+    "/Pattern cs /P0 scn 0 0 100 100 re f",
+    "/TilingPattern <</MCID 0>> BDC 0 0 10 10 re f EMC",
+  ]) {
+    source.insertPage(
+      -1,
+      source.addPage([0, 0, 200, 200], 0, { Pattern: { P0: pattern } }, content)
+    );
+  }
+  const result = await checkPdf({
+    bytes: source.saveToBuffer("").asUint8Array().slice(),
+    dictionary,
+    documentOptions,
+    ocrImage: () => Promise.resolve(""),
+    pdfjs,
+    terms,
+  });
+  assert.deepEqual(result, {
+    hits: [],
+    problems: ["marked content on page 1", "marked content on page 2"],
+  });
+});
+
 test("checkPdf blocks marked content that keeps its properties", async () => {
   const source = new mupdf.PDFDocument();
   source.insertPage(

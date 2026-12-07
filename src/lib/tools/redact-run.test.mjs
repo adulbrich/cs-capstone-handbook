@@ -373,6 +373,35 @@ test("finishFile takes a name only the second OCR reading finds, and writes the 
   assert.ok(!text.includes(STUDENT.first), "the name");
 });
 
+test("finishFile keeps the line under a name only the second OCR reading finds", async () => {
+  // Set solid, the next line starts within a padded box of the name's line.
+  const first = [
+    [word("Scanned", 300), word("by", 600), word("Xqzzrv", 700)],
+    [word("gauge", 700, 362)],
+  ];
+  const run = services(ocrSays(first, [[word(STUDENT.first, 700)]]));
+  const analysis = await analyzeFile(run, scanned, terms, dictionary);
+  assert.deepEqual(
+    analysis.pages[1].lines.flat().map((w) => [w.text, w.redact]),
+    [
+      ["Scanned", false],
+      ["by", false],
+      ["Xqzzrv", true],
+      ["gauge", false],
+    ]
+  );
+  const result = await finishFile(
+    run,
+    analysis,
+    planFile(analysis),
+    terms,
+    dictionary
+  );
+  const { text } = readPage(mupdf, openPdf(mupdf, result.bytes), 1);
+  assert.ok(text.includes("gauge"), "the line below");
+  assert.ok(!text.includes("Xqzzrv"), "the word under the second's match");
+});
+
 test("finishFile redacts again what reading the result back finds", async () => {
   const ocr = ocrSays();
   const run = services(ocr);

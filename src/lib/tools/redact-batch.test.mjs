@@ -73,12 +73,15 @@ test("blockReasons lists the check's hits, the leftover and unreachable pages, a
 
 const ID = "3f1c2a9e-0b4d-4e8f-9a7b-6c5d4e3f2a1b";
 
-test("textSource says whether OCR wrote all, none, or some of a file's text", () => {
-  const pages = (...rebuilt) =>
-    rebuilt.map((rebuild) => ({ drawn: [], rebuild }));
-  assert.equal(textSource(pages(true, true)), "ocr");
-  assert.equal(textSource(pages(false, false)), "pdf");
-  assert.equal(textSource(pages(true, false)), "mixed");
+test("textSource says whether only OCR read all, none, or some of a file's pages, a kept scan among them", () => {
+  const read = (...pages) => [
+    { pages: pages.map(([scanned]) => ({ scanned })) },
+    pages.map(([, rebuild]) => ({ drawn: [], rebuild })),
+  ];
+  assert.equal(textSource(...read([true, true], [false, true])), "ocr");
+  assert.equal(textSource(...read([true, false])), "ocr");
+  assert.equal(textSource(...read([false, false], [false, false])), "pdf");
+  assert.equal(textSource(...read([true, true], [false, false])), "mixed");
 });
 
 test("redactedName names a file by a random UUID, marked when OCR wrote all its text", () => {

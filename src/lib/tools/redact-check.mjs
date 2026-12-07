@@ -566,18 +566,24 @@ function imageOf(OPS, fn, arg) {
 }
 
 /**
- * Each image operator's image in an operator list `ops` (`imageOf`), a
- * tiling pattern's included: pdf.js gives a pattern's own operator list
- * as the third argument of the operator that sets it.
+ * An operator list's operators as `[fn, args]`, each tiling pattern's
+ * own included: pdf.js gives a pattern's operator list as the third
+ * argument of the color operator that sets it.
  */
-function imagesIn(OPS, ops) {
+function operatorsIn(OPS, ops) {
   return ops.fnArray.flatMap((fn, k) => {
     const args = ops.argsArray[k] ?? [];
-    return args[0] === "TilingPattern"
-      ? imagesIn(OPS, args[2])
-      : imageOf(OPS, fn, args[0]);
+    const sets =
+      fn === OPS.setFillColorN || fn === OPS.setStrokeColorN
+        ? args[0] === "TilingPattern"
+        : false;
+    return [[fn, args], ...(sets ? operatorsIn(OPS, args[2]) : [])];
   });
 }
+
+/** Each image operator's image in an operator list `ops` (`imageOf`). */
+const imagesIn = (OPS, ops) =>
+  operatorsIn(OPS, ops).flatMap(([fn, args]) => imageOf(OPS, fn, args[0]));
 
 /**
  * The images a page paints, from its operator list `ops` (`imagesIn`):
@@ -630,9 +636,10 @@ async function documentProblems(pdf, record) {
  * properties (alternate or actual text a reader never shows), its text, and
  * the pixels of each image it paints that `state.read` has not seen.
  * Records painted image objects in `state.painted`, by size, for the
- * unpainted-image count. pdf.js lists a page's marked content and its
- * forms', but not a marked point's or a pattern's or Type3 glyph's: those
- * are left to the redaction, which makes them all plain.
+ * unpainted-image count. pdf.js lists the marked content of a page, its
+ * forms, and its tiling patterns (`operatorsIn`), but not a marked point's
+ * or a Type3 glyph's: those are left to the redaction, which makes them all
+ * plain.
  */
 async function checkPage(pdfjs, pdf, number, state) {
   const page = await pdf.getPage(number);
@@ -640,7 +647,10 @@ async function checkPage(pdfjs, pdf, number, state) {
     state.problems.push(`annotations on page ${number}`);
   }
   const ops = await page.getOperatorList();
-  if (ops.fnArray.includes(pdfjs.OPS.beginMarkedContentProps)) {
+  const marked = operatorsIn(pdfjs.OPS, ops).some(
+    ([fn]) => fn === pdfjs.OPS.beginMarkedContentProps
+  );
+  if (marked) {
     state.problems.push(`marked content on page ${number}`);
   }
   const { items } = await page.getTextContent();

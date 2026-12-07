@@ -187,7 +187,8 @@ function dataEnd(bytes, entries, at) {
     return null;
   }
   const found = bytes.indexOf(marker.charCodeAt(0), at);
-  return found === -1 ? -1 : found + marker.length;
+  const end = found + marker.length;
+  return found === -1 || end > bytes.length ? -1 : end;
 }
 
 /**

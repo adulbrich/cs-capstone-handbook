@@ -1,8 +1,8 @@
 // The batch around the PDF redaction tool's files (#738): which picked files
 // it takes, each page's review choices, why a finished file is blocked, and
 // what the instructor downloads: the clean files under random names in one
-// ZIP, each name marked when OCR wrote all its text, and the mapping back
-// to the original names. Pure, so node --test covers it; the page supplies
+// ZIP, each name marked when only OCR read it, and the mapping back to the
+// original names. Pure, so node --test covers it; the page supplies
 // the random names.
 
 import { zipSync } from "fflate";
@@ -82,15 +82,19 @@ export function blockReasons(result) {
 }
 
 /**
- * Where a redacted file's text comes from, by its review: "ocr" when every
- * page is rebuilt as text from OCR, "pdf" when none is, and "mixed".
+ * How an analyzed file was read, by its review: "ocr" when only OCR read
+ * every page, "pdf" when it read none, and "mixed". Only OCR reads a page
+ * the review rebuilds as text, and a scan kept as an image, whose names
+ * OCR alone finds.
  */
-export function textSource(review) {
-  const rebuilt = review.filter((page) => page.rebuild).length;
-  if (rebuilt === 0) {
+export function textSource(analysis, review) {
+  const ocr = review.filter(
+    (page, index) => page.rebuild || analysis.pages[index].scanned
+  ).length;
+  if (ocr === 0) {
     return "pdf";
   }
-  return rebuilt === review.length ? "ocr" : "mixed";
+  return ocr === review.length ? "ocr" : "mixed";
 }
 
 /**

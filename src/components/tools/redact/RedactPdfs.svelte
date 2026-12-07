@@ -93,7 +93,7 @@ let images = $state.raw({});
 let previews = $state.raw({});
 
 let busy = $state.raw("");
-/** Whether the files whose text is all OCR's stay out of the downloads. */
+/** Whether the files only OCR read stay out of the downloads. */
 let skipOcr = $state.raw(false);
 let progress = $state.raw("");
 let engineError = $state.raw("");
@@ -414,7 +414,10 @@ async function redactAll() {
     if (mine === run && now?.review === entry.review) {
       update(entry.id, {
         redacted: result.bytes
-          ? redactedName(() => crypto.randomUUID(), textSource(entry.review))
+          ? redactedName(
+              () => crypto.randomUUID(),
+              textSource(entry.analysis, entry.review)
+            )
           : null,
         result,
       });
@@ -441,9 +444,9 @@ async function reviewPage(id, number) {
   await drawn;
 }
 
-/** The clean files whose text is all OCR's (`textSource`). */
+/** The clean files only OCR read (`textSource`). */
 const ocrFiles = $derived(
-  cleanFiles.filter((f) => textSource(f.review) === "ocr")
+  cleanFiles.filter((f) => textSource(f.analysis, f.review) === "ocr")
 );
 const shipped = $derived(
   cleanFiles
@@ -452,7 +455,7 @@ const shipped = $derived(
       bytes: f.result.bytes,
       original: f.file.name,
       redacted: f.redacted,
-      source: textSource(f.review),
+      source: textSource(f.analysis, f.review),
     }))
 );
 </script>
