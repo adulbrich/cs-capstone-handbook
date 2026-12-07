@@ -10,6 +10,7 @@
 //   `ocr.lanes`, how many pages OCR reads at once (1 when absent)
 // - `check(bytes)`: `checkPdf`'s `{ hits, problems }` for the finished file
 
+import { blockReasons } from "./redact-batch.mjs";
 import {
   isSideways,
   ocrBoxes,
@@ -419,4 +420,71 @@ export async function finishFile(
     rounds: MAX_ROUNDS,
     unreachable: unreachablePages(analysis, pages),
   };
+}
+
+/** Whether the review keeps page `number` as drawn, rather than rebuilding it. */
+const keeps = (analysis, review, number) =>
+  !(review[number - 1]?.rebuild ?? analysis.pages[number - 1].scanned);
+
+/**
+ * The numbers of the pages to rebuild as text after a run that left the
+ * file blocked: every page a reason names (`blockReasons`), when each
+ * reason names a page the review keeps. None when the file is clean, or
+ * when a reason is the file's own or a page's already rebuilt, which no
+ * rebuild clears.
+ */
+export function pagesToRebuild(analysis, review, result) {
+  const pages = [...new Set(blockReasons(result).map((item) => item.page))];
+  if (
+    result.bytes ||
+    pages.length === 0 ||
+    !pages.every((n) => n > 0 && keeps(analysis, review, n))
+  ) {
+    return [];
+  }
+  return pages.sort((a, b) => a - b);
+}
+
+/**
+ * Redacts and checks a file as `review` says (`finishFile`), then, when
+ * the file is blocked on pages the review keeps (`pagesToRebuild`),
+ * rebuilds those pages as text and redacts and checks the file again, as
+ * a reviewer ticking each one would. Resolves to the last run's result
+ * with `rebuilt`, those pages' numbers, and `review`, the review it ran
+ * with. The second run's `progress` steps carry `rebuilt`.
+ */
+export async function finishReviewed(
+  services,
+  analysis,
+  review,
+  terms,
+  dictionary,
+  progress = () => undefined
+) {
+  const first = await finishFile(
+    services,
+    analysis,
+    planFile(analysis, review),
+    terms,
+    dictionary,
+    progress
+  );
+  const rebuilt = pagesToRebuild(analysis, review, first);
+  if (rebuilt.length === 0) {
+    return { ...first, rebuilt, review };
+  }
+  const rebuiltReview = analysis.pages.map((_, index) =>
+    rebuilt.includes(index + 1)
+      ? { drawn: [], ...review[index], rebuild: true }
+      : review[index]
+  );
+  const second = await finishFile(
+    services,
+    analysis,
+    planFile(analysis, rebuiltReview),
+    terms,
+    dictionary,
+    (step) => progress({ ...step, rebuilt })
+  );
+  return { ...second, rebuilt, review: rebuiltReview };
 }

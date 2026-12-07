@@ -149,24 +149,32 @@ const where = (place) =>
     ? `the document's ${place.slice(5)} field`
     : place);
 
+const pageList = new Intl.ListFormat("en", { type: "conjunction" });
+/** "page 3", "pages 3 and 7", "pages 2, 3, and 7". */
+const pagesNamed = (pages) =>
+  `${pages.length === 1 ? "page" : "pages"} ${pageList.format(pages.map(String))}`;
+
 /** Step 4: redact, check, download. */
 export const finishText = {
   blocked: "Blocked",
   blockedNote: (n) =>
-    `${plural(n, "file")} blocked, and left out of the ZIP and the mapping. Review the pages named, then redact again.`,
+    `${plural(n, "file")} blocked, and left out of the ZIP and the mapping. On each page named, box what the check found, then redact and check the rest.`,
   changes:
     "Besides the matches, each redacted file loses what could hide a name: its metadata, bookmarks, attachments, links, form fields, and tags, alternate text included. Comments and form entries are drawn into the page before the redaction, hidden layers are shown, and each page shows its full area, crop removed.",
   changesTitle: "What else changes",
   clean: "Passed the check",
   lead: (rounds) =>
-    `The tool removes every match and every drawn box, reads the result again by text and by OCR, and removes anything it still finds, up to ${plural(rounds, "round")}. Then a second PDF reader checks the finished file on its own. Only a file that passes goes in the ZIP.`,
+    `The tool removes every match and every drawn box, reads the result again by text and by OCR, and removes anything it still finds, up to ${plural(rounds, "round")}. Then a second PDF reader checks the finished file on its own. When a page fails, the tool rebuilds it as text, which drops its images, and redacts and checks the file again. Only a file that passes goes in the ZIP.`,
   mapping: "Download the mapping (CSV)",
   mappingFile: "redacted-pdfs-mapping.csv",
   mappingWarning:
     "The mapping pairs each original file name with its new name, and an original name can be a student's. Keep it with the roster; share only the ZIP.",
   pending: "Not redacted yet",
-  progress: ({ checking, done, file, n, of, pages, round }) => {
-    const lead = `Redacting and checking ${file}, file ${n} of ${of}`;
+  progress: ({ checking, done, file, n, of, pages, rebuilt, round }) => {
+    const again = rebuilt
+      ? ` again with ${pagesNamed(rebuilt)} rebuilt as text`
+      : "";
+    const lead = `Redacting and checking ${file}${again}, file ${n} of ${of}`;
     if (checking) {
       return `${lead}: checking the result.`;
     }
@@ -186,8 +194,9 @@ export const finishText = {
     }
     return item.page > 0
       ? `Page ${item.page}: "${item.word}" in ${where(item.where)}.`
-      : `"${item.word}" in ${where(item.where)}, on no page: rebuild its pages as text.`;
+      : `"${item.word}" in ${where(item.where)}, outside every page.`;
   },
+  rebuilt: (pages) => `${pagesNamed(pages)} rebuilt as text`,
   failed: (message) => `Redaction stopped: ${message}`,
   review: (n) => `Review page ${n}`,
   run: "Redact and check",

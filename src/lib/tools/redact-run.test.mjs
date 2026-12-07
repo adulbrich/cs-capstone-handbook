@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as mupdf from "mupdf";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
+import { initialReview } from "./redact-batch.mjs";
 import { checkPdf } from "./redact-check.mjs";
 import {
   buildFixture,
@@ -21,9 +22,11 @@ import { buildTerms } from "./redact-roster.mjs";
 import {
   analyzeFile,
   finishFile,
+  finishReviewed,
   foundBoxes,
   MAX_ROUNDS,
   OCR_DPI,
+  pagesToRebuild,
   planFile,
 } from "./redact-run.mjs";
 
@@ -736,4 +739,114 @@ test("finishFile blocks a kept page drawing a name the redaction cannot reach, a
   );
   assert.deepEqual(clean.unreachable, []);
   assert.ok(clean.bytes, "a page with nothing to remove stays as it is");
+});
+
+/** A result blocked by `hits`, `leftovers`, `unreachable`, and `problems`. */
+const blocked = ({
+  hits = [],
+  leftovers = [],
+  problems = [],
+  unreachable = [],
+}) => ({ bytes: null, hits, leftovers, problems, unreachable });
+
+test("pagesToRebuild names the pages a blocked file's reasons name, when the review keeps each", () => {
+  const analysis = {
+    pages: [{ scanned: false }, { scanned: false }, { scanned: true }],
+  };
+  const review = initialReview(analysis);
+  const hit = (page) => ({
+    kind: "raw",
+    page,
+    where: "file",
+    word: "ottoline",
+  });
+  assert.deepEqual(
+    pagesToRebuild(
+      analysis,
+      review,
+      blocked({ hits: [hit(2)], leftovers: [1, 2] })
+    ),
+    [1, 2]
+  );
+  const second = review.map((page, i) =>
+    i === 1 ? { ...page, rebuild: true } : page
+  );
+  for (const [result, choices] of [
+    [{ ...blocked({}), bytes: new Uint8Array(1) }, review],
+    [blocked({ hits: [hit(1)], problems: ["metadata"] }), review],
+    [blocked({ hits: [hit(0)] }), review],
+    [blocked({ leftovers: [3] }), review],
+    [blocked({ unreachable: [1, 2] }), second],
+  ]) {
+    assert.deepEqual(
+      pagesToRebuild(analysis, choices, result),
+      [],
+      JSON.stringify(result)
+    );
+  }
+});
+
+test("finishReviewed rebuilds as text the kept pages a run leaves blocked, and passes the file", async () => {
+  const run = services();
+  const unreachable = buildUnreachable(mupdf);
+  const analysis = await analyzeFile(run, unreachable, terms, dictionary);
+  const steps = [];
+  const result = await finishReviewed(
+    run,
+    analysis,
+    initialReview(analysis),
+    terms,
+    dictionary,
+    (step) => steps.push(step)
+  );
+  assert.ok(result.bytes, "the rebuilt pages pass");
+  assert.deepEqual(result.rebuilt, [1, 2]);
+  assert.deepEqual(
+    result.review.map((page) => page.rebuild),
+    [true, true]
+  );
+  assert.ok(steps.some((step) => step.rebuilt?.join() === "1,2"));
+  assert.ok(steps.some((step) => !step.rebuilt));
+  const text = allText(result.bytes);
+  for (const secret of SECRETS) {
+    assert.ok(!text.includes(secret), secret);
+  }
+});
+
+test("finishReviewed leaves a clean file and its review as they were", async () => {
+  const run = services();
+  const analysis = await analyzeFile(run, fixture, terms, dictionary);
+  const review = initialReview(analysis);
+  const result = await finishReviewed(run, analysis, review, terms, dictionary);
+  assert.ok(result.bytes);
+  assert.deepEqual(result.rebuilt, []);
+  assert.equal(result.review, review);
+});
+
+test("finishReviewed rebuilds once, and blocks a file its rebuilt pages still fail", async () => {
+  const hit = { kind: "name", page: 1, where: "text", word: "ottoline" };
+  let checks = 0;
+  const run = {
+    ...services(),
+    check: () => {
+      checks += 1;
+      return Promise.resolve({ hits: [hit], problems: [] });
+    },
+  };
+  const analysis = await analyzeFile(run, fixture, terms, dictionary);
+  const result = await finishReviewed(
+    run,
+    analysis,
+    initialReview(analysis),
+    terms,
+    dictionary
+  );
+  assert.equal(checks, 2);
+  assert.equal(result.bytes, null);
+  assert.deepEqual(result.hits, [hit]);
+  assert.deepEqual(result.rebuilt, [1]);
+  assert.deepEqual(
+    result.review.map((page) => page.rebuild),
+    [true, false, false, false]
+  );
 });

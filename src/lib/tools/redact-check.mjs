@@ -74,39 +74,47 @@ function holdsMore(m, id, length) {
 }
 
 /**
- * What a JPEG holds besides its image: "JPEG metadata" for a comment, an
- * application segment other than JFIF, ICC, or Adobe's, or a JFIF thumbnail,
- * anywhere in it;
- * "data after the JPEG" past its end marker; "JPEG unreadable" when its
- * markers never reach an end.
+ * A JPEG read marker by marker: `extras`, what it holds besides its image
+ * ("JPEG metadata" for a comment, an application segment other than JFIF,
+ * ICC, or Adobe's, or a JFIF thumbnail, anywhere in it; "data after the
+ * JPEG" past its end marker; "JPEG unreadable" when its markers never
+ * reach an end), and `parts`, the bytes text could hide in: every marker
+ * segment and anything past the end, but not the compressed image after
+ * each start of scan, whose bytes spell a name or an email by chance. An
+ * unreadable JPEG is all one part.
  */
-function jpegExtras(data) {
+function readJpeg(data) {
+  const unreadable = { extras: ["JPEG unreadable"], parts: [data] };
   const extras = new Set();
+  const parts = [];
   let i = 2;
   let inScan = false;
   while (i + 1 < data.length) {
     const m = data[i + 1];
     if (data[i] !== 0xff || noLength(m)) {
       if (data[i] !== 0xff && !inScan) {
-        return ["JPEG unreadable"];
+        return unreadable;
       }
       i += data[i] === 0xff && m !== 0xff ? 2 : 1;
       continue;
     }
     if (m === 0xd9) {
-      if (!PADDING.test(latin1.decode(data.subarray(i + 2)))) {
+      const after = data.subarray(i + 2);
+      if (!PADDING.test(latin1.decode(after))) {
         extras.add("data after the JPEG");
+        parts.push(after);
       }
-      return [...extras];
+      return { extras: [...extras], parts };
     }
     const length = data[i + 2] * 256 + data[i + 3];
     if (holdsMore(m, latin1.decode(data.subarray(i + 4, i + 16)), length)) {
       extras.add("JPEG metadata");
     }
+    parts.push(data.subarray(i, i + 2 + length));
     i += 2 + length;
     inScan = m === 0xda;
   }
-  return ["JPEG unreadable"];
+  return unreadable;
 }
 const HEIGHT = /\/Height\s+(?<value>\d+)/u;
 
@@ -244,6 +252,182 @@ function readSyntax(text, from, keywords) {
   return { at: text.length, keyword: null, strings };
 }
 
+/** Text-showing operators: each shows its last operand, TJ an array of pieces. */
+const SHOWS = new Set(["Tj", "TJ", "'", '"']);
+/**
+ * Operators after which text starts somewhere new, so a word ends there:
+ * a text object's start and end, and each move to a new position or line.
+ */
+const MOVES = new Set(["BT", "ET", "Td", "TD", "Tm", "T*", "'", '"']);
+/**
+ * The largest TJ adjustment between two pieces read as one word, in
+ * thousandths of a text unit: kerning inside a word moves less, a word
+ * space mostly more. Shown text is also read as a page shows it by the
+ * page check.
+ */
+const WORD_GAP = 200;
+const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)$/u;
+const REGULAR = /[^\s()<>[\]{}/%]/u;
+
+/** One item of a TJ array as text: a piece, or a space for a word's adjustment. */
+function pieceText(item) {
+  if (typeof item === "string") {
+    return item;
+  }
+  return Math.abs(item) >= WORD_GAP ? " " : "";
+}
+
+/** A TJ array's pieces as one string: a space where an adjustment is a word's. */
+const piecesText = (array) => array.map(pieceText).join("");
+
+/** The end of the run of regular characters, a name's or a keyword's, at `i`. */
+function regularEnd(text, i) {
+  let j = i + 1;
+  while (j < text.length && REGULAR.test(text[j])) {
+    j += 1;
+  }
+  return j;
+}
+
+/**
+ * The token of a decoded stream at `i` and where the next one may start:
+ * a string, decoded, with where it starts and ends; a number; an operator;
+ * a bracket of an array or a dictionary; or none, for a comment, a name, or
+ * white space.
+ */
+function tokenAt(text, i) {
+  const char = text[i];
+  const pair = text.slice(i, i + 2);
+  if (char === "%") {
+    const eol = text.slice(i).search(EOL);
+    return { next: eol === -1 ? text.length : i + eol, token: null };
+  }
+  if (pair === "<<" || pair === ">>") {
+    return { next: i + 2, token: { type: pair } };
+  }
+  if (char === "(" || char === "<") {
+    const string = char === "(" ? literalString(text, i) : hexString(text, i);
+    const value = stringText(string.value);
+    return {
+      next: string.end,
+      token: { end: string.end, start: i, type: "string", value },
+    };
+  }
+  if (char === "[" || char === "]") {
+    return { next: i + 1, token: { type: char } };
+  }
+  if (char === "/") {
+    return { next: regularEnd(text, i), token: null };
+  }
+  if (!REGULAR.test(char)) {
+    return { next: i + 1, token: null };
+  }
+  const next = regularEnd(text, i);
+  const value = text.slice(i, next);
+  return NUMBER.test(value)
+    ? { next, token: { type: "number", value: Number(value) } }
+    : { next, token: { type: "operator", value } };
+}
+
+/** The tokens of a decoded stream, as `tokenAt` reads them. */
+function* contentTokens(text) {
+  let i = 0;
+  while (i < text.length) {
+    const { next, token } = tokenAt(text, i);
+    if (token) {
+      yield token;
+    }
+    i = next;
+  }
+}
+
+/** The strings of an operand, a string or an array, as `strings` keeps them. */
+const looseStrings = (strings, operand) =>
+  strings.push(...[operand].flat().filter((item) => typeof item === "string"));
+
+/** Ends the text run being read, keeping it when it holds anything. */
+function endRun(state) {
+  if (state.run !== "") {
+    state.runs.push(state.run);
+    state.run = "";
+  }
+}
+
+/** An operator: a move ends the run, a show adds to it, and the rest is loose. */
+function takeOperator(state, op) {
+  if (MOVES.has(op)) {
+    endRun(state);
+  }
+  const shown = SHOWS.has(op) ? state.operands.pop() : undefined;
+  if (typeof shown === "string") {
+    state.run += shown;
+  } else if (Array.isArray(shown)) {
+    state.run += piecesText(shown);
+  }
+  for (const operand of state.operands) {
+    looseStrings(state.strings, operand);
+  }
+  state.operands = [];
+}
+
+/** A token outside any dictionary: an operand, an array's bracket, or an operator. */
+function takeOutside(state, { type, value }) {
+  if (type === "[") {
+    state.array ??= [];
+  } else if (type === "]" && state.array) {
+    state.operands.push(state.array);
+    state.array = null;
+  } else if (type === "number") {
+    state.array?.push(value);
+  } else if (type === "operator" && !state.array) {
+    takeOperator(state, value);
+  }
+}
+
+/**
+ * Reads a decoded stream as `readSyntax` does, with the text it shows
+ * joined as a reader sees it. `runs` holds each run of text-showing
+ * operators with no move between them (`MOVES`), a TJ array's pieces
+ * joined across an adjustment under WORD_GAP; `strings`, every other
+ * string; `syntax`, the stream without its strings. A piece of a longer
+ * word then counts only as that word: a page showing "benchmark" drawn in
+ * two pieces does not show "mark". Every string is in `runs` or
+ * `strings`, so none goes unsearched.
+ */
+function readContent(text) {
+  const state = {
+    array: null,
+    depth: 0,
+    operands: [],
+    run: "",
+    runs: [],
+    strings: [],
+  };
+  let syntax = "";
+  let last = 0;
+  for (const token of contentTokens(text)) {
+    if (token.type === "string") {
+      syntax += `${text.slice(last, token.start)} `;
+      last = token.end;
+      const into = state.depth > 0 ? state.strings : state.array;
+      (into ?? state.operands).push(token.value);
+    } else if (token.type === "<<" || token.type === ">>") {
+      state.depth = Math.max(0, state.depth + (token.type === "<<" ? 1 : -1));
+    } else if (state.depth === 0) {
+      takeOutside(state, token);
+    }
+  }
+  for (const operand of [...state.operands, state.array ?? []]) {
+    looseStrings(state.strings, operand);
+  }
+  endRun(state);
+  return {
+    runs: state.runs,
+    strings: state.strings,
+    syntax: syntax + text.slice(last),
+  };
+}
+
 /** Where a stream's data starts after the `stream` keyword at `at`, or -1. */
 function streamDataStart(text, at) {
   const after = at + "stream".length;
@@ -303,20 +487,27 @@ function streamData(bytes, text, dict, dataStart) {
 }
 
 /**
- * Records a compressed image's bytes, searched as they are, where EXIF and
- * XMP live; a JPEG holding more than its image is a problem.
+ * Records the bytes of a compressed image that can hold text, searched as
+ * they are: a JPEG's segments, where EXIF and XMP live (`readJpeg`), and
+ * the whole of a JPEG 2000 or JBIG2 image, which can carry boxes or
+ * segments of text. A fax image's bytes are all pixels, so none are. A
+ * JPEG holding more than its image is a problem.
  */
-function scanImageBytes(scan, num, filter, data) {
-  scan.texts.push(latin1.decode(data));
+function scanImageBytes(scan, entry, filter, data) {
   if (filter === "DCTDecode") {
-    for (const extra of jpegExtras(data)) {
-      scan.problems.push(`image ${num}: ${extra}`);
+    const { extras, parts } = readJpeg(data);
+    for (const extra of extras) {
+      scan.problems.push(`image ${entry.num}: ${extra}`);
     }
+    entry.texts.push(...parts.map((part) => latin1.decode(part)));
+  } else if (filter !== "CCITTFaxDecode") {
+    entry.texts.push(latin1.decode(data));
   }
 }
 
-/** Records what one stream object holds into `scan`. */
-function scanStream(scan, num, dict, data) {
+/** Records what one stream object holds into its `entry`, and its images and problems into `scan`. */
+function scanStream(scan, entry, dict, data) {
+  const { num } = entry;
   const filterMatch = FILTER.exec(dict);
   const filters = filterMatch
     ? [...filterMatch.groups.filters.matchAll(NAME)].map((m) => m.groups.name)
@@ -338,7 +529,7 @@ function scanStream(scan, num, dict, data) {
     }
   }
   if (filters.length === 1 && IMAGE_FILTERS.has(filters[0])) {
-    scanImageBytes(scan, num, filters[0], data);
+    scanImageBytes(scan, entry, filters[0], data);
     return;
   }
   const decoded = decode(data, filters);
@@ -348,33 +539,36 @@ function scanStream(scan, num, dict, data) {
   }
   if (!(isImage || FONT_PROGRAM.test(dict))) {
     const content = latin1.decode(decoded);
-    const { strings } = readSyntax(content, 0, false);
     if (XML.test(dict)) {
-      scan.strings.push(content, ...strings);
+      entry.strings.push(content, ...readSyntax(content, 0, false).strings);
     } else {
-      scan.texts.push(withoutNames(content));
-      scan.strings.push(...strings);
+      const { runs, strings, syntax } = readContent(content);
+      entry.texts.push(withoutNames(syntax));
+      entry.strings.push(...runs, ...strings);
     }
   }
 }
 
 /**
- * Every object of the file, read without a PDF library: `texts` holds each
- * object's dictionary, each decoded stream but image pixels, font
- * programs, and XML, and the raw bytes of each JPEG, JPEG 2000, JBIG2, or
- * fax image (where EXIF and XMP live); `strings` holds every string in
- * those, decoded, and each XML stream; `images` counts, by
- * "widthxheight", the image objects no image names as its mask. A stream
- * the scan cannot find or decode is a problem, never skipped.
+ * Every object of the file, read without a PDF library. Each of
+ * `objects` is `{ num, refs, strings, texts }`: `refs`, the objects its
+ * dictionary points to (`refsIn`); `texts`, its dictionary, its stream
+ * decoded but for image pixels, font programs, and XML, with the strings
+ * taken out (`readContent`), and the bytes of a compressed image that can
+ * hold text (`scanImageBytes`); `strings`, every string in those,
+ * decoded, the text a stream shows joined as a reader sees it, and an XML
+ * stream whole. `strings` and `texts` hold every object's together;
+ * `images` counts, by "widthxheight", the image objects no image names
+ * as its mask. A stream the scan cannot find or decode is a problem, never
+ * skipped.
  */
 export function scanRaw(bytes) {
   const text = latin1.decode(bytes);
   const scan = {
     imageObjects: [],
     masks: new Set(),
+    objects: [],
     problems: [],
-    strings: [],
-    texts: [],
   };
   let streams = 0;
   OBJECT_START.lastIndex = 0;
@@ -383,16 +577,21 @@ export function scanRaw(bytes) {
     const { num } = match.groups;
     const bodyStart = match.index + match[0].length;
     const body = readSyntax(text, bodyStart, true);
-    scan.texts.push(withoutNames(text.slice(bodyStart, body.at)));
-    scan.strings.push(...body.strings);
+    const dict = text.slice(bodyStart, body.at);
+    const entry = {
+      num,
+      refs: refsIn(dict),
+      strings: [...body.strings],
+      texts: [withoutNames(dict)],
+    };
+    scan.objects.push(entry);
     let next = body.at;
     if (body.keyword === "stream") {
       streams += 1;
-      const dict = text.slice(bodyStart, body.at);
       const start = streamDataStart(text, body.at);
       const data = start === -1 ? null : streamData(bytes, text, dict, start);
       if (data) {
-        scanStream(scan, num, dict, data.data);
+        scanStream(scan, entry, dict, data.data);
         next = data.end;
       } else {
         scan.problems.push(`stream ${num}: no data`);
@@ -412,10 +611,50 @@ export function scanRaw(bytes) {
   }
   return {
     images,
+    objects: scan.objects,
     problems: scan.problems,
-    strings: scan.strings,
-    texts: scan.texts,
+    strings: scan.objects.flatMap((entry) => entry.strings),
+    texts: scan.objects.flatMap((entry) => entry.texts),
   };
+}
+
+const REF = /(?<num>\d+)\s+\d+\s+R\b/gu;
+const PARENT_REF = /\/Parent\s+\d+\s+\d+\s+R\b/gu;
+
+/**
+ * The object numbers a dictionary points to, but its parent's: from a
+ * page, what it draws with, and never the page tree and the other pages.
+ */
+const refsIn = (dict) =>
+  new Set(
+    [...dict.replace(PARENT_REF, " ").matchAll(REF)].map((m) => m.groups.num)
+  );
+
+/**
+ * For each object, the numbers of the pages that hold it: the page's own
+ * object, given in `pageObjects` by page, and every object it points to,
+ * through the objects between (`refsIn`). An object no page holds, such
+ * as the file's catalog, is missing.
+ */
+export function pagesHolding(objects, pageObjects) {
+  const refs = new Map(objects.map((entry) => [entry.num, entry.refs]));
+  const holding = new Map();
+  for (const [index, start] of pageObjects.entries()) {
+    const seen = new Set([start]);
+    const queue = [start];
+    while (queue.length > 0) {
+      for (const next of refs.get(queue.pop()) ?? []) {
+        if (!seen.has(next)) {
+          seen.add(next);
+          queue.push(next);
+        }
+      }
+    }
+    for (const num of seen) {
+      holding.set(num, [...(holding.get(num) ?? []), index + 1]);
+    }
+  }
+  return holding;
 }
 
 const TOKEN = /[\p{L}\p{N}]+/gu;
@@ -663,6 +902,7 @@ async function documentProblems(pdf, record) {
  */
 async function checkPage(pdfjs, pdf, number, state) {
   const page = await pdf.getPage(number);
+  state.pageObjects.push(String(page.ref?.num));
   if ((await page.getAnnotations()).length > 0) {
     state.problems.push(`annotations on page ${number}`);
   }
@@ -705,7 +945,9 @@ async function checkPage(pdfjs, pdf, number, state) {
 
 /**
  * Whether a redacted PDF is clean: `{ hits, problems }`, both empty when it
- * is. `hits` are `{ page, where, kind, word }` (page 0 for the file itself);
+ * is. `hits` are `{ page, where, kind, word }`; one the raw scan found is
+ * on each page that holds its object (`pagesHolding`), or page 0 when no
+ * page does;
  * `problems` name what the check could not read or did not expect. pdf.js
  * comes in as `pdfjs` and its document options as `documentOptions`;
  * `ocrImage({ width, height, rgba })` resolves to the text it reads.
@@ -731,9 +973,7 @@ export async function checkPdf({
   };
   const raw = scanRaw(bytes);
   const problems = [...raw.problems];
-  for (const word of rawHits(raw, terms)) {
-    hits.push({ kind: "raw", page: 0, where: "file", word });
-  }
+  const pageObjects = [];
   const task = pdfjs.getDocument({
     ...documentOptions,
     data: bytes.slice(),
@@ -750,6 +990,7 @@ export async function checkPdf({
       ocrImage,
       painted: new Map(),
       problems,
+      pageObjects,
       read: new Set(),
       record,
     };
@@ -766,6 +1007,18 @@ export async function checkPdf({
     problems.push("unreadable");
   } finally {
     await task.destroy();
+  }
+  const holding = pagesHolding(raw.objects, pageObjects);
+  for (const entry of raw.objects) {
+    for (const word of rawHits(entry, terms)) {
+      for (const page of holding.get(entry.num) ?? [0]) {
+        const key = `${page} file ${word}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          hits.push({ kind: "raw", page, where: "file", word });
+        }
+      }
+    }
   }
   return { hits, problems };
 }

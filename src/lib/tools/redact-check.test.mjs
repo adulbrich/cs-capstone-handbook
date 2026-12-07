@@ -4,7 +4,13 @@ import { zlibSync } from "fflate";
 import * as mupdf from "mupdf";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { textBoxes } from "./redact-boxes.mjs";
-import { checkPdf, imageViews, rawHits, scanRaw } from "./redact-check.mjs";
+import {
+  checkPdf,
+  imageViews,
+  pagesHolding,
+  rawHits,
+  scanRaw,
+} from "./redact-check.mjs";
 import { findMatches } from "./redact-match.mjs";
 import {
   buildFixture,
@@ -82,6 +88,145 @@ test("scanRaw searches a JPEG's bytes, where its EXIF lives", () => {
     new TextEncoder().encode(`\xff\xd8 Exif Artist ${STUDENT.last} \xff\xd9`)
   );
   assert.deepEqual(rawHits(scanRaw(jpeg), terms), ["quillfeather"]);
+});
+
+/** The bytes of `text`, one a character. */
+const bytesOf = (text) => [...new TextEncoder().encode(text)];
+/** A JPEG marker segment: `marker`, its length, and `payload`. */
+const segment = (marker, payload) => [
+  0xff,
+  marker,
+  Math.floor((payload.length + 2) / 256),
+  (payload.length + 2) % 256,
+  ...payload,
+];
+/** A JPEG of `segments`, then a start of scan and its compressed `data`. */
+const jpegOf = (segments, data) =>
+  streamPdf(
+    "/Subtype /Image /Width 1 /Height 1 /Filter /DCTDecode",
+    new Uint8Array([
+      0xff,
+      0xd8,
+      ...segments.flat(),
+      ...segment(0xda, [1, 1, 0, 0, 63, 0]),
+      ...data,
+      0xff,
+      0xd9,
+    ])
+  );
+
+test("scanRaw searches a JPEG's segments, not its compressed image, whose bytes spell words by chance", () => {
+  const chance = bytesOf(`${STUDENT.first} aae@su.on`);
+  const photo = scanRaw(jpegOf([], chance));
+  assert.deepEqual(rawHits(photo, terms), []);
+  assert.deepEqual(photo.problems, []);
+  const exif = scanRaw(
+    jpegOf([segment(0xe1, bytesOf(`Exif\0\0Artist ${STUDENT.last}`))], chance)
+  );
+  assert.deepEqual(rawHits(exif, terms), ["quillfeather"]);
+  assert.deepEqual(exif.problems, ["image 1: JPEG metadata"]);
+  const fax = streamPdf(
+    "/Subtype /Image /Width 8 /Height 1 /Filter /CCITTFaxDecode",
+    new Uint8Array(chance)
+  );
+  assert.deepEqual(rawHits(scanRaw(fax), terms), []);
+});
+
+/** The raw hits of a one-stream file whose stream holds `content`. */
+const contentHits = (content) =>
+  rawHits(scanRaw(streamPdf("", new TextEncoder().encode(content))), terms);
+
+test("scanRaw reads the text a stream shows as a reader sees it, a piece of a longer word only as that word", () => {
+  for (const content of [
+    "BT [(Otto)-15(lines)] TJ ET",
+    "BT (Ottoline) Tj /F2 9 Tf (s) Tj ET",
+    "BT [(The bench)-15(mark)] TJ ET",
+  ]) {
+    assert.deepEqual(contentHits(content), [], content);
+  }
+  for (const content of [
+    "BT [(Ottoline)-300(wrote)] TJ ET",
+    "BT (Ottoline) Tj 10 0 Td (s) Tj ET",
+    "BT (Ottoline) Tj ET BT (s) Tj ET",
+    "BT (x) Tj T* (Ottoline) ' ET",
+    "/Span << /ActualText (Ottoline) >> BDC BT (s) Tj ET EMC",
+    "[(Ottoline",
+  ]) {
+    assert.deepEqual(contentHits(content), ["ottoline"], content);
+  }
+});
+
+test("scanRaw records what each object points to, but its parent", () => {
+  const { objects } = scanRaw(
+    objectsPdf(
+      "<< /Type /Pages /Kids [2 0 R] >>",
+      "<< /Type /Page /Parent 1 0 R /Resources 3 0 R /Contents [4 0 R 5 0 R] >>"
+    )
+  );
+  assert.deepEqual(
+    objects.map((entry) => [...entry.refs]),
+    [["2"], ["3", "4", "5"]]
+  );
+});
+
+test("pagesHolding gives each object the pages that reach it, and none to an object no page reaches", () => {
+  const objects = [
+    { num: "1", refs: new Set(["2", "3"]) },
+    { num: "2", refs: new Set(["5"]) },
+    { num: "3", refs: new Set(["5", "6"]) },
+    { num: "5", refs: new Set() },
+    { num: "6", refs: new Set(["7", "3"]) },
+  ];
+  const holding = pagesHolding(objects, ["2", "3"]);
+  assert.deepEqual(Object.fromEntries(holding), {
+    2: [1],
+    3: [2],
+    5: [1, 2],
+    6: [2],
+    7: [2],
+  });
+  assert.equal(holding.get("1"), undefined);
+});
+
+test("checkPdf puts a hit in the file's bytes on the page that holds it, and on page 0 when none does", async () => {
+  const pdf = new mupdf.PDFDocument();
+  const font = pdf.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const text = "BT /F1 12 Tf 72 700 Td (Sprint notes) Tj ET";
+  pdf.insertPage(
+    -1,
+    pdf.addPage([0, 0, 612, 792], 0, { Font: { F1: font } }, text)
+  );
+  const image = pdf.addObject({
+    Note: pdf.newString(STUDENT.first),
+    Type: "XObject",
+  });
+  pdf.insertPage(
+    -1,
+    pdf.addPage(
+      [0, 0, 612, 792],
+      0,
+      { Font: { F1: font }, Hidden: image },
+      text
+    )
+  );
+  pdf.getTrailer().get("Root").put("Note", pdf.newString(STUDENT.last));
+  const { hits } = await checkPdf({
+    bytes: pdf.saveToBuffer("").asUint8Array().slice(),
+    dictionary,
+    documentOptions,
+    ocrImage: noText,
+    pdfjs,
+    terms,
+  });
+  assert.deepEqual(
+    hits
+      .map(({ page, where, word }) => [page, where, word])
+      .sort((x, y) => x[0] - y[0]),
+    [
+      [0, "file", "quillfeather"],
+      [2, "file", "ottoline"],
+    ]
+  );
 });
 
 test("rawHits does not count a roster ID inside a decimal number", () => {

@@ -34,7 +34,7 @@ import {
 } from "../../../lib/tools/redact-roster.mjs";
 import {
   analyzeFile,
-  finishFile,
+  finishReviewed,
   foundBoxes,
   MAX_ROUNDS,
   planFile,
@@ -81,7 +81,7 @@ let keepText = $state.raw("");
 /**
  * The PDFs: `{ id, file, state, analysis, review, error, result, redacted }`.
  * `state` is "added", "reading", "read", or "failed"; `result` is
- * finishFile's, and `redacted` the name a clean file ships under.
+ * finishReviewed's, and `redacted` the name a clean file ships under.
  */
 let files = $state.raw([]);
 let skipped = $state.raw([]);
@@ -400,10 +400,10 @@ async function redactAll() {
     let result;
     try {
       // biome-ignore lint/performance/noAwaitInLoops: one file at a time, through the same OCR workers.
-      result = await finishFile(
+      result = await finishReviewed(
         services,
         entry.analysis,
-        planFile(entry.analysis, entry.review),
+        entry.review,
         words,
         engines.dictionary,
         finishProgress(mine, entry, i + 1, pending.length)
@@ -414,6 +414,8 @@ async function redactAll() {
         hits: [],
         leftovers: [],
         problems: [],
+        rebuilt: [],
+        review: entry.review,
         stopped: error.message,
         unreachable: [],
       };
@@ -424,11 +426,15 @@ async function redactAll() {
         redacted: result.bytes
           ? redactedName(
               () => crypto.randomUUID(),
-              textSource(entry.analysis, entry.review)
+              textSource(entry.analysis, result.review)
             )
           : null,
         result,
+        review: result.review,
       });
+      if (result.review !== entry.review) {
+        refreshPreview(entry.id);
+      }
     }
   }
   if (mine === run) {
@@ -675,6 +681,9 @@ const shipped = $derived(
                 {finishText.clean}: {entry.redacted}
               {:else}
                 <strong>{finishText.blocked}</strong>
+              {/if}
+              {#if entry.result?.rebuilt.length > 0}
+                ({finishText.rebuilt(entry.result.rebuilt)})
               {/if}
             </span>
             {#if entry.result && !entry.result.bytes}
