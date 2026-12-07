@@ -140,9 +140,12 @@ test("scanRaw searches a JPEG's segments, not its compressed image, whose bytes 
   assert.deepEqual(fax(""), ["aae@su.on", "ottoline"]);
 });
 
+/** The raw scan of a one-stream file whose stream holds `content`. */
+const contentScan = (content) =>
+  scanRaw(streamPdf("", new TextEncoder().encode(content)));
 /** The raw hits of a one-stream file whose stream holds `content`. */
 const contentHits = (content, words = terms) =>
-  rawHits(scanRaw(streamPdf("", new TextEncoder().encode(content))), words);
+  rawHits(contentScan(content), words);
 
 test("scanRaw reads the text a stream shows as a reader sees it, a piece of a longer word only as that word", () => {
   const mark = buildTerms([], "Mark");
@@ -186,6 +189,28 @@ test("scanRaw reads no inline image's data and no stray bracket as syntax, so th
   ]) {
     assert.deepEqual(contentHits(content), ["ottoline"], content);
   }
+});
+
+test("scanRaw ends an inline image at its first EI, and reads on, as a problem, past an ID with no end or a '<' that opens no string", () => {
+  const name = "<4F74746F6C696E65>";
+  const read = (content) => {
+    const scan = contentScan(content);
+    return [rawHits(scan, terms), scan.problems.map((p) => p.problem)];
+  };
+  const fine = [["ottoline"], []];
+  const unreadable = ["stream 1: unreadable syntax"];
+  assert.deepEqual(read(`BI /W 2 /H 1 ID \x01xEI ${name} Tj`), fine);
+  assert.deepEqual(read(`ID ${name} Tj ET BT (Ott\\157line) Tj`), fine);
+  assert.deepEqual(
+    read(`BI /W 1 /H 1 ID \x01 EI %\x02 EI Q BT (${STUDENT.id}.5) Tj ET`),
+    [[STUDENT.id], []]
+  );
+  assert.deepEqual(read(`% ${name} Tj`), fine);
+  assert.deepEqual(read(`BI /W 2 /H 1 ID \x01\x02 ${name} Tj`), [
+    ["ottoline"],
+    unreadable,
+  ]);
+  assert.deepEqual(read("BT <4F74746F6C696E65x> Tj ET"), [[], unreadable]);
 });
 
 test("scanRaw records what each object points to, but its parent", () => {
@@ -377,6 +402,48 @@ test("checkPdf reads every painted image's pixels", async () => {
   assert.deepEqual(hits, [
     { kind: "name", page: 1, where: "image", word: "ottoline" },
   ]);
+});
+
+test("checkPdf reads an image once, and counts what it holds on every page that paints it", async () => {
+  const source = new mupdf.PDFDocument();
+  const pixmap = new mupdf.Pixmap(
+    mupdf.ColorSpace.DeviceGray,
+    [0, 0, 16, 16],
+    false
+  );
+  pixmap.clear(200);
+  const image = source.addImage(new mupdf.Image(pixmap));
+  for (const page of [1, 2]) {
+    source.insertPage(
+      -1,
+      source.addPage(
+        [0, 0, 200, 200],
+        0,
+        { XObject: { Im0: image } },
+        `q ${page * 16} 0 0 16 0 0 cm /Im0 Do Q`
+      )
+    );
+  }
+  let reads = 0;
+  const { hits } = await checkPdf({
+    bytes: source.saveToBuffer("").asUint8Array().slice(),
+    dictionary,
+    documentOptions,
+    ocrImage: () => {
+      reads += 1;
+      return Promise.resolve(`Drawn by ${STUDENT.first}`);
+    },
+    pdfjs,
+    terms,
+  });
+  assert.equal(reads, 1);
+  assert.deepEqual(
+    hits.map(({ page, where }) => [page, where]),
+    [
+      [1, "image"],
+      [2, "image"],
+    ]
+  );
 });
 
 test("checkPdf reads an image a tiling pattern paints, and counts it painted", async () => {

@@ -164,7 +164,7 @@ export const finishText = {
   changesTitle: "What else changes",
   clean: "Passed the check",
   lead: (rounds) =>
-    `The tool removes every match and every drawn box, reads the result again by text and by OCR, and removes anything it still finds, up to ${plural(rounds, "round")}. Then a second PDF reader checks the finished file on its own. When the check fails only on pages not yet rebuilt, the tool rebuilds them as text, which drops their images, and redacts and checks the file again. Only a file that passes goes in the ZIP.`,
+    `The tool removes every match and every drawn box, reads the result again by text and by OCR, and removes anything it still finds, up to ${plural(rounds, "round")}. Then a second PDF reader checks the finished file on its own. When only pages not yet rebuilt fail, the tool rebuilds them as text, which drops their images, and redacts and checks the file again. Only a file that passes goes in the ZIP.`,
   mapping: "Download the mapping (CSV)",
   mappingFile: "redacted-pdfs-mapping.csv",
   mappingWarning:

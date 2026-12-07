@@ -268,10 +268,10 @@ const JOINS = new Set(["Tj", "TJ"]);
 const WORD_GAP = 200;
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)$/u;
 const REGULAR = /[^\s()<>[\]{}/%]/u;
-/** A hex string: hex digits and white space only. A `<` before anything else is no string. */
+/** A hex string: hex digits and white space only. A `<` before anything else is unreadable. */
 const HEX_STRING = /<[\s0-9a-f]*>/iuy;
-/** The end of an inline image's data: white space, then EI as a keyword. */
-const INLINE_END = /\sEI(?=[\s()<>[\]{}/%]|$)/gu;
+/** The end of an inline image's data: the first EI before a delimiter. */
+const INLINE_END = /EI(?=[\s()<>[\]{}/%]|$)/gu;
 
 /** Whether an operand, or an item of an array, is a string token. */
 const isString = (item) => item?.type === "string";
@@ -299,21 +299,21 @@ function regularEnd(text, i) {
 /**
  * The token of a decoded stream at `i` and where the next one may start:
  * a string, decoded, with where it starts and ends; a number; an operator;
- * a bracket of an array or a dictionary; or none, for a comment, a name, or
- * white space.
+ * a bracket of an array or a dictionary; "unreadable", for a `<` that
+ * opens no string; or none, for a name or any other byte. A `%` opens no
+ * comment here, so no string after one goes undecoded.
  */
 function tokenAt(text, i) {
   const char = text[i];
   const pair = text.slice(i, i + 2);
-  if (char === "%") {
-    const eol = text.slice(i).search(EOL);
-    return { next: eol === -1 ? text.length : i + eol, token: null };
-  }
   if (pair === "<<" || pair === ">>") {
     return { next: i + 2, token: { type: pair } };
   }
   HEX_STRING.lastIndex = i;
-  if (char === "(" || (char === "<" && HEX_STRING.test(text))) {
+  if (char === "<" && !HEX_STRING.test(text)) {
+    return { next: i + 1, token: { type: "unreadable" } };
+  }
+  if (char === "(" || char === "<") {
     const string = char === "(" ? literalString(text, i) : hexString(text, i);
     const value = stringText(string.value);
     return {
@@ -337,26 +337,41 @@ function tokenAt(text, i) {
     : { next, token: { type: "operator", value } };
 }
 
-/** Where the EI after an inline image's data, which starts at `from`, starts. */
+/** Where the EI after an inline image's data, which starts at `from`, starts, or -1. */
 function inlineDataEnd(text, from) {
   INLINE_END.lastIndex = from;
-  const end = INLINE_END.exec(text);
-  return end ? end.index + 1 : text.length;
+  return INLINE_END.exec(text)?.index ?? -1;
 }
+
+const isOperator = (token, op) =>
+  token?.type === "operator" && token.value === op;
 
 /**
  * The tokens of a decoded stream, as `tokenAt` reads them. An inline
- * image's data, after ID, is pixels, so none of it is read as a token.
+ * image's data, from the ID after a BI to its EI, is pixels, so none of it
+ * is read as a token; an ID no EI ends is "unreadable", and the bytes after
+ * it are read on.
  */
 function* contentTokens(text) {
   let i = 0;
+  let image = false;
   while (i < text.length) {
     const { next, token } = tokenAt(text, i);
     if (token) {
       yield token;
     }
-    const data = token?.type === "operator" && token.value === "ID";
-    i = data ? inlineDataEnd(text, next) : next;
+    i = next;
+    if (isOperator(token, "BI")) {
+      image = true;
+    } else if (image && isOperator(token, "ID")) {
+      image = false;
+      const end = inlineDataEnd(text, next);
+      if (end === -1) {
+        yield { type: "unreadable" };
+      } else {
+        i = end;
+      }
+    }
   }
 }
 
@@ -435,7 +450,8 @@ function withoutSpans(text, spans) {
  * the strings in `runs`. A piece of a longer word then counts only as that
  * word: a page showing "benchmark" drawn in two pieces does not show
  * "mark". Every string is in `runs` or `strings`, and every byte the
- * stream shows no text with stays in `syntax`, so none goes unsearched.
+ * stream shows no text with stays in `syntax`, so none goes unsearched;
+ * `unreadable` says a part could not be read as syntax.
  */
 function readContent(text) {
   const state = {
@@ -447,8 +463,11 @@ function readContent(text) {
     shown: [],
     strings: [],
   };
+  let unreadable = false;
   for (const token of contentTokens(text)) {
-    if (token.type === "<<" || token.type === ">>") {
+    if (token.type === "unreadable") {
+      unreadable = true;
+    } else if (token.type === "<<" || token.type === ">>") {
       state.depth = Math.max(0, state.depth + (token.type === "<<" ? 1 : -1));
     } else if (state.depth === 0) {
       takeOutside(state, token);
@@ -464,6 +483,7 @@ function readContent(text) {
     runs: state.runs,
     strings: state.strings,
     syntax: withoutSpans(text, state.shown),
+    unreadable,
   };
 }
 
@@ -530,8 +550,8 @@ function streamData(bytes, text, dict, dataStart) {
  * they are: a JPEG's segments, where EXIF and XMP live (`readJpeg`), and
  * the whole of a JPEG 2000 or JBIG2 image, which can carry boxes or
  * segments of text. A fax image's bytes are all pixels, so none are; a
- * stream that is no image is searched whole. A JPEG holding more than its
- * image is a problem.
+ * fax stream that is no image is searched whole. A JPEG holding more than
+ * its image is a problem.
  */
 function scanImageBytes(scan, entry, { data, filter, isImage }) {
   if (filter === "DCTDecode") {
@@ -588,9 +608,15 @@ function scanStream(scan, entry, dict, data) {
     if (XML.test(dict)) {
       entry.strings.push(content, ...readSyntax(content, 0, false).strings);
     } else {
-      const { runs, strings, syntax } = readContent(content);
+      const { runs, strings, syntax, unreadable } = readContent(content);
       entry.texts.push(withoutNames(syntax));
       entry.strings.push(...runs, ...strings);
+      if (unreadable) {
+        scan.problems.push({
+          num,
+          problem: `stream ${num}: unreadable syntax`,
+        });
+      }
     }
   }
 }
@@ -600,7 +626,7 @@ function scanStream(scan, entry, dict, data) {
  * `objects` is `{ num, refs, strings, texts }`: `refs`, the objects its
  * dictionary points to (`refsIn`); `texts`, its dictionary, its stream
  * decoded but for image pixels, font programs, and XML, with the strings
- * taken out (`readContent`), and the bytes of a compressed image that can
+ * it shows taken out (`readContent`), and the bytes of a compressed image that can
  * hold text (`scanImageBytes`); `strings`, every string in those,
  * decoded, the text a stream shows joined as a reader sees it, and an XML
  * stream whole. `strings` and `texts` hold every object's together;
@@ -937,10 +963,25 @@ async function documentProblems(pdf, record) {
   return problems;
 }
 
+/** What OCR reads in each view of `image` (`imageViews`), or null when its pixels cannot be read. */
+async function imageTexts(ocrImage, image) {
+  const views = imageViews(image);
+  if (!views) {
+    return null;
+  }
+  const texts = [];
+  for (const view of views) {
+    // biome-ignore lint/performance/noAwaitInLoops: one view at a time, as with the images.
+    texts.push(await ocrImage(view));
+  }
+  return texts;
+}
+
 /**
  * Checks one page: its annotations, marked content that keeps its
  * properties (alternate or actual text a reader never shows), its text, and
- * the pixels of each image it paints that `state.read` has not seen.
+ * the pixels of each image it paints. OCR reads an image once
+ * (`state.read`), and what it reads counts on every page that paints it.
  * Records painted image objects in `state.painted`, by size, for the
  * unpainted-image count. pdf.js lists the marked content of a page, its
  * forms, and its tiling patterns (`operatorsIn`), but not a marked point's
@@ -975,16 +1016,15 @@ async function checkPage(pdfjs, pdf, number, state) {
       state.painted.set(size, (state.painted.get(size) ?? new Set()).add(key));
     }
     if (!state.read.has(key)) {
-      state.read.add(key);
-      const views = imageViews(image);
-      if (!views) {
-        state.problems.push({ page: number, problem: "unreadable image" });
-        continue;
-      }
-      for (const view of views) {
-        // biome-ignore lint/performance/noAwaitInLoops: one view at a time, as with the images.
-        state.record(number, "image", await state.ocrImage(view));
-      }
+      state.read.set(key, await imageTexts(state.ocrImage, image));
+    }
+    const texts = state.read.get(key);
+    if (!texts) {
+      state.problems.push({ page: number, problem: "unreadable image" });
+      continue;
+    }
+    for (const text of texts) {
+      state.record(number, "image", text);
     }
   }
   page.cleanup();
@@ -1042,7 +1082,7 @@ export async function checkPdf({
       painted: new Map(),
       problems,
       pageObjects,
-      read: new Set(),
+      read: new Map(),
       record,
     };
     for (let number = 1; number <= pdf.numPages; number += 1) {
