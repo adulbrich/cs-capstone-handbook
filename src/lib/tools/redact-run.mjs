@@ -32,6 +32,9 @@ export const MAX_ROUNDS = 3;
 const overlaps = (a, b) =>
   a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
+/** Whether a box is at least as wide as it is tall, as level text's is. */
+const isLevel = ([x0, y0, x1, y1]) => x1 - x0 >= y1 - y0;
+
 /**
  * A page's own text, its matches, the boxes over them (`boxes` over the
  * level matches, `sideways` over the rest, `isSideways`), and the text it
@@ -54,9 +57,10 @@ async function readText(mu, key, index, terms, dictionary) {
 /**
  * A page drawn at OCR_DPI and read by OCR, as `ocrBoxes` gives each
  * reading: the boxes and matches of every reading, and the first
- * reading's lines, each word also marked where the band of another
- * reading's match lies over it (`markWords`), so a padded box does not
- * take the line above or below.
+ * reading's lines, each word also marked where another reading's match
+ * lies over it (`markWords`): a level match's band, so a padded box does
+ * not take the line above or below, and any other match's whole box, as
+ * a band across it would miss its ends.
  */
 async function readImage({ mu, ocr }, key, index, terms, dictionary) {
   const rendered = await mu.render(key, index, OCR_DPI);
@@ -64,9 +68,14 @@ async function readImage({ mu, ocr }, key, index, terms, dictionary) {
     ocrBoxes(lines, terms, dictionary, pixelsToPage(rendered), PAD)
   );
   const more = others.flatMap((reading) => reading.boxes);
+  const level = more.filter(isLevel);
   return {
     boxes: [...first.boxes, ...more],
-    lines: markWords(first.lines, more, []),
+    lines: markWords(
+      first.lines,
+      level,
+      more.filter((box) => !level.includes(box))
+    ),
     matches: [...first.matches, ...others.flatMap((r) => r.matches)],
   };
 }
@@ -81,6 +90,7 @@ async function analyzePage(services, key, index, terms, dictionary) {
     lines: image.lines,
     matches: [...text.matches, ...image.matches],
     ocrBoxes: image.boxes,
+    ownText: text.read.text.trim() !== "",
     scanned: isScannedPage(text.read),
     sidewaysBoxes: text.sideways,
     textBoxes: text.boxes,
@@ -90,7 +100,8 @@ async function analyzePage(services, key, index, terms, dictionary) {
 
 /**
  * Reads one file: `{ normalized, pages }`, the normalized bytes every later
- * step works on, and per page its `bounds`, whether it is `scanned`, the
+ * step works on, and per page its `bounds`, whether it is `scanned` and
+ * whether it has `ownText`, any text of its own, the
  * `textBoxes` over level matches in its own text and the `sidewaysBoxes`
  * over the rest, the `keptText` they leave, the `ocrBoxes` over matches
  * OCR read, the OCR `lines` with each word marked, the `matches`, and

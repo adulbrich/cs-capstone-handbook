@@ -84,12 +84,11 @@ export function blockReasons(result) {
 /**
  * How an analyzed file was read, by its review: "ocr" when only OCR read
  * every page, "pdf" when it read none, and "mixed". Only OCR reads a page
- * the review rebuilds as text, and a scan kept as an image, whose names
- * OCR alone finds.
+ * the review rebuilds as text, and a page with no text of its own.
  */
 export function textSource(analysis, review) {
   const ocr = review.filter(
-    (page, index) => page.rebuild || analysis.pages[index].scanned
+    (page, index) => page.rebuild || !analysis.pages[index].ownText
   ).length;
   if (ocr === 0) {
     return "pdf";
@@ -106,7 +105,7 @@ export const redactedName = (randomUUID, source) =>
 
 /**
  * The mapping CSV: each original file name beside the name it ships under
- * and where its text comes from (`textSource`).
+ * and how it was read (`textSource`).
  */
 export const mappingCsv = (entries) =>
   toCsv([

@@ -151,7 +151,7 @@ test("analyzeFile reads each page's text and OCR and tells a scan from a page of
     [3, 4],
     [4, 4],
   ]);
-  assert.ok(text.pages.every((page) => !page.scanned));
+  assert.ok(text.pages.every((page) => !page.scanned && page.ownText));
   assert.ok(text.pages[0].textBoxes.length > 0);
   assert.ok(text.pages[0].matches.some((m) => m.kind === "email"));
   const scan = await analyzeFile(
@@ -161,6 +161,11 @@ test("analyzeFile reads each page's text and OCR and tells a scan from a page of
     dictionary
   );
   assert.ok(scan.pages.every((page) => page.scanned));
+  assert.deepEqual(
+    scan.pages.map((page) => page.ownText),
+    [true, false],
+    "the hidden layer is text of its own"
+  );
   assert.deepEqual(
     scan.pages[1].lines[0].map((w) => [w.text, w.redact]),
     [
@@ -400,6 +405,29 @@ test("finishFile keeps the line under a name only the second OCR reading finds",
   const { text } = readPage(mupdf, openPdf(mupdf, result.bytes), 1);
   assert.ok(text.includes("gauge"), "the line below");
   assert.ok(!text.includes("Xqzzrv"), "the word under the second's match");
+});
+
+test("analyzeFile marks every piece under a vertical name only the second OCR reading finds", async () => {
+  const at = (text, y0) => ({
+    bbox: { x0: 700, x1: 760, y0, y1: y0 + 60 },
+    text,
+  });
+  const upright = { bbox: { x0: 700, x1: 760, y0: 300, y1: 780 } };
+  const run = services(
+    ocrSays(
+      [[at("Xq", 300)], [at("zz", 510)], [at("rv", 720)]],
+      [[{ ...upright, text: STUDENT.first }]]
+    )
+  );
+  const analysis = await analyzeFile(run, scanned, terms, dictionary);
+  assert.deepEqual(
+    analysis.pages[1].lines.flat().map((w) => [w.text, w.redact]),
+    [
+      ["Xq", true],
+      ["zz", true],
+      ["rv", true],
+    ]
+  );
 });
 
 test("finishFile redacts again what reading the result back finds", async () => {

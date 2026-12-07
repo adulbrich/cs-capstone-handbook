@@ -194,7 +194,7 @@ export const finishText = {
       ? `${plural(clean, "PDF")} passed, ${blocked} blocked`
       : `${plural(clean, "PDF")} passed`,
   textColumn:
-    "The mapping's text column says how each file was read: pdf, through its own text; ocr, every page a scan or rebuilt as text, so only OCR found its names, and its name ends in -ocr; or mixed.",
+    "The mapping's text column says how each file was read: pdf, through its own text; ocr, every page rebuilt from OCR or with no text of its own, and its name ends in -ocr; or mixed.",
   title: "Redact, check, and download",
   waiting: "Redact the files, then download.",
   zip: (n) => `Download ${plural(n, "redacted PDF")} (ZIP)`,
