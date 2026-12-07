@@ -37,13 +37,17 @@ function canvasOf({ width, height, rgba }) {
 }
 
 /**
- * Starts Tesseract. `readings(png)` reads a rendered page's PNG bytes once
- * in each of MODES, each reading its lines of words, the automatic
- * layout's first; `text(view)` reads an RGBA view's text in each, joined,
- * for the check.
+ * How many pages OCR reads at once. A lane is one worker per mode, each a
+ * core while it reads, and OCR is nearly all of a file's time, so the
+ * lanes take every core but two, which the page and MuPDF keep, up to
+ * three lanes.
  */
-export async function startOcr(assets) {
-  const workers = await Promise.all(
+export const ocrLanes = (cores = 1) =>
+  Math.min(3, Math.max(1, Math.floor((cores - 2) / MODES.length)));
+
+/** One worker per mode of MODES, in order. */
+const startLane = (assets) =>
+  Promise.all(
     MODES.map(async (mode) => {
       const worker = await createWorker("eng", OEM.LSTM_ONLY, {
         cacheMethod: "none",
@@ -56,24 +60,60 @@ export async function startOcr(assets) {
       return worker;
     })
   );
+
+/**
+ * Starts Tesseract in `lanes` lanes. `readings(png)` reads a rendered
+ * page's PNG bytes once in each of MODES, each reading its lines of words,
+ * the automatic layout's first; `text(view)` reads an RGBA view's text in
+ * each, joined, for the check. Each takes the next free lane, and every
+ * lane reads alike, so a page reads the same in any of them.
+ */
+export async function startOcr(assets, lanes = 1) {
+  const free = await Promise.all(
+    Array.from({ length: lanes }, () => startLane(assets))
+  );
+  const waiting = [];
+  const using = async (read) => {
+    const lane =
+      free.pop() ?? (await new Promise((resolve) => waiting.push(resolve)));
+    try {
+      return await read(lane);
+    } finally {
+      const next = waiting.shift();
+      if (next) {
+        next(lane);
+      } else {
+        free.push(lane);
+      }
+    }
+  };
   return {
+    lanes,
     readings(png) {
       const image = new Blob([png], { type: "image/png" });
-      return Promise.all(
-        workers.map(async (worker) => {
-          const { data } = await worker.recognize(image, {}, { blocks: true });
-          return linesOf(data);
-        })
-      );
-    },
-    async text(view) {
-      const canvas = canvasOf(view);
-      const texts = await Promise.all(
-        workers.map(
-          async (worker) => (await worker.recognize(canvas)).data.text
+      return using((workers) =>
+        Promise.all(
+          workers.map(async (worker) => {
+            const { data } = await worker.recognize(
+              image,
+              {},
+              { blocks: true }
+            );
+            return linesOf(data);
+          })
         )
       );
-      return texts.join("\n");
+    },
+    text(view) {
+      const canvas = canvasOf(view);
+      return using(async (workers) => {
+        const texts = await Promise.all(
+          workers.map(
+            async (worker) => (await worker.recognize(canvas)).data.text
+          )
+        );
+        return texts.join("\n");
+      });
     },
   };
 }

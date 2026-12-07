@@ -224,10 +224,10 @@ async function readOne(entry, services, words, at) {
 }
 
 /** The progress callback for file `n` of `of` in the reading run `mine`. */
-const readProgress = (mine, entry, n, of) => (done, pages) => {
+const readProgress = (mine, entry, n, of) => (index, pages) => {
   if (mine === run) {
     progress = filesText.progress({
-      at: Math.min(done + 1, pages),
+      at: Math.min(index + 1, pages),
       file: entry.file.name,
       n,
       of,
@@ -374,6 +374,13 @@ function changePage(id, index, patch) {
   refreshPreview(id);
 }
 
+/** The progress callback for file `n` of `of` in the redacting run `mine`. */
+const finishProgress = (mine, entry, n, of) => (step) => {
+  if (mine === run) {
+    progress = finishText.progress({ ...step, file: entry.file.name, n, of });
+  }
+};
+
 async function redactAll() {
   run += 1;
   const mine = run;
@@ -398,7 +405,8 @@ async function redactAll() {
         entry.analysis,
         planFile(entry.analysis, entry.review),
         words,
-        engines.dictionary
+        engines.dictionary,
+        finishProgress(mine, entry, i + 1, pending.length)
       );
     } catch (error) {
       result = {

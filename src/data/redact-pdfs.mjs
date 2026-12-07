@@ -165,8 +165,15 @@ export const finishText = {
   mappingWarning:
     "The mapping pairs each original file name with its new name, and an original name can be a student's. Keep it with the roster; share only the ZIP.",
   pending: "Not redacted yet",
-  progress: ({ file, n, of }) =>
-    `Redacting and checking ${file}, file ${n} of ${of}.`,
+  progress: ({ checking, file, n, of, page: number, pages, round }) => {
+    const lead = `Redacting and checking ${file}, file ${n} of ${of}`;
+    if (checking) {
+      return `${lead}: checking the result.`;
+    }
+    return number
+      ? `${lead}: round ${round}, page ${number} of ${pages}.`
+      : `${lead}.`;
+  },
   reason: (item, rounds) => {
     if (item.reason === "leftover") {
       return `Page ${item.page}: a match, or a piece of one, was still there after ${plural(rounds, "round")}.`;

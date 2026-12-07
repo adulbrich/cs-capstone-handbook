@@ -129,6 +129,33 @@ function allText(bytes) {
   ).join("\n");
 }
 
+/**
+ * `ocrSays()` read `lanes` pages at once, each reading held a few
+ * milliseconds so reads overlap; `most` is the most under way at once.
+ * `fail` rejects the reading with that call number.
+ */
+function ocrLanes(lanes, fail = 0) {
+  const ocr = {
+    calls: 0,
+    lanes,
+    most: 0,
+    now: 0,
+    async readings() {
+      ocr.calls += 1;
+      const call = ocr.calls;
+      ocr.now += 1;
+      ocr.most = Math.max(ocr.most, ocr.now);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      ocr.now -= 1;
+      if (call === fail) {
+        throw new Error("OCR failed");
+      }
+      return [[], []];
+    },
+  };
+  return ocr;
+}
+
 const fixture = buildFixture(mupdf);
 const scanned = buildScanned(mupdf);
 
@@ -192,6 +219,45 @@ test("analyzeFile counts a page's text as its own only when it holds a letter or
     analysis.pages.map((page) => page.ownText),
     [false, true]
   );
+});
+
+test("analyzeFile reads `ocr.lanes` pages at once, with the same result in page order", async () => {
+  const one = await analyzeFile(services(), fixture, terms, dictionary);
+  const ocr = ocrLanes(3);
+  const started = [];
+  const three = await analyzeFile(
+    services(ocr),
+    fixture,
+    terms,
+    dictionary,
+    (index, total) => started.push([index, total])
+  );
+  assert.equal(ocr.most, 3);
+  const plain = (analysis) =>
+    analysis.pages.map((page) => [page.matches, page.scanned]);
+  assert.deepEqual(plain(three), plain(one));
+  const count = one.pages.length;
+  assert.deepEqual(started, [
+    ...Array.from({ length: count }, (_, i) => [i, count]),
+    [count, count],
+  ]);
+});
+
+test("analyzeFile rejects with a page's OCR error once the pages under way end, and closes the file", async () => {
+  const ocr = ocrLanes(2, 1);
+  const run = services(ocr);
+  const { close } = run.mu;
+  let underWay = -1;
+  run.mu.close = (key) => {
+    underWay = ocr.now;
+    return close(key);
+  };
+  await assert.rejects(
+    analyzeFile(run, fixture, terms, dictionary),
+    /OCR failed/u
+  );
+  assert.equal(underWay, 0);
+  assert.equal(ocr.calls, 2, "no page starts after the failure");
 });
 
 test("analyzeFile rejects a file the engine cannot open", async () => {
@@ -527,6 +593,24 @@ test("finishFile redacts again what reading the result back finds", async () => 
     ({ boxes, whole = [] }) => boxes.length + whole.length > 0
   ).length;
   assert.equal(ocr.calls - before, 2 * boxed, "pages with boxes, each round");
+});
+
+test("finishFile reports each page it reads back, each round, then the check, and gives the same file in lanes", async () => {
+  const run = services();
+  const analysis = await analyzeFile(run, fixture, terms, dictionary);
+  const plan = planFile(analysis);
+  plan[0] = { boxes: [[0, 0, 1, 1]] };
+  const steps = [];
+  const result = await finishFile(run, analysis, plan, terms, dictionary, (s) =>
+    steps.push(s)
+  );
+  const pages = analysis.pages.length;
+  const round = (r) =>
+    Array.from({ length: pages }, (_, i) => ({ page: i + 1, pages, round: r }));
+  assert.deepEqual(steps, [...round(1), ...round(2), { checking: true }]);
+  const lanes = services(ocrLanes(3));
+  const again = await finishFile(lanes, analysis, plan, terms, dictionary);
+  assert.deepEqual(again.bytes, result.bytes);
 });
 
 test("finishFile removes whole a name its band left pieces of, in a second round", async () => {

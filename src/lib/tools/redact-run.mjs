@@ -6,7 +6,8 @@
 // - `mu`: `normalize`, `open`, `read`, `render`, `close`, `redact`, as in
 //   the MuPDF worker (src/components/tools/redact/mupdf-client.js)
 // - `ocr.readings(png)`: a rendered page's OCR readings, each its lines of
-//   `{ text, bbox }` words, the first the one a rebuilt page writes
+//   `{ text, bbox }` words, the first the one a rebuilt page writes; and
+//   `ocr.lanes`, how many pages OCR reads at once (1 when absent)
 // - `check(bytes)`: `checkPdf`'s `{ hits, problems }` for the finished file
 
 import {
@@ -96,6 +97,40 @@ async function readImage({ mu, ocr }, key, index, terms, dictionary) {
   };
 }
 
+/**
+ * `task(index)` for each page index below `count`, `lanes` pages at a
+ * time, resolving to the results in page order; `started(index, count)`
+ * as each page starts. A page that fails starts no more, and its error
+ * rejects once every page under way has ended, so none is left reading a
+ * file its caller closes.
+ */
+async function eachPage(count, lanes, task, started) {
+  const results = [];
+  let next = 0;
+  let failure = null;
+  const lane = async () => {
+    while (next < count && !failure) {
+      const index = next;
+      next += 1;
+      started(index, count);
+      try {
+        // biome-ignore lint/performance/noAwaitInLoops: a lane reads one page at a time, so only `lanes` pages' renders and OCR are in memory at once.
+        results[index] = await task(index);
+      } catch (error) {
+        failure ??= { error };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(lanes, count) }, lane));
+  if (failure) {
+    throw failure.error;
+  }
+  return results;
+}
+
+/** How many pages OCR reads at once. */
+const lanesOf = (services) => services.ocr?.lanes ?? 1;
+
 /** One page's analysis, as `analyzeFile` describes it. */
 async function analyzePage(services, key, index, terms, dictionary) {
   const text = await readText(services.mu, key, index, terms, dictionary);
@@ -122,8 +157,8 @@ async function analyzePage(services, key, index, terms, dictionary) {
  * over the rest, the `keptText` they leave, the `ocrBoxes` over matches
  * OCR read, the OCR `lines` with each word marked, the `matches`, and
  * whether it draws `unreachableText` (`readPage`).
- * `progress(done, total)` follows the pages. Rejects with the engine's
- * error, its `code` a RedactError code, for a file that cannot be read.
+ * `progress(index, total)` as each page starts, `ocr.lanes` pages read at
+ * once, then `progress(total, total)`. Rejects with the engine's error, its `code` a RedactError code, for a file that cannot be read.
  */
 export async function analyzeFile(
   services,
@@ -136,20 +171,18 @@ export async function analyzeFile(
   const normalized = await mu.normalize(bytes);
   const key = crypto.randomUUID();
   const count = await mu.open(key, normalized);
-  const pages = [];
   try {
-    for (let index = 0; index < count; index += 1) {
-      progress(index, count);
-      pages.push(
-        // biome-ignore lint/performance/noAwaitInLoops: one page at a time, so one page's render and OCR are in memory at once.
-        await analyzePage(services, key, index, terms, dictionary)
-      );
-    }
+    const pages = await eachPage(
+      count,
+      lanesOf(services),
+      (index) => analyzePage(services, key, index, terms, dictionary),
+      progress
+    );
     progress(count, count);
+    return { normalized, pages };
   } finally {
     await mu.close(key);
   }
-  return { normalized, pages };
 }
 
 /**
@@ -261,32 +294,35 @@ async function leftovers(
   return [...text.boxes, ...text.sideways, ...image.boxes, ...missed];
 }
 
-/** Every page of `analysis`'s bare redaction by `plan`, read for leftovers. */
-async function readBack(services, analysis, plan, terms, dictionary) {
+/**
+ * Every page of `analysis`'s bare redaction by `plan`, read for
+ * leftovers, as `analyzeFile` reads pages; `started(index, count)` as
+ * each page starts.
+ */
+async function readBack(services, analysis, plan, terms, dictionary, started) {
   const bare = await services.mu.redact(analysis.normalized, plan, {
     blackBoxes: false,
   });
   const key = crypto.randomUUID();
   const count = await services.mu.open(key, bare);
-  const found = [];
   try {
-    for (let index = 0; index < count; index += 1) {
-      found.push(
-        // biome-ignore lint/performance/noAwaitInLoops: one page at a time, as in analyzeFile.
-        await leftovers(
+    return await eachPage(
+      count,
+      lanesOf(services),
+      (index) =>
+        leftovers(
           services,
           key,
           index,
           { page: analysis.pages[index], plan: plan[index] },
           terms,
           dictionary
-        )
-      );
-    }
+        ),
+      started
+    );
   } finally {
     await services.mu.close(key);
   }
-  return found;
 }
 
 /**
@@ -329,18 +365,34 @@ const unreachablePages = (analysis, plan) =>
  * only when the file is clean, and null otherwise; `hits` and `problems`
  * are the check's, `leftovers` the page numbers still holding a match, or a
  * piece of one, when the rounds ran out, and `unreachable` those of
- * `unreachablePages`.
+ * `unreachablePages`. `progress` follows the work: `{ page, pages,
+ * round }` as each page is read back, then `{ checking: true }`.
  */
-export async function finishFile(services, analysis, plan, terms, dictionary) {
+export async function finishFile(
+  services,
+  analysis,
+  plan,
+  terms,
+  dictionary,
+  progress = () => undefined
+) {
   let pages = plan;
   let found = [];
   for (let round = 1; round <= MAX_ROUNDS; round += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: each round redacts what the one before it found.
-    found = await readBack(services, analysis, pages, terms, dictionary);
+    found = await readBack(
+      services,
+      analysis,
+      pages,
+      terms,
+      dictionary,
+      (index, count) => progress({ page: index + 1, pages: count, round })
+    );
     if (found.every((boxes) => boxes.length === 0)) {
       const bytes = await services.mu.redact(analysis.normalized, pages, {
         blackBoxes: true,
       });
+      progress({ checking: true });
       const { hits, problems } = await services.check(bytes);
       const unreachable = unreachablePages(analysis, pages);
       const clean = hits.length + problems.length + unreachable.length === 0;
