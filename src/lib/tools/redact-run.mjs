@@ -47,9 +47,9 @@ const holdsMiddle = ([x0, y0, x1, y1], b) => {
 
 /**
  * Whether an OCR box is more than twice as tall as it is wide, as a name
- * stacked three letters high or set sideways is: a band across its middle
- * misses its ends. A short level name's padded box can be a little taller
- * than wide, and so can a name stacked two letters high.
+ * stacked three letters high, or a longer one set sideways, is: a band
+ * across its middle misses its ends. A short level name's padded box can
+ * be taller than wide too, and so can a name stacked two letters high.
  */
 const isTall = ([x0, y0, x1, y1]) => y1 - y0 > 2 * (x1 - x0);
 
@@ -76,9 +76,9 @@ async function readText(mu, key, index, terms, dictionary) {
  * A page drawn at OCR_DPI and read by OCR, as `ocrBoxes` gives each
  * reading: the boxes and matches of every reading, and the first
  * reading's lines, each word also marked where another reading's match
- * lies over it (`markWords`): its band or the word's middle, so a padded
- * box does not take the line above or below, or its whole box when it is
- * tall (`isTall`).
+ * lies over it (`markWords`, as `tight`): its band or the word's middle,
+ * so a padded box does not take the line above or below, or its whole box
+ * when it is tall (`isTall`).
  */
 async function readImage({ mu, ocr }, key, index, terms, dictionary) {
   const rendered = await mu.render(key, index, OCR_DPI);
@@ -88,11 +88,10 @@ async function readImage({ mu, ocr }, key, index, terms, dictionary) {
   const more = others.flatMap((reading) => reading.boxes);
   return {
     boxes: [...first.boxes, ...more],
-    lines: markWords(
-      first.lines,
-      more.filter((box) => !isTall(box)),
-      more.filter(isTall)
-    ),
+    lines: markWords(first.lines, {
+      tight: more.filter((box) => !isTall(box)),
+      whole: more.filter(isTall),
+    }),
     matches: [...first.matches, ...others.flatMap((r) => r.matches)],
   };
 }
@@ -154,21 +153,22 @@ export async function analyzeFile(
 }
 
 /**
- * `lines` with every word marked to redact that a found box's band
- * (`textBand`) overlaps or that holds its middle, as the lower letter of a
- * name stacked two high lies below the band, or that a box in `whole`
- * overlaps.
+ * `lines` with every word marked to redact that the band (`textBand`) of
+ * a box in `band` or `tight` overlaps, whose middle a box in `tight`
+ * holds, or that a box in `whole` overlaps. A `tight` box is OCR's, close
+ * around its letters, so a word whose middle it holds lies under it, as
+ * the lower letter of a name stacked two high lies below the band; a text
+ * match's box reaches from its font's ascender to its descender, over the
+ * empty space above a large name, where a smaller line can sit.
  */
-const markWords = (lines, found, whole) =>
+const markWords = (lines, { band = [], tight = [], whole = [] }) =>
   lines.map((words) =>
     words.map((word) => ({
       ...word,
       redact:
         word.redact ||
-        found.some(
-          (box) =>
-            overlaps(textBand(box), word.box) || holdsMiddle(box, word.box)
-        ) ||
+        [...band, ...tight].some((box) => overlaps(textBand(box), word.box)) ||
+        tight.some((box) => holdsMiddle(box, word.box)) ||
         whole.some((box) => overlaps(box, word.box)),
     }))
   );
@@ -180,7 +180,10 @@ const markWords = (lines, found, whole) =>
  * goes.
  */
 const rebuiltWords = (page, drawn) =>
-  markWords(page.lines, page.textBoxes, [...page.sidewaysBoxes, ...drawn]);
+  markWords(page.lines, {
+    band: page.textBoxes,
+    whole: [...page.sidewaysBoxes, ...drawn],
+  });
 
 /**
  * A kept page's boxes: `boxes`, over each match found level in the text or
@@ -300,7 +303,7 @@ const widen = (plan, found) =>
       return page;
     }
     if (page.rebuild) {
-      return { rebuild: markWords(page.rebuild, [], boxes) };
+      return { rebuild: markWords(page.rebuild, { whole: boxes }) };
     }
     return { ...page, touched: true, whole: [...(page.whole ?? []), ...boxes] };
   });

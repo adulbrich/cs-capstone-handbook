@@ -499,6 +499,19 @@ test("planFile removes a kept page's text wholly under a tall OCR box, and along
   assert.deepEqual(kept.whole, [tall]);
 });
 
+test("planFile keeps a rebuilt page's small line in the space a large text match's box holds above its letters", () => {
+  const page = {
+    ...handPage(true),
+    lines: [[{ box: [200, 100, 260, 108], redact: false, text: "Presented" }]],
+    textBoxes: [[180, 96, 300, 150]],
+  };
+  const [rebuilt] = planFile({ pages: [page] });
+  assert.deepEqual(
+    rebuilt.rebuild[0].map((w) => w.redact),
+    [false]
+  );
+});
+
 test("finishFile redacts again what reading the result back finds", async () => {
   const ocr = ocrSays();
   const run = services(ocr);
