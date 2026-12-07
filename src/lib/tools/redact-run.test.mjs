@@ -445,6 +445,28 @@ test("analyzeFile marks every piece under a vertical name only the second OCR re
   );
 });
 
+test("analyzeFile marks both pieces of a name stacked two high that only the second OCR reading finds, its box under twice as tall as wide", async () => {
+  const piece = (text, y0, y1) => ({
+    bbox: { x0: 700, x1: 760, y0, y1 },
+    text,
+  });
+  const stack = { bbox: { x0: 700, x1: 760, y0: 300, y1: 410 } };
+  const run = services(
+    ocrSays(
+      [[piece("Xq", 300, 360)], [piece("rv", 380, 410)]],
+      [[{ ...stack, text: STUDENT.first }]]
+    )
+  );
+  const analysis = await analyzeFile(run, scanned, terms, dictionary);
+  assert.deepEqual(
+    analysis.pages[1].lines.flat().map((w) => [w.text, w.redact]),
+    [
+      ["Xq", true],
+      ["rv", true],
+    ]
+  );
+});
+
 test("analyzeFile keeps the line above a short name only the second OCR reading finds, its box a little taller than wide", async () => {
   const at = (text, y0, x1 = 760) => ({
     bbox: { x0: 700, x1, y0, y1: y0 + 60 },

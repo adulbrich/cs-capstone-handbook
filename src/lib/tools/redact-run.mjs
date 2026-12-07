@@ -38,11 +38,18 @@ export const MAX_ROUNDS = 3;
 const overlaps = (a, b) =>
   a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
+/** Whether box `a` holds the middle of box `b`. */
+const holdsMiddle = ([x0, y0, x1, y1], b) => {
+  const x = (b[0] + b[2]) / 2;
+  const y = (b[1] + b[3]) / 2;
+  return x0 < x && x < x1 && y0 < y && y < y1;
+};
+
 /**
  * Whether an OCR box is more than twice as tall as it is wide, as a name
- * stacked or set sideways is: a band across its middle misses its ends. A
- * short level name's padded box can be a little taller than wide, and a
- * name stacked two letters high meets the band.
+ * stacked three letters high or set sideways is: a band across its middle
+ * misses its ends. A short level name's padded box can be a little taller
+ * than wide, and so can a name stacked two letters high.
  */
 const isTall = ([x0, y0, x1, y1]) => y1 - y0 > 2 * (x1 - x0);
 
@@ -69,8 +76,9 @@ async function readText(mu, key, index, terms, dictionary) {
  * A page drawn at OCR_DPI and read by OCR, as `ocrBoxes` gives each
  * reading: the boxes and matches of every reading, and the first
  * reading's lines, each word also marked where another reading's match
- * lies over it (`markWords`): its band, so a padded box does not take the
- * line above or below, or its whole box when it is tall (`isTall`).
+ * lies over it (`markWords`): its band or the word's middle, so a padded
+ * box does not take the line above or below, or its whole box when it is
+ * tall (`isTall`).
  */
 async function readImage({ mu, ocr }, key, index, terms, dictionary) {
   const rendered = await mu.render(key, index, OCR_DPI);
@@ -147,7 +155,9 @@ export async function analyzeFile(
 
 /**
  * `lines` with every word marked to redact that a found box's band
- * (`textBand`) or a box in `whole` overlaps.
+ * (`textBand`) overlaps or that holds its middle, as the lower letter of a
+ * name stacked two high lies below the band, or that a box in `whole`
+ * overlaps.
  */
 const markWords = (lines, found, whole) =>
   lines.map((words) =>
@@ -155,7 +165,10 @@ const markWords = (lines, found, whole) =>
       ...word,
       redact:
         word.redact ||
-        found.some((box) => overlaps(textBand(box), word.box)) ||
+        found.some(
+          (box) =>
+            overlaps(textBand(box), word.box) || holdsMiddle(box, word.box)
+        ) ||
         whole.some((box) => overlaps(box, word.box)),
     }))
   );
@@ -202,8 +215,7 @@ export function foundBoxes(page, rebuild) {
  * `rebuild` (true or false; the default is whether the page is a scan) and
  * `drawn`, boxes drawn by hand. A rebuilt page redacts every OCR word a
  * match lies over or a drawn box touches; a kept page redacts under every
- * box, its text along a level match's band and wholly under a sideways
- * match or a drawn box.
+ * box, its text as `keptBoxes` says.
  */
 export function planFile(analysis, review = []) {
   return analysis.pages.map((page, index) => {

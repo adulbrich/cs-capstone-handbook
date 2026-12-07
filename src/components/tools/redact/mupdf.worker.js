@@ -56,5 +56,11 @@ self.addEventListener("message", async ({ data: { args, id, op } }) => {
       },
       id,
     });
+  } finally {
+    // Each op ends on an empty store, so no item outlives the op that
+    // stored it: MuPDF 1.28.6 can carry a stored item from one document to
+    // the next, and after a file with Type3 glyphs, the next file's first
+    // render now and then came out as that file's.
+    mupdf?.emptyStore();
   }
 });
