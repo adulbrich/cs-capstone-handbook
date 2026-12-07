@@ -133,11 +133,13 @@ function allText(bytes) {
  * OCR that reads `lanes` pages at once and finds nothing, each reading
  * held `hold(call)` milliseconds, 5 by default, so reads overlap and,
  * held unevenly, end out of order; `most` is the most under way at once,
- * and `fail` the call number whose reading rejects.
+ * `ended` the call numbers whose reading has ended, and `fail` the call
+ * number whose reading rejects.
  */
 function heldOcr(lanes, { fail = 0, hold = () => 5 } = {}) {
   const ocr = {
     calls: 0,
+    ended: new Set(),
     lanes,
     most: 0,
     now: 0,
@@ -148,6 +150,7 @@ function heldOcr(lanes, { fail = 0, hold = () => 5 } = {}) {
       ocr.most = Math.max(ocr.most, ocr.now);
       await new Promise((resolve) => setTimeout(resolve, hold(call)));
       ocr.now -= 1;
+      ocr.ended.add(call);
       if (call === fail) {
         throw new Error("OCR failed");
       }
@@ -156,6 +159,9 @@ function heldOcr(lanes, { fail = 0, hold = () => 5 } = {}) {
   };
   return ocr;
 }
+
+/** The first reading held long, the rest short, so later pages end first. */
+const firstHeld = (call) => (call === 1 ? 100 : 5);
 
 const fixture = buildFixture(mupdf);
 const scanned = buildScanned(mupdf);
@@ -224,7 +230,7 @@ test("analyzeFile counts a page's text as its own only when it holds a letter or
 
 test("analyzeFile reads `ocr.lanes` pages at once, with the same result in page order", async () => {
   const one = await analyzeFile(services(), fixture, terms, dictionary);
-  const ocr = heldOcr(3, { hold: (call) => (call === 1 ? 40 : 5) });
+  const ocr = heldOcr(3, { hold: firstHeld });
   const started = [];
   const three = await analyzeFile(
     services(ocr),
@@ -596,7 +602,7 @@ test("finishFile redacts again what reading the result back finds", async () => 
   assert.equal(ocr.calls - before, 2 * boxed, "pages with boxes, each round");
 });
 
-test("finishFile counts the pages each round has read back, then the check, and gives the same file in lanes", async () => {
+test("finishFile counts the pages each round has read back, then the check, and in lanes gives the same file and counts a page once it is read", async () => {
   const run = services();
   const analysis = await analyzeFile(run, fixture, terms, dictionary);
   const plan = planFile(analysis);
@@ -609,9 +615,22 @@ test("finishFile counts the pages each round has read back, then the check, and 
   const round = (r) =>
     Array.from({ length: pages + 1 }, (_, done) => ({ done, pages, round: r }));
   assert.deepEqual(steps, [...round(1), ...round(2), { checking: true }]);
-  const lanes = services(heldOcr(3, { hold: (call) => (call === 1 ? 40 : 5) }));
-  const again = await finishFile(lanes, analysis, plan, terms, dictionary);
+  // In lanes, the first page's reading ends last: no round counts all its
+  // pages read before it has.
+  const held = heldOcr(3, { hold: firstHeld });
+  const laneSteps = [];
+  const again = await finishFile(
+    services(held),
+    analysis,
+    plan,
+    terms,
+    dictionary,
+    (s) => laneSteps.push({ ...s, firstEnded: held.ended.has(1) })
+  );
   assert.deepEqual(again.bytes, result.bytes);
+  const allRead = laneSteps.filter((s) => s.round === 1 && s.done === s.pages);
+  assert.equal(allRead.length, 1);
+  assert.ok(allRead[0].firstEnded, "all pages counted while the first read");
 });
 
 test("finishFile removes whole a name its band left pieces of, in a second round", async () => {
