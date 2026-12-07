@@ -76,9 +76,9 @@ async function readText(mu, key, index, terms, dictionary) {
  * A page drawn at OCR_DPI and read by OCR, as `ocrBoxes` gives each
  * reading: the boxes and matches of every reading, and the first
  * reading's lines, each word also marked where another reading's match
- * lies over it (`markWords`, as `tight`): its band or the word's middle,
- * so a padded box does not take the line above or below, or its whole box
- * when it is tall (`isTall`).
+ * lies over it (`markWords`): its band or the word's middle, so a padded
+ * box does not take the line above or below, or its whole box when it is
+ * tall (`isTall`).
  */
 async function readImage({ mu, ocr }, key, index, terms, dictionary) {
   const rendered = await mu.render(key, index, OCR_DPI);
