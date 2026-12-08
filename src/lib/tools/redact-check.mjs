@@ -271,11 +271,11 @@ const REGULAR = /[^\s()<>[\]{}/%]/u;
 /** A hex string: hex digits and white space only. A `<` before anything else is no string. */
 const HEX_STRING = /<[\s0-9a-f]*>/iuy;
 /**
- * The end of an inline image's data as the tool's output writes it: EI with
- * white space on each side. Bytes of the data spelling EI beside anything
- * else do not end it.
+ * The end of an inline image's data as the tool's output writes it: white
+ * space, EI, then white space, a name, or an array. Bytes of the data
+ * spelling EI beside anything else do not end it.
  */
-const INLINE_END = /\sEI(?=\s|$)/gu;
+const INLINE_END = /\sEI(?=[\s/[]|$)/gu;
 
 /** Whether an operand, or an item of an array, is a string token. */
 const isString = (item) => item?.type === "string";

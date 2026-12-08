@@ -191,7 +191,7 @@ test("scanRaw reads no inline image's data and no stray bracket as syntax, so th
   }
 });
 
-test("scanRaw ends an inline image at an EI with white space on each side, reads on, as a problem, past an ID with no end, and skips a '<' that opens no string", () => {
+test("scanRaw ends an inline image at an EI after white space and before white space, a name, or an array, reads on, as a problem, past an ID with no end, and skips a '<' that opens no string", () => {
   const name = "<4F74746F6C696E65>";
   const read = (content) => {
     const scan = contentScan(content);
@@ -203,10 +203,14 @@ test("scanRaw ends an inline image at an EI with white space on each side, reads
     ["ottoline"],
     unreadable,
   ]);
-  assert.deepEqual(
-    read("BI /W 4 /H 1 ID aEI( EI Q BT [(Otto)-15(line)] TJ ET"),
-    fine
-  );
+  for (const content of [
+    "BI /W 4 /H 1 ID aEI( EI Q BT [(Otto)-15(line)] TJ ET",
+    "BI /W 5 /H 1 ID a EI( EI Q BT [(Otto)-15(line)] TJ ET",
+    "BI /W 2 /H 1 ID \x01\x02 EI/GS1 gs BT [(Otto)-15(line)] TJ ET",
+    "BI /W 2 /H 1 ID \x01\x02 EI[3]0 d BT [(Otto)-15(line)] TJ ET",
+  ]) {
+    assert.deepEqual(read(content), fine, content);
+  }
   assert.deepEqual(read(`ID ${name} Tj ET BT (Ott\\157line) Tj`), fine);
   assert.deepEqual(
     read(`BI /W 1 /H 1 ID \x01 EI %\x02 EI Q BT (${STUDENT.id}.5) Tj ET`),
