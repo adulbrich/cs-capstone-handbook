@@ -635,9 +635,10 @@ function scanStream(scan, entry, dict, data) {
 }
 
 /**
- * How many stream ends `text` holds from `from` to the start of `match`,
- * or to its end: outside every object the walk read, where the end of each
- * stream it read sits, and of any stream it did not.
+ * How many `endstream` keywords `text` holds from `from` to the start of
+ * `match`, or to the end of `text` when `match` is null: a stretch the
+ * walk skipped, which holds the end of each stream it read and all of any
+ * stream it did not.
  */
 const endsBetween = (text, from, match) =>
   (text.slice(from, match?.index ?? text.length).match(STREAM_END) ?? [])

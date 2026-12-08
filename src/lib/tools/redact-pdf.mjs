@@ -52,18 +52,11 @@ const PAGE_KEEP = new Set([
 ]);
 
 /**
- * The keys a page rebuilt as text keeps in the source, enough for its
- * bounds: a stray reference to it from a page kept as drawn grafts no
- * content or resources.
+ * The one key a page rebuilt as text keeps in the source once its bounds
+ * are read, so a stray reference to it from a page kept as drawn grafts
+ * nothing of it, nor the page tree its `/Parent` would reach.
  */
-const BOUNDS_KEEP = new Set([
-  "CropBox",
-  "MediaBox",
-  "Parent",
-  "Rotate",
-  "Type",
-  "UserUnit",
-]);
+const REBUILT_KEEP = new Set(["Type"]);
 
 /**
  * Keys dropped from every object: attached files, metadata, app data, and
@@ -743,14 +736,18 @@ function applyBoxes(
  *
  * A page with no entry is kept whole. A black box marks each redaction
  * unless `blackBoxes` is false, which the check uses to read what is left
- * beneath. Only the pages go into the new file: no metadata, outline, form,
- * attachment, annotation, or tag survives.
+ * beneath. Only the pages, and what the kept ones point to, go into the new
+ * file: no metadata, outline, form, attachment, annotation, or tag survives.
  */
 export function redactPdf(mupdf, bytes, pages, { blackBoxes = true } = {}) {
   const doc = openPdf(mupdf, bytes);
+  const bounds = new Map();
   for (const [index, plan] of pages.entries()) {
     if (plan?.rebuild) {
-      keepKeys(doc.findPage(index), BOUNDS_KEEP);
+      const page = doc.loadPage(index);
+      bounds.set(index, page.getBounds());
+      page.destroy();
+      keepKeys(doc.findPage(index), REBUILT_KEEP);
     } else if (plan) {
       applyBoxes(mupdf, doc, index, plan, blackBoxes);
     }
@@ -764,9 +761,7 @@ export function redactPdf(mupdf, bytes, pages, { blackBoxes = true } = {}) {
   for (let i = 0; i < doc.countPages(); i += 1) {
     const lines = pages[i]?.rebuild;
     if (lines) {
-      const page = doc.loadPage(i);
-      const [x0, y0, x1, y1] = page.getBounds();
-      page.destroy();
+      const [x0, y0, x1, y1] = bounds.get(i);
       const content = rebuiltContent(
         lines.map((words) =>
           words.map((w) => ({

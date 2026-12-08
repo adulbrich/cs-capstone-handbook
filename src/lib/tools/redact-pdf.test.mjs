@@ -477,6 +477,7 @@ test("redactPdf keeps nothing of a rebuilt page that a kept page's resource poin
     readPage(mupdf, openPdf(mupdf, out), 0).text.includes("Sprint notes")
   );
   assert.ok(!allObjects(out).includes(STUDENT.first));
+  assert.equal(allObjects(out).match(/\/Type\s*\/Pages\b/gu)?.length, 1);
 });
 
 test("normalizePdf strips a JPEG's metadata, comment, and data after its end", () => {
