@@ -113,6 +113,63 @@ export function flaggedRatings(survey, rubric) {
   return flagged;
 }
 
+const MIDDLE_ANCHOR = /^Middle anchor\b/u;
+
+/** A rating's share of its criterion's points, in percent, to 0.01. */
+const shareOf = (criterion, points) =>
+  Math.round((points / criterion.maxPoints) * 10_000) / 100;
+
+/**
+ * The share of a facet's points, in percent, that an end-of-term rubric's
+ * Middle anchors are worth: the line below which the Team scores step flags
+ * an answer. Read from every three-anchor facet; a ladder has no Middle
+ * anchor and takes the same line. Throws when a facet has none or the
+ * facets disagree, so the line never comes from one facet alone.
+ */
+export function middleShare(rubric) {
+  const shares = rubric.criteria
+    .filter((criterion) => !isLadder(criterion))
+    .map((criterion) => {
+      const middle = criterion.ratings.find((r) => MIDDLE_ANCHOR.test(r.name));
+      if (!middle) {
+        throw new Error(
+          `${criterion.title} has no Middle anchor, the rating whose share of the points the Team scores step flags answers below.`
+        );
+      }
+      return { criterion, share: shareOf(criterion, middle.points) };
+    });
+  const count = (share) => shares.filter((s) => s.share === share).length;
+  const common = shares.reduce(
+    (best, { share }) => (count(share) > count(best) ? share : best),
+    shares[0].share
+  );
+  const odd = shares.find(({ share }) => share !== common);
+  if (odd) {
+    throw new Error(
+      `${odd.criterion.title}'s Middle anchor is worth ${odd.share}% of its points, the others' ${common}%. The Team scores step flags answers below one share for every facet.`
+    );
+  }
+  return common;
+}
+
+/**
+ * Whether the Team scores step flags an answer for review, as
+ * `(criterion, answered) => boolean`. A pulse answer is flagged by its
+ * rating's name (flaggedRatings); an end-of-term answer when its points
+ * fall below middleShare of the facet's points, so the between choice
+ * under the Middle anchor, the Low anchor, a ladder's rungs under that
+ * share, and a custom-scale share under it are all flagged.
+ */
+export function reviewFlag(survey, rubric) {
+  if (!SURVEYS[survey].term) {
+    const names = flaggedRatings(survey, rubric);
+    return (_criterion, answered) => names.includes(answered.rating);
+  }
+  const share = middleShare(rubric);
+  return (criterion, answered) =>
+    answered.points < percentOf(criterion.maxPoints, share);
+}
+
 /**
  * A criterion's Comments cell: the instruction team's note for the whole
  * team first, then the criterion's comment, each part labeled and a blank
@@ -443,12 +500,12 @@ function sortOverrides(overrides, teams, questions) {
  * state. `edit` is null or `{ against, points, comment }`: `against` the
  * answer it was made against, `points` and `comment` null where it keeps
  * the answer's. An edit's points are named by ratingFor, so points below
- * the lowest rating take its name. A cell is `flagged` when its answer is
- * one of the `flagged` ratings (flaggedRatings), never by its edit. It
+ * the lowest rating take its name. A cell is `flagged` when `flag`
+ * (reviewFlag) flags its answer, never by its edit. It
  * needs `review` when it is flagged with no edit, or `stale`: its edit was
  * made against another answer. The edit still applies.
  */
-function teamCell(criterion, answered, edit, flagged) {
+function teamCell(criterion, answered, edit, flag) {
   const points = edit?.points ?? answered.points;
   const final = {
     comment: edit?.comment ?? answered.comment,
@@ -459,7 +516,7 @@ function teamCell(criterion, answered, edit, flagged) {
         : ratingFor(criterion, points),
   };
   const stale = edit !== null && !sameAnswer(edit.against, answered);
-  const isFlagged = flagged.includes(answered.rating);
+  const isFlagged = flag(criterion, answered);
   return {
     against: edit?.against ?? null,
     answered,
@@ -707,7 +764,7 @@ export function scorePartnerSurvey({
     );
   }
 
-  const flagged = flaggedRatings(survey, rubric);
+  const flag = reviewFlag(survey, rubric);
   const { applied, unapplied } = sortOverrides(
     overrides,
     teamScores,
@@ -721,7 +778,7 @@ export function scorePartnerSurvey({
         criterion,
         teamScores.get(team)[i],
         cells[criterion.title] ?? null,
-        responded ? flagged : []
+        responded ? flag : () => false
       )
     );
     const total = scored.reduce((sum, cell) => sum + cell.final.points, 0);

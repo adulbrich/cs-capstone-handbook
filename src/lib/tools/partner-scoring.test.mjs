@@ -4,13 +4,16 @@ import { test } from "node:test";
 import { scoreText } from "../../data/partner-tools.mjs";
 import { parseRubricCsv } from "../rubric-csv.mjs";
 import { parseCsv, toCsv } from "./csv.mjs";
+import { betweenAnchors, facetOffer } from "./partner-facets.mjs";
 import {
   aLowerBound,
   detectSurvey,
   editOf,
   flaggedRatings,
+  middleShare,
   noResponseScore,
   pointsFit,
+  reviewFlag,
   scorePartnerSurvey,
   teamComment,
   withEdit,
@@ -156,12 +159,12 @@ const EXPORT_CRITERIA = [
   "Delivery quality",
   "Reflection",
 ];
-const exportText = (ids) =>
+const exportText = (ids, criteria = EXPORT_CRITERIA) =>
   toCsv([
     [
       "Student Id",
       "Student Name",
-      ...EXPORT_CRITERIA.flatMap((name) => [
+      ...criteria.flatMap((name) => [
         `${name} - Rating`,
         `${name} - Points`,
         `${name} - Comments`,
@@ -170,7 +173,7 @@ const exportText = (ids) =>
     ...ids.map(([id, name]) => [
       id,
       name,
-      ...EXPORT_CRITERIA.flatMap(() => ["", "", ""]),
+      ...criteria.flatMap(() => ["", "", ""]),
     ]),
   ]);
 const EXPORT = exportText([
@@ -665,6 +668,167 @@ test("the pulse's flagged ratings are on every pulse criterion; no end-of-term s
       new RegExp(`Responsiveness has no "${name}" rating`, "u")
     );
   }
+});
+
+const BETWEEN = betweenAnchors(
+  read("src/content/docs/assignments/project-partner-evaluation.mdx")
+);
+
+test("every end-of-term rubric puts its Middle anchors at 80% of the points", () => {
+  for (const term of ["fall", "winter", "spring"]) {
+    assert.equal(middleShare(rubrics[term]), 80);
+  }
+  const [first, ...rest] = rubrics.fall.criteria;
+  const withMiddle = (change) => ({
+    ...rubrics.fall,
+    criteria: [
+      {
+        ...first,
+        ratings: first.ratings.flatMap((r) =>
+          r.name.startsWith("Middle anchor") ? change(r) : [r]
+        ),
+      },
+      ...rest,
+    ],
+  });
+  assert.throws(
+    () => middleShare(withMiddle(() => [])),
+    /Reflection has no Middle anchor/u
+  );
+  assert.throws(
+    () => middleShare(withMiddle((r) => [{ ...r, points: 11 }])),
+    /Reflection's Middle anchor is worth 73\.33% of its points, the others' 80%/u
+  );
+});
+
+test("an end-of-term answer below the Middle anchor's share is flagged, on the ladder too", () => {
+  const offered = (term) =>
+    rubrics[term].criteria.map((c) => {
+      const flag = reviewFlag(`final-${term}`, rubrics[term]);
+      const { choices } = facetOffer(c, BETWEEN);
+      return [
+        c.title,
+        choices
+          .filter((choice) => flag(c, { points: choice.points }))
+          .map((choice) => choice.label),
+      ];
+    });
+  const anchors = [
+    "Between the middle and low anchors (70% of the points)",
+    "Low anchor (half the points)",
+  ];
+  for (const term of ["fall", "winter"]) {
+    for (const [title, flagged] of offered(term)) {
+      assert.deepEqual(flagged, anchors, `${term} ${title}`);
+    }
+  }
+  const spring = Object.fromEntries(offered("spring"));
+  assert.deepEqual(spring["Verification and Validation"], [
+    "An outsider ran it once (70% of the points)",
+    "The partner watched it run on their real inputs (60% of the points)",
+    "Nobody outside the team has run it (half the points)",
+  ]);
+  assert.deepEqual(spring.Teamwork, anchors);
+
+  // A custom-scale share is flagged by the same line: 79% is, 80% is not.
+  const vnv = criterion("spring", "Verification and Validation");
+  const flag = reviewFlag("final-spring", rubrics.spring);
+  assert.equal(flag(vnv, { points: percentOf(vnv.maxPoints, 79) }), true);
+  assert.equal(flag(vnv, { points: percentOf(vnv.maxPoints, 80) }), false);
+});
+
+test("an end-of-term run marks the answers below the Middle anchor to review", () => {
+  const { fall } = rubrics;
+  const offers = fall.criteria.map((c) => facetOffer(c, BETWEEN));
+  const columns = [
+    ["Status", "Response Type", "status"],
+    ["Finished", "Finished", "finished"],
+    ["ResponseId", "Response ID", "_recordId"],
+    ["RecipientEmail", "Recipient Email", "recipientEmail"],
+    ...offers.flatMap(({ tag }, i) => [
+      [tag, fall.criteria[i].title, `QID${i}`],
+      [`${tag} Keep`, "Anything the team should keep doing?", `QID${i}K`],
+      [`${tag} Comment`, "What would raise this score?", `QID${i}C`],
+    ]),
+    ["Q2", "Any concerns with a student?", "QIDC"],
+    ["Q2 Names", "Which students?", "QIDN"],
+    ["Q2 Comments", "What concerns you?", "QIDM"],
+    ["Q3", "Anything else?", "QIDE"],
+    ["Term", "Term", "Term"],
+    ["Team", "Team", "Team"],
+  ];
+  // Engines gives the top choice everywhere but three facets: 70% and the
+  // Low anchor are flagged, the Middle anchor itself is not.
+  const answers = offers.map(({ choices }) => choices[0].label);
+  answers[0] = offers[0].choices.find((c) => c.percent === 70).label;
+  answers[1] = offers[1].choices.at(-1).label;
+  answers[2] = offers[2].choices.find((c) => c.percent === 80).label;
+  const cells = {
+    Finished: "True",
+    Q2: "No",
+    RecipientEmail: "partner@example.com",
+    ResponseId: "R_final",
+    Status: "IP Address",
+    Team: "Engines",
+    Term: "fall",
+    ...Object.fromEntries(offers.map(({ tag }, i) => [tag, answers[i]])),
+  };
+  const qualtrics = toCsv([
+    columns.map(([tag]) => tag),
+    columns.map(([, text]) => text),
+    columns.map(([, , id]) => JSON.stringify({ ImportId: id })),
+    columns.map(([tag]) => cells[tag] ?? ""),
+  ]);
+  const result = scorePartnerSurvey({
+    aBound: A,
+    between: BETWEEN,
+    qualtrics: parseQualtricsExport(qualtrics),
+    roster: parseRoster(ROSTER),
+    rubric: fall,
+    rubricExport: parseRubricExport(
+      exportText(
+        [
+          ["101", "Lovelace, Ada"],
+          ["102", "Babbage, Charles"],
+        ],
+        fall.criteria.map((c) => c.title)
+      )
+    ),
+    survey: "final-fall",
+  });
+  assert.deepEqual(
+    teamOf(result, "Engines")
+      .cells.filter((c) => c.review)
+      .map((c) => c.criterion),
+    [fall.criteria[0].title, fall.criteria[1].title]
+  );
+  assert.deepEqual(result.teamCounts, { edited: 0, notes: 0, review: 2 });
+  // A team with no response scores the A lower bound and is not flagged.
+  assert.equal(
+    teamOf(result, "Compilers").cells.some((c) => c.review),
+    false
+  );
+});
+
+test("the pulse flag reads the rating's name, not its points", () => {
+  const flag = reviewFlag("pulse", rubrics.pulse);
+  const c = criterion("pulse", "Responsiveness");
+  for (const rating of c.ratings) {
+    assert.equal(
+      flag(c, { points: rating.points, rating: rating.name }),
+      FLAGGED.includes(rating.name),
+      rating.name
+    );
+  }
+});
+
+test("the help text names the pulse answers and the end-of-term share it flags", () => {
+  const what = scoreText.teams.what(FLAGGED, 80);
+  assert.match(
+    what,
+    /Neither agree nor disagree, Somewhat disagree, or Strongly disagree/u
+  );
+  assert.match(what, /below 80% of a facet's points/u);
 });
 
 test("a neutral pulse answer is flagged for review until it is kept", () => {

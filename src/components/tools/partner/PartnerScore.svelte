@@ -3,9 +3,9 @@
 // the results, the team scores to review and edit, the grades to import,
 // and the concerns table. The page
 // composes the pure modules under src/lib/tools/ and the wording in
-// src/data/; everything it reads or makes stays in the browser. `rubrics`
-// and `aBound` are read at build time (partner-rubrics.mjs), and `between`
-// is its `rules.between`.
+// src/data/; everything it reads or makes stays in the browser. `rubrics`,
+// `aBound`, and `reviewShare` are read at build time (partner-rubrics.mjs),
+// and `between` is its `rules.between`.
 import {
   rosterText,
   savedText,
@@ -50,7 +50,7 @@ import PartnerRosterInput from "./PartnerRosterInput.svelte";
 import PartnerRosterPreview from "./PartnerRosterPreview.svelte";
 import PartnerTeamScores from "./PartnerTeamScores.svelte";
 
-let { aBound, between, rubrics } = $props();
+let { aBound, between, reviewShare, rubrics } = $props();
 
 const STEPS = [
   "export",
@@ -396,7 +396,7 @@ const pickResponse = (team, responseId) =>
     summary={summaries.teams}
   >
     {#snippet source()}
-      <p>{text.teams.what(SURVEYS.pulse.flagged)}</p>
+      <p>{text.teams.what(SURVEYS.pulse.flagged, reviewShare)}</p>
     {/snippet}
     {#snippet preview()}
       {#if scored}

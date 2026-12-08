@@ -6,6 +6,7 @@ import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
 import PartnerScore from "../../../components/tools/partner/PartnerScore.svelte";
 import {
   aBound,
+  reviewShare,
   rubrics,
   rules,
 } from "../../../components/tools/partner/partner-rubrics.mjs";
@@ -23,5 +24,5 @@ import { pages } from "../../../data/partner-tools.mjs";
   }}
 >
   <p>{pages.score.intro}</p>
-  <PartnerScore client:only="svelte" {aBound} between={rules.between} {rubrics} />
+  <PartnerScore client:only="svelte" {aBound} between={rules.between} {reviewShare} {rubrics} />
 </StarlightPage>
