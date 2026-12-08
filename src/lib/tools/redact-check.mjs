@@ -276,6 +276,12 @@ const HEX_STRING = /<[\s0-9a-f]*>/iuy;
  * spelling EI beside anything else do not end it.
  */
 const INLINE_END = /\sEI(?=[\s/[]|$)/gu;
+/**
+ * What MuPDF can write right after an inline image's EI, a name or an
+ * array, that pdf.js and macOS Preview, or MuPDF itself, read as more of
+ * the image, so the text after it is lost to them.
+ */
+const BARE_END = /[/[]/u;
 
 /** Whether an operand, or an item of an array, is a string token. */
 const isString = (item) => item?.type === "string";
@@ -351,8 +357,8 @@ const isOperator = (token, op) =>
 /**
  * The tokens of a decoded stream, as `tokenAt` reads them. An inline
  * image's data, from the ID after a BI to its EI, is pixels, so none of it
- * is read as a token; an ID no EI ends is "unreadable", and the bytes after
- * it are read on.
+ * is read as a token. An ID no EI ends, or an EI before a name or an array
+ * (`BARE_END`), is "unreadable", and the bytes after it are read on.
  */
 function* contentTokens(text) {
   let i = 0;
@@ -368,9 +374,10 @@ function* contentTokens(text) {
     } else if (image && isOperator(token, "ID")) {
       image = false;
       const end = inlineDataEnd(text, next);
-      if (end === -1) {
+      if (end === -1 || BARE_END.test(text[end + 2] ?? "")) {
         yield { type: "unreadable" };
-      } else {
+      }
+      if (end !== -1) {
         i = end;
       }
     }
@@ -453,7 +460,8 @@ function withoutSpans(text, spans) {
  * word: a page showing "benchmark" drawn in two pieces does not show
  * "mark". Every string is in `runs` or `strings`, and every byte the
  * stream shows no text with stays in `syntax`, so none goes unsearched;
- * `unreadable` says an inline image's data has no end.
+ * `unreadable` says an inline image's data has no end, or one other
+ * readers cannot read past.
  */
 function readContent(text) {
   const state = {
@@ -632,8 +640,8 @@ function scanStream(scan, entry, dict, data) {
  * hold text (`scanImageBytes`); `strings`, every string in those,
  * decoded, the text a stream shows joined as a reader sees it, and an XML
  * stream whole. `strings` and `texts` hold every object's together;
- * `images` counts, by "widthxheight", the image objects no image names
- * as its mask. A stream the scan cannot find or decode is a problem, never
+ * `images` lists, by "widthxheight", the numbers of the image objects no
+ * image names as its mask. A stream the scan cannot find or decode is a problem, never
  * skipped: each of `problems` is `{ num, problem }`, `num` null when the
  * problem is the file's.
  */
@@ -681,7 +689,7 @@ export function scanRaw(bytes) {
   const images = new Map();
   for (const { num, size } of scan.imageObjects) {
     if (!scan.masks.has(num)) {
-      images.set(size, (images.get(size) ?? 0) + 1);
+      images.set(size, [...(images.get(size) ?? []), num]);
     }
   }
   return {
@@ -1033,12 +1041,38 @@ async function checkPage(pdfjs, pdf, number, state) {
 }
 
 /**
+ * The sizes of `images` (`scanRaw`) that more objects have than `painted`
+ * holds distinct painted images, each with those objects' numbers.
+ */
+const unpaintedImages = (images, painted) =>
+  [...images]
+    .filter(([size, nums]) => nums.length > (painted.get(size)?.size ?? 0))
+    .map(([size, nums]) => ({ nums, size }));
+
+/**
+ * The raw scan's problems and the images no page paints, each on the pages
+ * holding its objects (`pagesOf`).
+ */
+function heldProblems(raw, unpainted, pagesOf) {
+  const problems = raw.problems.flatMap(({ num, problem }) =>
+    pagesOf(num).map((page) => ({ page, problem }))
+  );
+  for (const { nums, size } of unpainted) {
+    for (const page of new Set(nums.flatMap(pagesOf))) {
+      problems.push({ page, problem: `an image no page paints (${size})` });
+    }
+  }
+  return problems;
+}
+
+/**
  * Whether a redacted PDF is clean: `{ hits, problems }`, both empty when it
  * is. `hits` are `{ page, where, kind, word }`; one the raw scan found is
  * on each page that holds its object (`pagesHolding`), or page 0 when no
  * page does. `problems`, `{ page, problem }`, name what the check could
  * not read or did not expect, on the page it is on, or on each page that
- * holds its object, or page 0, as a hit is. pdf.js
+ * holds its object, or page 0, as a hit is; an image no page paints goes
+ * on each page that holds an image of its size. pdf.js
  * comes in as `pdfjs` and its document options as `documentOptions`;
  * `ocrImage({ width, height, rgba })` resolves to the text it reads.
  */
@@ -1065,6 +1099,7 @@ export async function checkPdf({
   const problems = [];
   const fileProblem = (problem) => problems.push({ page: 0, problem });
   const pageObjects = [];
+  let unpainted = [];
   const task = pdfjs.getDocument({
     ...documentOptions,
     data: bytes.slice(),
@@ -1091,11 +1126,7 @@ export async function checkPdf({
       // biome-ignore lint/performance/noAwaitInLoops: one page at a time, so a scanned file's pages never sit in memory together.
       await checkPage(pdfjs, pdf, number, state);
     }
-    for (const [size, count] of raw.images) {
-      if (count > (state.painted.get(size)?.size ?? 0)) {
-        fileProblem(`an image no page paints (${size})`);
-      }
-    }
+    unpainted = unpaintedImages(raw.images, state.painted);
   } catch {
     fileProblem("unreadable");
   } finally {
@@ -1103,9 +1134,7 @@ export async function checkPdf({
   }
   const holding = pagesHolding(raw.objects, pageObjects);
   const pagesOf = (num) => holding.get(num) ?? [0];
-  for (const { num, problem } of raw.problems) {
-    problems.push(...pagesOf(num).map((page) => ({ page, problem })));
-  }
+  problems.push(...heldProblems(raw, unpainted, pagesOf));
   for (const entry of raw.objects) {
     for (const word of rawHits(entry, terms)) {
       for (const page of pagesOf(entry.num)) {

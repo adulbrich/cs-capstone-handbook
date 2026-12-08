@@ -48,6 +48,10 @@ const boxes = Array.from({ length: doc.countPages() }, (_, i) => {
 });
 const redacted = redactPdf(mupdf, normalized, boxes);
 
+/** How many image objects `scan` lists for each size. */
+const imageCounts = (scan) =>
+  [...scan.images].map(([size, nums]) => [size, nums.length]);
+
 /** A one-object PDF holding a stream with `dict` entries and `data`. */
 function streamPdf(dict, data) {
   const head = new TextEncoder().encode(
@@ -60,10 +64,10 @@ function streamPdf(dict, data) {
 test("scanRaw decodes Flate streams and counts the images a page could paint", () => {
   const scan = scanRaw(redacted);
   assert.deepEqual(scan.problems, []);
-  assert.deepEqual([...scan.images], [["100x50", 1]]);
+  assert.deepEqual(imageCounts(scan), [["100x50", 1]]);
   assert.deepEqual(rawHits(scan, terms), []);
   const source = scanRaw(normalized);
-  assert.deepEqual([...source.images], [["100x50", 2]]);
+  assert.deepEqual(imageCounts(source), [["100x50", 2]]);
   const found = rawHits(source, terms);
   for (const word of ["ottoline", "quillfeather", STUDENT.id, STUDENT.login]) {
     assert.ok(found.includes(word), word);
@@ -191,7 +195,7 @@ test("scanRaw reads no inline image's data and no stray bracket as syntax, so th
   }
 });
 
-test("scanRaw ends an inline image at an EI after white space and before white space, a name, or an array, reads on, as a problem, past an ID with no end, and skips a '<' that opens no string", () => {
+test("scanRaw ends an inline image at an EI after white space and before white space, a name, or an array, reads on, as a problem, past an ID with no end or an EI other readers cannot read past, and skips a '<' that opens no string", () => {
   const name = "<4F74746F6C696E65>";
   const read = (content) => {
     const scan = contentScan(content);
@@ -206,10 +210,14 @@ test("scanRaw ends an inline image at an EI after white space and before white s
   for (const content of [
     "BI /W 4 /H 1 ID aEI( EI Q BT [(Otto)-15(line)] TJ ET",
     "BI /W 5 /H 1 ID a EI( EI Q BT [(Otto)-15(line)] TJ ET",
+  ]) {
+    assert.deepEqual(read(content), fine, content);
+  }
+  for (const content of [
     "BI /W 2 /H 1 ID \x01\x02 EI/GS1 gs BT [(Otto)-15(line)] TJ ET",
     "BI /W 2 /H 1 ID \x01\x02 EI[3]0 d BT [(Otto)-15(line)] TJ ET",
   ]) {
-    assert.deepEqual(read(content), fine, content);
+    assert.deepEqual(read(content), [["ottoline"], unreadable], content);
   }
   assert.deepEqual(read(`ID ${name} Tj ET BT (Ott\\157line) Tj`), fine);
   assert.deepEqual(
@@ -387,13 +395,61 @@ test("checkPdf finds names in the text, the metadata, and the file", async () =>
     assert.ok(where.has(place), place);
   }
   const onFile = problems.filter((p) => p.page === 0).map((p) => p.problem);
-  for (const problem of [
-    "outline",
-    "attachments",
-    "an image no page paints (100x50)",
-  ]) {
+  for (const problem of ["outline", "attachments"]) {
     assert.ok(onFile.includes(problem), problem);
   }
+  const unpainted = "an image no page paints (100x50)";
+  assert.ok(problems.some((p) => p.page === 1 && p.problem === unpainted));
+  assert.ok(!onFile.includes(unpainted));
+});
+
+test("checkPdf puts an EI other readers cannot read past, and an image after it, on the page", async () => {
+  const built = new mupdf.PDFDocument();
+  const pixmap = new mupdf.Pixmap(
+    mupdf.ColorSpace.DeviceRGB,
+    [0, 0, 30, 20],
+    false
+  );
+  pixmap.clear(200);
+  const content = [
+    "q 100 0 0 20 72 400 cm",
+    "BI /W 4 /H 1 /BPC 8 /CS /G ID \x10\x50\x90\xd0 EI",
+    "/GS1 gs 0 0 1 1 re f Q",
+    "q 30 0 0 20 72 100 cm /Im1 Do Q",
+  ].join("\n");
+  const page = built.addObject({
+    Contents: built.addStream(
+      Uint8Array.from(content, (char) => char.charCodeAt(0)),
+      {}
+    ),
+    MediaBox: [0, 0, 612, 792],
+    Resources: {
+      ExtGState: { GS1: built.addObject({ CA: 0.5, Type: "ExtGState" }) },
+      XObject: { Im1: built.addImage(new mupdf.Image(pixmap)) },
+    },
+    Type: "Page",
+  });
+  built.insertPage(-1, page);
+  const source = normalizePdf(mupdf, built.saveToBuffer("").asUint8Array());
+  const bytes = redactPdf(mupdf, source, [{ boxes: [] }]);
+  const { problems } = await checkPdf({
+    bytes,
+    dictionary,
+    documentOptions,
+    ocrImage: noText,
+    pdfjs,
+    terms,
+  });
+  assert.deepEqual(
+    problems.map((p) => [
+      p.page,
+      p.problem.replace(/^stream \d+/u, "stream N"),
+    ]),
+    [
+      [1, "stream N: unreadable syntax"],
+      [1, "an image no page paints (30x20)"],
+    ]
+  );
 });
 
 test("checkPdf reads every painted image's pixels", async () => {
@@ -652,7 +708,7 @@ test("scanRaw counts an image as a mask only when an image names it", () => {
     "<< /Subtype /Image /Width 2 /Height 2 /Length 0 >>\nstream\n\nendstream",
     "<< /SMask 1 0 R >>"
   );
-  assert.deepEqual([...scanRaw(file).images], [["2x2", 1]]);
+  assert.deepEqual(imageCounts(scanRaw(file)), [["2x2", 1]]);
 });
 
 test("scanRaw is not misled by a stream keyword inside a string", () => {
