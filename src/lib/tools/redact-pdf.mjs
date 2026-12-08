@@ -724,6 +724,22 @@ function applyBoxes(
 }
 
 /**
+ * Each rebuilt page's bounds, read before any page is stripped, so that a
+ * page object listed twice keeps its size in both listings.
+ */
+function rebuiltBounds(doc, pages) {
+  const bounds = new Map();
+  for (const [index, plan] of pages.entries()) {
+    if (plan?.rebuild) {
+      const page = doc.loadPage(index);
+      bounds.set(index, page.getBounds());
+      page.destroy();
+    }
+  }
+  return bounds;
+}
+
+/**
  * The normalized PDF redacted page by page, as `pages[i]` says:
  *
  * - `{ boxes, whole, touched }` keeps the page and removes what lies under
@@ -737,16 +753,14 @@ function applyBoxes(
  * A page with no entry is kept whole. A black box marks each redaction
  * unless `blackBoxes` is false, which the check uses to read what is left
  * beneath. Only the pages, and what the kept ones point to, go into the new
- * file: no metadata, outline, form, attachment, annotation, or tag survives.
+ * file: no metadata, outline, form, attachment, annotation, or tag that a
+ * reader shows survives.
  */
 export function redactPdf(mupdf, bytes, pages, { blackBoxes = true } = {}) {
   const doc = openPdf(mupdf, bytes);
-  const bounds = new Map();
+  const bounds = rebuiltBounds(doc, pages);
   for (const [index, plan] of pages.entries()) {
     if (plan?.rebuild) {
-      const page = doc.loadPage(index);
-      bounds.set(index, page.getBounds());
-      page.destroy();
       keepKeys(doc.findPage(index), REBUILT_KEEP);
     } else if (plan) {
       applyBoxes(mupdf, doc, index, plan, blackBoxes);

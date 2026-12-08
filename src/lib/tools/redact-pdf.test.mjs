@@ -450,10 +450,10 @@ test("redactPdf rebuilds a scanned page as text, a box where each name was", () 
   assert.equal(pixelAt(rendered, 175, 108), 0);
 });
 
-test("redactPdf keeps nothing of a rebuilt page that a kept page's resource points at", () => {
+test("redactPdf keeps a rebuilt page's size, and nothing of it that a kept page's resource points at", () => {
   const built = new mupdf.PDFDocument();
   const font = built.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
-  const page = (content, resources) =>
+  const page = (content, resources, keys = {}) =>
     built.addObject({
       Contents: built.addStream(
         Uint8Array.from(content, (char) => char.charCodeAt(0)),
@@ -462,9 +462,17 @@ test("redactPdf keeps nothing of a rebuilt page that a kept page's resource poin
       MediaBox: [0, 0, 612, 792],
       Resources: { Font: { F1: font }, ...resources },
       Type: "Page",
+      ...keys,
     });
   const line = (text) => `BT /F1 12 Tf 72 700 Td (${text}) Tj ET`;
-  const rebuilt = page(line(`Reviewed by ${STUDENT.first}`), {});
+  const rebuilt = page(
+    line(`Reviewed by ${STUDENT.first}`),
+    {},
+    {
+      MediaBox: [0, 0, 595, 842],
+      Rotate: 90,
+    }
+  );
   const gs = built.addObject({ Back: rebuilt, CA: 1, Type: "ExtGState" });
   built.insertPage(
     -1,
@@ -478,6 +486,10 @@ test("redactPdf keeps nothing of a rebuilt page that a kept page's resource poin
   );
   assert.ok(!allObjects(out).includes(STUDENT.first));
   assert.equal(allObjects(out).match(/\/Type\s*\/Pages\b/gu)?.length, 1);
+  assert.deepEqual(
+    [...openPdf(mupdf, out).loadPage(1).getBounds()],
+    [0, 0, 842, 595]
+  );
 });
 
 test("normalizePdf strips a JPEG's metadata, comment, and data after its end", () => {
