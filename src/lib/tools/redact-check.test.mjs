@@ -452,6 +452,51 @@ test("checkPdf puts an EI other readers cannot read past, and an image after it,
   );
 });
 
+test("checkPdf puts an image no page paints on the page holding more than it paints, or page 0", async () => {
+  const built = new mupdf.PDFDocument();
+  const image = (width, shade) => {
+    const pixmap = new mupdf.Pixmap(
+      mupdf.ColorSpace.DeviceRGB,
+      [0, 0, width, 20],
+      false
+    );
+    pixmap.clear(shade);
+    return built.addImage(new mupdf.Image(pixmap));
+  };
+  const painted = image(30, 200);
+  const pageWith = (xobjects) =>
+    built.addObject({
+      Contents: built.addStream(
+        Uint8Array.from("q 30 0 0 20 72 100 cm /Im1 Do Q", (char) =>
+          char.charCodeAt(0)
+        ),
+        {}
+      ),
+      MediaBox: [0, 0, 612, 792],
+      Resources: { XObject: xobjects },
+      Type: "Page",
+    });
+  built.insertPage(-1, pageWith({ Im1: painted }));
+  built.insertPage(-1, pageWith({ Im1: painted, Im2: image(30, 90) }));
+  built.insertPage(-1, pageWith({ Im1: painted }));
+  built.getTrailer().get("Root").put("Extra", image(29, 90));
+  const { problems } = await checkPdf({
+    bytes: built.saveToBuffer("").asUint8Array(),
+    dictionary,
+    documentOptions,
+    ocrImage: noText,
+    pdfjs,
+    terms,
+  });
+  assert.deepEqual(
+    problems.map((p) => [p.page, p.problem]),
+    [
+      [2, "an image no page paints (30x20)"],
+      [0, "an image no page paints (29x20)"],
+    ]
+  );
+});
+
 test("checkPdf reads every painted image's pixels", async () => {
   const sizes = [];
   const { hits } = await checkPdf({

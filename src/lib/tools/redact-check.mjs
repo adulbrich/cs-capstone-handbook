@@ -987,16 +987,20 @@ async function imageTexts(ocrImage, image) {
   return texts;
 }
 
+/** Adds `value` to the set `map` holds at `at`. */
+const addTo = (map, at, value) =>
+  map.set(at, (map.get(at) ?? new Set()).add(value));
+
 /**
  * Checks one page: its annotations, marked content that keeps its
  * properties (alternate or actual text a reader never shows), its text, and
  * the pixels of each image it paints. OCR reads an image once
  * (`state.read`), and what it reads counts on every page that paints it.
- * Records painted image objects in `state.painted`, by size, for the
- * unpainted-image count. pdf.js lists the marked content of a page, its
- * forms, and its tiling patterns (`operatorsIn`), but not a marked point's
- * or a Type3 glyph's: those are left to the redaction, which makes them all
- * plain.
+ * Records painted image objects in `state.painted`, by size, and in
+ * `state.paintedOn`, by page and size, for the unpainted-image count.
+ * pdf.js lists the marked content of a page, its forms, and its tiling
+ * patterns (`operatorsIn`), but not a marked point's or a Type3 glyph's:
+ * those are left to the redaction, which makes them all plain.
  */
 async function checkPage(pdfjs, pdf, number, state) {
   const page = await pdf.getPage(number);
@@ -1023,7 +1027,8 @@ async function checkPage(pdfjs, pdf, number, state) {
     const key = await imageKey(image);
     if (object) {
       const size = `${image.width}x${image.height}`;
-      state.painted.set(size, (state.painted.get(size) ?? new Set()).add(key));
+      addTo(state.painted, size, key);
+      addTo(state.paintedOn, `${number} ${size}`, key);
     }
     if (!state.read.has(key)) {
       state.read.set(key, await imageTexts(state.ocrImage, image));
@@ -1050,19 +1055,27 @@ const unpaintedImages = (images, painted) =>
     .map(([size, nums]) => ({ nums, size }));
 
 /**
- * The raw scan's problems and the images no page paints, each on the pages
- * holding its objects (`pagesOf`).
+ * The raw scan's `problems`, each on the pages holding its object
+ * (`pagesOf`), and each size of `unpainted` on every page that holds more
+ * images of that size than it paints (`paintedOn`), which the page holding
+ * the unpainted one does: page 0 when no page holds one.
  */
-function heldProblems(raw, unpainted, pagesOf) {
-  const problems = raw.problems.flatMap(({ num, problem }) =>
+function heldProblems(problems, unpainted, pagesOf, paintedOn) {
+  const held = problems.flatMap(({ num, problem }) =>
     pagesOf(num).map((page) => ({ page, problem }))
   );
   for (const { nums, size } of unpainted) {
-    for (const page of new Set(nums.flatMap(pagesOf))) {
-      problems.push({ page, problem: `an image no page paints (${size})` });
+    const counts = new Map();
+    for (const page of nums.flatMap(pagesOf)) {
+      counts.set(page, (counts.get(page) ?? 0) + 1);
+    }
+    for (const [page, count] of counts) {
+      if (count > (paintedOn.get(`${page} ${size}`)?.size ?? 0)) {
+        held.push({ page, problem: `an image no page paints (${size})` });
+      }
     }
   }
-  return problems;
+  return held;
 }
 
 /**
@@ -1072,7 +1085,7 @@ function heldProblems(raw, unpainted, pagesOf) {
  * page does. `problems`, `{ page, problem }`, name what the check could
  * not read or did not expect, on the page it is on, or on each page that
  * holds its object, or page 0, as a hit is; an image no page paints goes
- * on each page that holds an image of its size. pdf.js
+ * on each page that holds more images of its size than it paints. pdf.js
  * comes in as `pdfjs` and its document options as `documentOptions`;
  * `ocrImage({ width, height, rgba })` resolves to the text it reads.
  */
@@ -1100,6 +1113,7 @@ export async function checkPdf({
   const fileProblem = (problem) => problems.push({ page: 0, problem });
   const pageObjects = [];
   let unpainted = [];
+  const paintedOn = new Map();
   const task = pdfjs.getDocument({
     ...documentOptions,
     data: bytes.slice(),
@@ -1117,6 +1131,7 @@ export async function checkPdf({
     const state = {
       ocrImage,
       painted: new Map(),
+      paintedOn,
       problems,
       pageObjects,
       read: new Map(),
@@ -1134,7 +1149,7 @@ export async function checkPdf({
   }
   const holding = pagesHolding(raw.objects, pageObjects);
   const pagesOf = (num) => holding.get(num) ?? [0];
-  problems.push(...heldProblems(raw, unpainted, pagesOf));
+  problems.push(...heldProblems(raw.problems, unpainted, pagesOf, paintedOn));
   for (const entry of raw.objects) {
     for (const word of rawHits(entry, terms)) {
       for (const page of pagesOf(entry.num)) {
