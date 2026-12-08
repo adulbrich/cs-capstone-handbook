@@ -52,6 +52,20 @@ const PAGE_KEEP = new Set([
 ]);
 
 /**
+ * The keys a page rebuilt as text keeps in the source, enough for its
+ * bounds: a stray reference to it from a page kept as drawn grafts no
+ * content or resources.
+ */
+const BOUNDS_KEEP = new Set([
+  "CropBox",
+  "MediaBox",
+  "Parent",
+  "Rotate",
+  "Type",
+  "UserUnit",
+]);
+
+/**
  * Keys dropped from every object: attached files, metadata, app data, and
  * the layer an image or form belongs to, whose name a reader never shows.
  */
@@ -565,19 +579,23 @@ const finiteBox = (box) =>
   box[2] > box[0] &&
   box[3] > box[1];
 
+/** Drops every key of the dictionary `page` outside `keep`. */
+function keepKeys(page, keep) {
+  const keys = [];
+  page.forEach((_value, key) => {
+    keys.push(key);
+  });
+  for (const key of keys) {
+    if (!keep.has(key)) {
+      page.delete(key);
+    }
+  }
+}
+
 /** Drops every page key outside PAGE_KEEP. */
 function keepPageKeys(doc) {
   for (let i = 0; i < doc.countPages(); i += 1) {
-    const page = doc.findPage(i);
-    const keys = [];
-    page.forEach((_value, key) => {
-      keys.push(key);
-    });
-    for (const key of keys) {
-      if (!PAGE_KEEP.has(key)) {
-        page.delete(key);
-      }
-    }
+    keepKeys(doc.findPage(i), PAGE_KEEP);
   }
 }
 
@@ -731,7 +749,9 @@ function applyBoxes(
 export function redactPdf(mupdf, bytes, pages, { blackBoxes = true } = {}) {
   const doc = openPdf(mupdf, bytes);
   for (const [index, plan] of pages.entries()) {
-    if (plan && !plan.rebuild) {
+    if (plan?.rebuild) {
+      keepKeys(doc.findPage(index), BOUNDS_KEEP);
+    } else if (plan) {
       applyBoxes(mupdf, doc, index, plan, blackBoxes);
     }
   }

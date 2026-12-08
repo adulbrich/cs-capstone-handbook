@@ -635,6 +635,15 @@ function scanStream(scan, entry, dict, data) {
 }
 
 /**
+ * How many stream ends `text` holds from `from` to the start of `match`,
+ * or to its end: outside every object the walk read, where the end of each
+ * stream it read sits, and of any stream it did not.
+ */
+const endsBetween = (text, from, match) =>
+  (text.slice(from, match?.index ?? text.length).match(STREAM_END) ?? [])
+    .length;
+
+/**
  * The image objects of `scan` by "widthxheight": all but a mask that only
  * images name, since an object `named` holds, such as a resource
  * dictionary, can draw it.
@@ -675,6 +684,7 @@ export function scanRaw(bytes) {
   let streams = 0;
   OBJECT_START.lastIndex = 0;
   let match = OBJECT_START.exec(text);
+  let ends = endsBetween(text, 0, match);
   while (match) {
     const { num } = match.groups;
     const bodyStart = match.index + match[0].length;
@@ -706,8 +716,9 @@ export function scanRaw(bytes) {
     }
     OBJECT_START.lastIndex = next;
     match = OBJECT_START.exec(text);
+    ends += endsBetween(text, next, match);
   }
-  if ((text.match(STREAM_END) ?? []).length !== streams) {
+  if (ends !== streams) {
     scan.problems.push({ num: null, problem: "stream count" });
   }
   return {

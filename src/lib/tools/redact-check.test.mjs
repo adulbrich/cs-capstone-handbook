@@ -245,6 +245,21 @@ test("scanRaw records what each object points to, its parent included", () => {
   );
 });
 
+test("scanRaw counts a stream it did not read, but no name or string spelling endstream", () => {
+  const spelled = scanRaw(
+    objectsPdf(
+      "<< /endstream true /T (endstream) /Length 9 >>\nstream\nendstream\nendstream"
+    )
+  );
+  assert.deepEqual(spelled.problems, []);
+  const unread = new TextEncoder().encode(
+    "%PDF-1.7\n1 0 obj\n<< >>\nendobj\n<< /Length 3 >>\nstream\nabc\nendstream\n%%EOF\n"
+  );
+  assert.deepEqual(scanRaw(unread).problems, [
+    { num: null, problem: "stream count" },
+  ]);
+});
+
 test("scanRaw reads a name that spells a keyword as a name", () => {
   const { problems, strings } = scanRaw(
     objectsPdf(

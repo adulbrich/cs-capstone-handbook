@@ -450,6 +450,35 @@ test("redactPdf rebuilds a scanned page as text, a box where each name was", () 
   assert.equal(pixelAt(rendered, 175, 108), 0);
 });
 
+test("redactPdf keeps nothing of a rebuilt page that a kept page's resource points at", () => {
+  const built = new mupdf.PDFDocument();
+  const font = built.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const page = (content, resources) =>
+    built.addObject({
+      Contents: built.addStream(
+        Uint8Array.from(content, (char) => char.charCodeAt(0)),
+        {}
+      ),
+      MediaBox: [0, 0, 612, 792],
+      Resources: { Font: { F1: font }, ...resources },
+      Type: "Page",
+    });
+  const line = (text) => `BT /F1 12 Tf 72 700 Td (${text}) Tj ET`;
+  const rebuilt = page(line(`Reviewed by ${STUDENT.first}`), {});
+  const gs = built.addObject({ Back: rebuilt, CA: 1, Type: "ExtGState" });
+  built.insertPage(
+    -1,
+    page(`/GS1 gs ${line("Sprint notes")}`, { ExtGState: { GS1: gs } })
+  );
+  built.insertPage(-1, rebuilt);
+  const source = normalizePdf(mupdf, built.saveToBuffer("").asUint8Array());
+  const out = redactPdf(mupdf, source, [{ boxes: [] }, { rebuild: [] }]);
+  assert.ok(
+    readPage(mupdf, openPdf(mupdf, out), 0).text.includes("Sprint notes")
+  );
+  assert.ok(!allObjects(out).includes(STUDENT.first));
+});
+
 test("normalizePdf strips a JPEG's metadata, comment, and data after its end", () => {
   const photo = normalizePdf(mupdf, buildPhoto(mupdf));
   const text = new TextDecoder("latin1").decode(photo);
