@@ -632,6 +632,21 @@ function scanStream(scan, entry, dict, data) {
 }
 
 /**
+ * The image objects of `scan` by "widthxheight": all but a mask that only
+ * images name, since an object `named` holds, such as a resource
+ * dictionary, can draw it.
+ */
+function drawableImages(scan, named) {
+  const images = new Map();
+  for (const { num, size } of scan.imageObjects) {
+    if (!scan.masks.has(num) || named.has(num)) {
+      images.set(size, [...(images.get(size) ?? []), num]);
+    }
+  }
+  return images;
+}
+
+/**
  * Every object of the file, read without a PDF library. Each of
  * `objects` is `{ num, refs, strings, texts }`: `refs`, the objects its
  * dictionary points to (`refsIn`); `texts`, its dictionary, its stream
@@ -640,10 +655,10 @@ function scanStream(scan, entry, dict, data) {
  * hold text (`scanImageBytes`); `strings`, every string in those,
  * decoded, the text a stream shows joined as a reader sees it, and an XML
  * stream whole. `strings` and `texts` hold every object's together;
- * `images` lists, by "widthxheight", the numbers of the image objects no
- * image names as its mask. A stream the scan cannot find or decode is a problem, never
- * skipped: each of `problems` is `{ num, problem }`, `num` null when the
- * problem is the file's.
+ * `images` lists, by "widthxheight", the numbers of the image objects a
+ * page could draw (`drawableImages`). A stream the scan cannot find or
+ * decode is a problem, never skipped: each of `problems` is
+ * `{ num, problem }`, `num` null when the problem is the file's.
  */
 export function scanRaw(bytes) {
   const text = latin1.decode(bytes);
@@ -653,6 +668,7 @@ export function scanRaw(bytes) {
     objects: [],
     problems: [],
   };
+  const named = new Set();
   let streams = 0;
   OBJECT_START.lastIndex = 0;
   let match = OBJECT_START.exec(text);
@@ -668,6 +684,11 @@ export function scanRaw(bytes) {
       texts: [withoutNames(dict)],
     };
     scan.objects.push(entry);
+    if (!IMAGE.test(dict)) {
+      for (const ref of entry.refs) {
+        named.add(ref);
+      }
+    }
     let next = body.at;
     if (body.keyword === "stream") {
       streams += 1;
@@ -686,14 +707,8 @@ export function scanRaw(bytes) {
   if ((text.match(STREAM_END) ?? []).length !== streams) {
     scan.problems.push({ num: null, problem: "stream count" });
   }
-  const images = new Map();
-  for (const { num, size } of scan.imageObjects) {
-    if (!scan.masks.has(num)) {
-      images.set(size, [...(images.get(size) ?? []), num]);
-    }
-  }
   return {
-    images,
+    images: drawableImages(scan, named),
     objects: scan.objects,
     problems: scan.problems,
     strings: scan.objects.flatMap((entry) => entry.strings),

@@ -756,6 +756,19 @@ test("scanRaw counts an image as a mask only when an image names it", () => {
   assert.deepEqual(imageCounts(scanRaw(file)), [["2x2", 1]]);
 });
 
+test("scanRaw counts a mask an object other than an image also names, which a page can draw", () => {
+  const image = (mask) =>
+    `<< /Subtype /Image /Width 2 /Height 2 ${mask}/Length 0 >>\nstream\n\nendstream`;
+  const masked = [image("/SMask 2 0 R "), image("")];
+  assert.deepEqual(imageCounts(scanRaw(objectsPdf(...masked))), [["2x2", 1]]);
+  assert.deepEqual(
+    imageCounts(
+      scanRaw(objectsPdf(...masked, "<< /XObject << /Im2 2 0 R >> >>"))
+    ),
+    [["2x2", 2]]
+  );
+});
+
 test("scanRaw is not misled by a stream keyword inside a string", () => {
   const data = zlibSync(new TextEncoder().encode(`(${STUDENT.first}) Tj`));
   const head = new TextEncoder().encode(
