@@ -212,10 +212,13 @@ function hexString(text, i) {
   return { end, value };
 }
 
-/** Whether `word` stands as a keyword at `i`: delimited on both sides. */
+/**
+ * Whether `word` stands as a keyword at `i`: delimited on both sides, and
+ * not after a `/`, which makes it a name (`/endobj`).
+ */
 const keywordAt = (text, i, word) =>
   text.startsWith(word, i) &&
-  (i === 0 || DELIMITER.test(text[i - 1])) &&
+  (i === 0 || (DELIMITER.test(text[i - 1]) && text[i - 1] !== "/")) &&
   (i + word.length >= text.length || DELIMITER.test(text[i + word.length]));
 
 /**
@@ -717,32 +720,28 @@ export function scanRaw(bytes) {
 }
 
 const REF = /(?<num>\d+)\s+\d+\s+R\b/gu;
-const PARENT_REF = /\/Parent\s+\d+\s+\d+\s+R\b/gu;
 
-/**
- * The object numbers a dictionary points to, but its parent's: from a
- * page, what it draws with, and never the page tree and the other pages.
- */
+/** The object numbers a dictionary points to. */
 const refsIn = (dict) =>
-  new Set(
-    [...dict.replace(PARENT_REF, " ").matchAll(REF)].map((m) => m.groups.num)
-  );
+  new Set([...dict.matchAll(REF)].map((m) => m.groups.num));
 
 /**
  * For each object, the numbers of the pages that hold it: the page's own
  * object, given in `pageObjects` by page, and every object it points to,
- * through the objects between (`refsIn`). An object no page holds, such
- * as the file's catalog, is missing.
+ * through the objects between (`refsIn`) but never another page, so the
+ * page tree's inherited resources count and its other pages do not. An
+ * object no page holds, such as the file's catalog, is missing.
  */
 export function pagesHolding(objects, pageObjects) {
   const refs = new Map(objects.map((entry) => [entry.num, entry.refs]));
+  const pages = new Set(pageObjects);
   const holding = new Map();
   for (const [index, start] of pageObjects.entries()) {
     const seen = new Set([start]);
     const queue = [start];
     while (queue.length > 0) {
       for (const next of refs.get(queue.pop()) ?? []) {
-        if (!seen.has(next)) {
+        if (!(seen.has(next) || pages.has(next))) {
           seen.add(next);
           queue.push(next);
         }

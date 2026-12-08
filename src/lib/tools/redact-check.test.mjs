@@ -232,7 +232,7 @@ test("scanRaw ends an inline image at an EI after white space and before white s
   assert.deepEqual(read(`\x02<\x8a\x91\x00 BT ${name} Tj ET`), fine);
 });
 
-test("scanRaw records what each object points to, but its parent", () => {
+test("scanRaw records what each object points to, its parent included", () => {
   const { objects } = scanRaw(
     objectsPdf(
       "<< /Type /Pages /Kids [2 0 R] >>",
@@ -241,27 +241,43 @@ test("scanRaw records what each object points to, but its parent", () => {
   );
   assert.deepEqual(
     objects.map((entry) => [...entry.refs]),
-    [["2"], ["3", "4", "5"]]
+    [["2"], ["1", "3", "4", "5"]]
   );
 });
 
-test("pagesHolding gives each object the pages that reach it, and none to an object no page reaches", () => {
+test("scanRaw reads a name that spells a keyword as a name", () => {
+  const { problems, strings } = scanRaw(
+    objectsPdf(
+      `<< /endobj true /T (${STUDENT.first}) >>`,
+      `<< /stream 1 /T (${STUDENT.last}) >>`
+    )
+  );
+  assert.deepEqual(problems, []);
+  assert.ok(strings.includes(STUDENT.first));
+  assert.ok(strings.includes(STUDENT.last));
+});
+
+test("pagesHolding gives each object the pages that reach it, through the page tree but never another page, and none to an object no page reaches", () => {
   const objects = [
-    { num: "1", refs: new Set(["2", "3"]) },
-    { num: "2", refs: new Set(["5"]) },
-    { num: "3", refs: new Set(["5", "6"]) },
+    { num: "1", refs: new Set(["2", "3", "8"]) },
+    { num: "2", refs: new Set(["1", "5"]) },
+    { num: "3", refs: new Set(["1", "5", "6"]) },
     { num: "5", refs: new Set() },
-    { num: "6", refs: new Set(["7", "3"]) },
+    { num: "6", refs: new Set(["7", "2"]) },
+    { num: "8", refs: new Set() },
+    { num: "9", refs: new Set(["5"]) },
   ];
   const holding = pagesHolding(objects, ["2", "3"]);
   assert.deepEqual(Object.fromEntries(holding), {
+    1: [1, 2],
     2: [1],
     3: [2],
     5: [1, 2],
     6: [2],
     7: [2],
+    8: [1, 2],
   });
-  assert.equal(holding.get("1"), undefined);
+  assert.equal(holding.get("9"), undefined);
 });
 
 test("checkPdf puts a hit in the file's bytes on the page that holds it, and on page 0 when none does", async () => {
