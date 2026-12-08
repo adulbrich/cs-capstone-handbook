@@ -3,7 +3,8 @@
 // name and point value comes from the rubric CSVs under
 // canvas/assignments/project-partner-evaluation/, parsed by
 // src/lib/rubric-csv.mjs, except the pulse ratings flagged for review, which
-// SURVEYS names and flaggedRatings checks against those CSVs. The lower bound
+// SURVEYS names and flaggedRatings checks against those CSVs; an end-of-term
+// answer is flagged below its Middle anchor's share (reviewFlag). The lower bound
 // of an A comes from src/content/docs/learning-objectives/grading.mdx. An
 // end-of-term answer is scored by the same choice list the generator wrote
 // into the survey (partner-facets.mjs), so a label and its points have one
@@ -15,7 +16,7 @@
 // browser run the same code.
 
 import { scoreText } from "../../data/partner-tools.mjs";
-import { facetOffer, facetTag, isLadder } from "./partner-facets.mjs";
+import { facetOffer, facetTag, isLadder, shareOf } from "./partner-facets.mjs";
 import {
   CONCERN_TAGS,
   commentTags,
@@ -92,11 +93,11 @@ export function noResponseScore(criterion, aBound) {
 }
 
 /**
- * The ratings the Team scores step flags for review: the pulse's
+ * The ratings the Team scores step flags for review by name: the pulse's
  * `flagged`, the neutral answer and both disagree answers, or none for an
- * end-of-term survey, whose anchors, between choices, and ladder rungs have
- * no such answer. Throws when a criterion of `rubric` lacks one, so a
- * renamed rating stops the run instead of flagging nothing.
+ * end-of-term survey, which reviewFlag flags by points instead. Throws when
+ * a criterion of `rubric` lacks one, so a renamed rating stops the run
+ * instead of flagging nothing.
  */
 export function flaggedRatings(survey, rubric) {
   const { flagged = [] } = SURVEYS[survey];
@@ -114,10 +115,6 @@ export function flaggedRatings(survey, rubric) {
 }
 
 const MIDDLE_ANCHOR = /^Middle anchor\b/u;
-
-/** A rating's share of its criterion's points, in percent, to 0.01. */
-const shareOf = (criterion, points) =>
-  Math.round((points / criterion.maxPoints) * 10_000) / 100;
 
 /**
  * The share of a facet's points, in percent, that an end-of-term rubric's

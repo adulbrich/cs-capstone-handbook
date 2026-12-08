@@ -649,7 +649,7 @@ const edit = (cell, change = {}) => ({
 
 const csvOf = (result) => rubricExportCsv(parseCsv(EXPORT)[0], result.rows);
 
-test("the pulse's flagged ratings are on every pulse criterion; no end-of-term survey has one", () => {
+test("the pulse's flagged ratings are on every pulse criterion; no end-of-term survey flags by name", () => {
   assert.deepEqual(flaggedRatings("pulse", rubrics.pulse), FLAGGED);
   for (const term of ["fall", "winter", "spring"]) {
     assert.deepEqual(flaggedRatings(`final-${term}`, rubrics[term]), []);
