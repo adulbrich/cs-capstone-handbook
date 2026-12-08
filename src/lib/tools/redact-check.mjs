@@ -268,10 +268,14 @@ const JOINS = new Set(["Tj", "TJ"]);
 const WORD_GAP = 200;
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)$/u;
 const REGULAR = /[^\s()<>[\]{}/%]/u;
-/** A hex string: hex digits and white space only. A `<` before anything else is unreadable. */
+/** A hex string: hex digits and white space only. A `<` before anything else is no string. */
 const HEX_STRING = /<[\s0-9a-f]*>/iuy;
-/** The end of an inline image's data: the first EI before a delimiter. */
-const INLINE_END = /EI(?=[\s()<>[\]{}/%]|$)/gu;
+/**
+ * The end of an inline image's data as the tool's output writes it: EI with
+ * white space on each side. Bytes of the data spelling EI beside anything
+ * else do not end it.
+ */
+const INLINE_END = /\sEI(?=\s|$)/gu;
 
 /** Whether an operand, or an item of an array, is a string token. */
 const isString = (item) => item?.type === "string";
@@ -299,9 +303,9 @@ function regularEnd(text, i) {
 /**
  * The token of a decoded stream at `i` and where the next one may start:
  * a string, decoded, with where it starts and ends; a number; an operator;
- * a bracket of an array or a dictionary; "unreadable", for a `<` that
- * opens no string; or none, for a name or any other byte. A `%` opens no
- * comment here, so no string after one goes undecoded.
+ * a bracket of an array or a dictionary; or none, for a name or any other
+ * byte, a `<` that opens no string among them. A `%` opens no comment
+ * here, so no string after one goes undecoded.
  */
 function tokenAt(text, i) {
   const char = text[i];
@@ -310,10 +314,7 @@ function tokenAt(text, i) {
     return { next: i + 2, token: { type: pair } };
   }
   HEX_STRING.lastIndex = i;
-  if (char === "<" && !HEX_STRING.test(text)) {
-    return { next: i + 1, token: { type: "unreadable" } };
-  }
-  if (char === "(" || char === "<") {
+  if (char === "(" || (char === "<" && HEX_STRING.test(text))) {
     const string = char === "(" ? literalString(text, i) : hexString(text, i);
     const value = stringText(string.value);
     return {
@@ -340,7 +341,8 @@ function tokenAt(text, i) {
 /** Where the EI after an inline image's data, which starts at `from`, starts, or -1. */
 function inlineDataEnd(text, from) {
   INLINE_END.lastIndex = from;
-  return INLINE_END.exec(text)?.index ?? -1;
+  const end = INLINE_END.exec(text);
+  return end ? end.index + 1 : -1;
 }
 
 const isOperator = (token, op) =>
@@ -443,15 +445,15 @@ function withoutSpans(text, spans) {
 }
 
 /**
- * Reads a decoded stream as `readSyntax` does, with the text it shows
- * joined as a reader sees it. `runs` holds each run of shows joined
+ * Reads a decoded stream's tokens (`contentTokens`), with the text it
+ * shows joined as a reader sees it. `runs` holds each run of shows joined
  * (`JOINS`), a TJ array's pieces joined across an adjustment under
  * WORD_GAP; `strings`, every other string; `syntax`, the stream without
  * the strings in `runs`. A piece of a longer word then counts only as that
  * word: a page showing "benchmark" drawn in two pieces does not show
  * "mark". Every string is in `runs` or `strings`, and every byte the
  * stream shows no text with stays in `syntax`, so none goes unsearched;
- * `unreadable` says a part could not be read as syntax.
+ * `unreadable` says an inline image's data has no end.
  */
 function readContent(text) {
   const state = {
