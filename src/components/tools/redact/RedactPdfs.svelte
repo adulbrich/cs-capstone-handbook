@@ -23,6 +23,7 @@ import {
   hiddenTextOf,
   initialReview,
   mappingCsv,
+  readingOrder,
   redactedName,
   reviewCounts,
   takeFiles,
@@ -641,7 +642,7 @@ const shipped = $derived(
                 preview={previews[entry.id] ? (previews[entry.id][index] ?? {}) : null}
                 found={foundBoxes(page, entry.review[index].rebuild)}
                 drawn={entry.review[index].drawn}
-                hidden={page.hidden}
+                hidden={readingOrder(page.hidden)}
                 lies={page.lies}
                 matches={page.matches}
                 rebuild={entry.review[index].rebuild}

@@ -472,3 +472,37 @@ export function buildHidden(mupdf) {
   buffer.destroy();
   return bytes;
 }
+
+/**
+ * A form whose answers sit in a layer that is off when the file opens: the
+ * labels "Name:" and "Date:" show, and the answers after each, the
+ * student's first name and "Monday", are drawn one after the other once
+ * the labels are.
+ */
+export function buildFormAnswers(mupdf) {
+  const doc = new mupdf.PDFDocument();
+  const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const ocg = doc.addObject({ Name: "(Answers)", Type: "OCG" });
+  const content = [
+    text(72, 700, "Name:"),
+    text(300, 700, "Date:"),
+    `/OC /OC1 BDC ${text(120, 700, STUDENT.first)}${text(350, 700, "Monday")}EMC\n`,
+  ].join("");
+  doc.insertPage(
+    -1,
+    doc.addPage(
+      [0, 0, 612, 792],
+      0,
+      { Font: { F1: helv }, Properties: { OC1: ocg } },
+      content
+    )
+  );
+  doc
+    .getTrailer()
+    .get("Root")
+    .put("OCProperties", { D: { OFF: [ocg] }, OCGs: [ocg] });
+  const buffer = doc.saveToBuffer("");
+  const bytes = buffer.asUint8Array().slice();
+  buffer.destroy();
+  return bytes;
+}

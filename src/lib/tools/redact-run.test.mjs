@@ -6,6 +6,7 @@ import { initialReview } from "./redact-batch.mjs";
 import { checkPdf } from "./redact-check.mjs";
 import {
   buildFixture,
+  buildFormAnswers,
   buildHidden,
   buildScanned,
   buildUnreachable,
@@ -994,6 +995,54 @@ function ocrByPage(pages) {
   };
   return ocr;
 }
+
+test("a rebuilt form keeps the label between two answers in a layer that is off", async () => {
+  const analysis = await analyzeFile(
+    services(
+      ocrByPage([
+        [
+          [
+            ...seenLine(72, 700, "Name:"),
+            ...seenLine(120, 700, STUDENT.first),
+            ...seenLine(300, 700, "Date:"),
+            ...seenLine(350, 700, "Monday"),
+          ],
+        ],
+      ])
+    ),
+    buildFormAnswers(mupdf),
+    terms,
+    dictionary
+  );
+  const [rebuilt] = planFile(analysis, [{ drawn: [], rebuild: true }]);
+  assert.deepEqual(
+    rebuilt.rebuild.flat().map((w) => w.text),
+    ["Name:", "Date:"]
+  );
+  assert.deepEqual(
+    analysis.pages[0].hidden.map((line) => line.text),
+    [STUDENT.first, "Monday"]
+  );
+});
+
+test("a rebuilt page leaves out a word at least half inside an undrawn hidden line, and keeps one less than half inside or under hidden text of another reason", () => {
+  // "Ada" (72 to 100) has 5 of its 28 pt inside the line; the name, all 36.
+  const undrawn = { box: [95, 70, 160, 88], reason: "layer", text: "Draft" };
+  const [layer, white] = planFile({
+    pages: [
+      { ...handPage(true), hidden: [undrawn] },
+      { ...handPage(true), hidden: [{ ...undrawn, reason: "color" }] },
+    ],
+  });
+  assert.deepEqual(
+    layer.rebuild.flat().map((w) => w.text),
+    ["Ada"]
+  );
+  assert.deepEqual(
+    white.rebuild.flat().map((w) => w.text),
+    ["Ada", STUDENT.first]
+  );
+});
 
 test("planFile leaves out of a rebuilt page the words OCR read where the file as it opens draws nothing", async () => {
   // buildFixture page 3 draws "Corner" outside its crop, and page 4 draws "Layer" in a layer that is off.

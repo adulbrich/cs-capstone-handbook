@@ -162,7 +162,7 @@ function drawing(svg) {
   {/if}
   {#if !rebuild && hidden.length > 0}
     <p class="words">{text.hidden}</p>
-    <ul class="hidden">
+    <ul class="hidden-lines">
       {#each hidden as line (line)}
         <li><code>{line.text}</code>, {text.why[line.reason]}</li>
       {/each}
@@ -229,7 +229,7 @@ function drawing(svg) {
     margin: 0.5rem 0 0;
     font-size: var(--sl-text-sm);
   }
-  .hidden {
+  .hidden-lines {
     margin: 0.25rem 0 0;
     font-size: var(--sl-text-sm);
   }

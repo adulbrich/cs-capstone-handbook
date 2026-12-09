@@ -187,17 +187,17 @@ export const finishText = {
   blockedNote: (n) =>
     `${plural(n, "file")} blocked, and left out of the ZIP and the mapping. On each page named, box what the check found or rebuild the page, then redact and check the rest.`,
   changes:
-    "Besides the matches, each redacted file loses what could hide a name: its metadata, bookmarks, attachments, links, form fields, and tags, alternate text included. Comments and form entries are drawn into the page before the redaction. Each page shows its full area, crop removed, and the images and drawings of its hidden layers; the tool removes text outside the crop or in a hidden layer, since no reader saw it.",
+    "Besides the matches, each redacted file loses what could hide a name: its metadata, bookmarks, attachments, links, form fields, and tags, alternate text included. Comments and form entries are drawn into the page before the redaction. Each page shows its full area, crop removed, and the images and drawings of its hidden layers; the tool removes text outside the crop or in a hidden layer, since no reader sees it.",
   changesTitle: "What else changes",
   clean: "Passed the check",
   hiddenColumn:
-    "The mapping's hidden_text column records the text no reader saw that the tool removed from pages it did not rebuild as text, each page's text after its number, and it's the only record of that text once you leave this page.",
+    "The mapping's hidden_text column lists the text no reader sees that the tool removed from pages it did not rebuild as text, each page's text after its number. It's the only record of that text once you leave this page.",
   lead: (rounds) =>
-    `The tool removes every match, every drawn box, and any text no reader sees, such as white text on a white page. It reads the result again by text and by OCR, and removes anything it still finds, up to ${plural(rounds, "round")}. Then a second PDF reader checks the finished file on its own. When only pages not yet rebuilt fail, the tool rebuilds them as text, which drops their images, and redacts and checks the file again. Only a file that passes goes in the ZIP.`,
+    `The tool removes every match, every drawn box, and text no reader sees, such as white text on a white page. It reads the result again by text and by OCR, and removes anything it still finds, up to ${plural(rounds, "round")}. Then a second PDF reader checks the finished file on its own. When only pages not yet rebuilt fail, the tool rebuilds them as text, which drops their images, and redacts and checks the file again. Only a file that passes goes in the ZIP.`,
   mapping: "Download the mapping (CSV)",
   mappingFile: "redacted-pdfs-mapping.csv",
   mappingWarning:
-    "The mapping pairs each original file name with its new name, and an original name can be a student's. Keep it with the roster; share only the ZIP.",
+    "The mapping pairs each original file name with its new name, and an original name, or the hidden text removed from its file, can hold a student's name. Keep it with the roster; share only the ZIP.",
   pending: "Not redacted yet",
   progress: ({ checking, done, file, n, of, pages, rebuilt, round }) => {
     const again = rebuilt

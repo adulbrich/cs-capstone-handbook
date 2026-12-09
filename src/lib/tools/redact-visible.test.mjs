@@ -3,11 +3,13 @@ import { test } from "node:test";
 import * as mupdf from "mupdf";
 import {
   buildFixture,
+  buildFormAnswers,
   buildHidden,
   buildScanned,
   buildSlides,
   buildUnreachable,
   KEPT,
+  STUDENT,
 } from "./redact-pdf.fixture.mjs";
 import { normalizePdf, openPdf, readPage, redactPdf } from "./redact-pdf.mjs";
 import { drawnAsOther, hiddenText, movedLetters } from "./redact-visible.mjs";
@@ -311,6 +313,19 @@ test("hiddenText takes hidden text drawn over hidden text, at any size", () => {
 
 /** A page's hidden lines as `[text, reason]`, in drawing order. */
 const lines = ({ hidden }) => hidden.map(({ text, reason }) => [text, reason]);
+
+test("hiddenText ends a hidden line where the next hidden glyph starts more than an em along the baseline past it", () => {
+  const [form] = everyPage(buildFormAnswers(mupdf));
+  assert.deepEqual(lines(form), [
+    [STUDENT.first, "layer"],
+    ["Monday", "layer"],
+  ]);
+  const [, date] = form.hidden;
+  assert.ok(
+    date.box[0] > 340,
+    "the second answer's box starts at its own letters"
+  );
+});
 
 /** The hidden lines of `buildHidden` page 1, as `lines` gives them. */
 const PAGE_ONE = [

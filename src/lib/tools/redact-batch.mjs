@@ -61,18 +61,48 @@ export function reviewCounts(analysis, review) {
   };
 }
 
+/** Where a hidden line's baseline sits: 0.2 of its box's height above its bottom (`hiddenText`'s glyph box). */
+const baselineOf = ([, y0, , y1]) => y1 - 0.2 * (y1 - y0);
+
+/**
+ * A page's hidden lines (`hiddenText` gives them in drawing order) in
+ * reading order: top to bottom by baseline, then left to right. A line
+ * whose baseline is within half its height of a row's first line's
+ * shares that row.
+ */
+export function readingOrder(lines) {
+  const rows = [];
+  const byBaseline = [...lines].sort(
+    (a, b) => baselineOf(a.box) - baselineOf(b.box)
+  );
+  for (const line of byBaseline) {
+    const row = rows.at(-1);
+    const half = (line.box[3] - line.box[1]) / 2;
+    if (row && baselineOf(line.box) - baselineOf(row[0].box) <= half) {
+      row.push(line);
+    } else {
+      rows.push([line]);
+    }
+  }
+  return rows.flatMap((row) => row.sort((a, b) => a.box[0] - b.box[0]));
+}
+
 /**
  * The hidden text the review removes from an analyzed file, for the
  * mapping: each kept page with hidden lines as its number, a colon, and
- * its lines joined by " / ", pages joined by "; ". Empty when there is
- * none.
+ * its lines in reading order (`readingOrder`) joined by " / ", pages
+ * joined by "; ". Empty when there is none.
  */
 export const hiddenTextOf = (analysis, review) =>
   analysis.pages
     .flatMap((page, index) =>
       review[index].rebuild || page.hidden.length === 0
         ? []
-        : [`${index + 1}: ${page.hidden.map((l) => l.text).join(" / ")}`]
+        : [
+            `${index + 1}: ${readingOrder(page.hidden)
+              .map((l) => l.text)
+              .join(" / ")}`,
+          ]
     )
     .join("; ");
 

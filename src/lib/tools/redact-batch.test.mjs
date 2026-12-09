@@ -7,6 +7,7 @@ import {
   hiddenTextOf,
   initialReview,
   mappingCsv,
+  readingOrder,
   redactedName,
   reviewCounts,
   takeFiles,
@@ -101,6 +102,29 @@ test("hiddenTextOf lists the hidden text of the pages a review keeps", () => {
     "1: Transparent Ottoline / White Ottoline; 3: Corner"
   );
   assert.equal(hiddenTextOf(withHidden([], []), keeping(2)), "");
+});
+
+test("readingOrder lists a page's hidden lines top to bottom by baseline, then left to right", () => {
+  /** A line `size` pt tall from `x0`, its top at `top`: its baseline 0.2 em above its bottom. */
+  const at = (text, x0, top, size = 10) => ({
+    box: [x0, top, x0 + 20, top + size],
+    reason: "color",
+    text,
+  });
+  // Drawn: the lowest line first, then a large line right of a small one, both on the baseline at 116.
+  const drawn = [
+    at("Last", 72, 300),
+    at("Right", 300, 100, 20),
+    at("Left", 72, 108),
+  ];
+  assert.deepEqual(
+    readingOrder(drawn).map((l) => l.text),
+    ["Left", "Right", "Last"]
+  );
+  assert.equal(
+    hiddenTextOf(withHidden(drawn), keeping(1)),
+    "1: Left / Right / Last"
+  );
 });
 
 test("reviewText.notes says why a page is rebuilt by default, both reasons when both hold", () => {

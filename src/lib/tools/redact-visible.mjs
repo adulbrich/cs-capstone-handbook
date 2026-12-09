@@ -49,6 +49,8 @@ const MOVED_SPOT = 0.1;
 const PIXEL = 72 / VISIBLE_DPI;
 /** A gap between two glyphs wider than this, in em, is a space. */
 const SPACE_GAP = 0.25;
+/** A gap along the baseline wider than this, in em, ends a hidden line. */
+const LINE_GAP = 1;
 /** A space: never counted, though it parts the words of a line. */
 const SPACE = /^\p{White_Space}$/u;
 /**
@@ -744,12 +746,37 @@ function spacedApart(a, b) {
   return Math.abs(gap) > SPACE_GAP * Math.max(a.size, b.size);
 }
 
+/** The span of box `box` along the unit vector `along`: its least and most. */
+function spanAlong([x0, y0, x1, y1], along) {
+  const ends = [
+    [x0, y0],
+    [x1, y0],
+    [x0, y1],
+    [x1, y1],
+  ].map(([x, y]) => x * along[0] + y * along[1]);
+  return [Math.min(...ends), Math.max(...ends)];
+}
+
+/**
+ * Whether glyph `b`'s box starts more than LINE_GAP em of the larger size
+ * along the baseline past `box`, the box so far of a line that glyph `a`
+ * ends, as an answer in the next blank of a form does. A glyph that
+ * overlaps the line or lies behind it is not past it.
+ */
+function pastLine(box, a, b) {
+  const [, end] = spanAlong(box, a.along);
+  const [start] = spanAlong(b.box, a.along);
+  return start - end > LINE_GAP * Math.max(a.size, b.size);
+}
+
 /**
  * The hidden glyphs of `glyphs` as lines, in drawing order: glyphs one
  * after another with one reason, on one baseline, join one line, with a
  * space where a space glyph sat between them or they are more than a
- * quarter em apart. A glyph that shows ends the line; one in `echoes`, a
- * hidden glyph's twin, is passed over.
+ * quarter em apart. A glyph that shows ends the line, and so does one more
+ * than an em past it along the baseline (`pastLine`), so a line's box
+ * holds no visible text between its words; one in `echoes`, a hidden
+ * glyph's twin, is passed over.
  */
 function hiddenLines(glyphs, verdicts, echoes) {
   const lines = [];
@@ -768,7 +795,11 @@ function hiddenLines(glyphs, verdicts, echoes) {
     const letter = String.fromCodePoint(glyph.ucs);
     if (!reason) {
       line = null;
-    } else if (line?.reason === reason && onBaseline(last, glyph)) {
+    } else if (
+      line?.reason === reason &&
+      onBaseline(last, glyph) &&
+      !pastLine(line.box, last, glyph)
+    ) {
       const space = !glyph.lead && (spaced || spacedApart(last, glyph));
       line.text += space ? ` ${letter}` : letter;
       line.box = join(line.box, glyph.box);
