@@ -487,8 +487,8 @@ async function shiftedBy(services, normalized, bytes, asked) {
  * letters (`movedBy`), outside the page's boxes and its hidden lines' ink
  * (`inkBox`), and of those on which any removal moved a letter or lost one
  * outside the page's boxes and the probes applied (`shiftedBy`). Every kept
- * page is compared, with or without removals, as a form two pages share
- * carries one page's removal to the other.
+ * page is compared, with or without removals: a page object a file lists
+ * twice takes one listing's removals into the other.
  */
 async function redactConfirmed(services, analysis, plan) {
   const redact = (by) =>

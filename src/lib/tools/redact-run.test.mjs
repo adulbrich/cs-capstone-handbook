@@ -1189,3 +1189,44 @@ test("finishFile blocks a page whose letters moved, and finishReviewed rebuilds 
   assert.deepEqual(kept.moved, []);
   assert.ok(kept.bytes, "the page drawn as a Tj passes kept");
 });
+
+/** A file listing one page object twice, drawing `show` as `shown` does. */
+function listedTwice(show) {
+  const doc = new mupdf.PDFDocument();
+  const page = doc.addPage(
+    [0, 0, 612, 792],
+    0,
+    { Font: { F1: doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin") } },
+    `BT /F1 12 Tf 72 700 Td ${show} ET\n`
+  );
+  doc.insertPage(-1, page);
+  doc.insertPage(-1, page);
+  const buffer = doc.saveToBuffer("");
+  const bytes = buffer.asUint8Array().slice();
+  buffer.destroy();
+  return bytes;
+}
+
+test("finishFile blocks a kept page with nothing to remove whose letters a removal on another page took", async () => {
+  // Both pages are one page object, so the box drawn over "Quill" on page 1
+  // takes it from page 2 too, outside every area of page 2.
+  const run = services();
+  const analysis = await analyzeFile(
+    run,
+    listedTwice("(Shown Quill Shown) Tj"),
+    terms,
+    dictionary
+  );
+  const result = await finishFile(
+    run,
+    analysis,
+    planFile(analysis, [
+      { drawn: [[111.5, 82, 135.8, 95]], rebuild: false },
+      { drawn: [], rebuild: false },
+    ]),
+    terms,
+    dictionary
+  );
+  assert.deepEqual(result.moved, [2]);
+  assert.equal(result.bytes, null);
+});
