@@ -793,6 +793,26 @@ test("checkPdf places text after spacing, scaling, leading, and a spaced array b
   );
 });
 
+test("checkPdf places text under a negative font size as pdf.js paints it, turned half way round", async () => {
+  // pdf.js draws it from the origin leftward and upside down; 1 pt is judged by the size's size.
+  const widths = [667, 222, 556, 222, 556];
+  const copies = [...widths.keys()].map((i) => {
+    const end = widths
+      .slice(0, i + 1)
+      .reduce((sum, width) => sum + width * 0.012, 0);
+    return `1 0 0 1 ${20 - end} 92.8 Tm (${"Plain"[i]}) Tj`;
+  });
+  const problems = await problemsOfText([
+    "BT /F1 -12 Tf 20 100 Td (Plain) Tj ET",
+    "BT /F1 -0.5 Tf 20 100 Td (Plain) Tj ET",
+    `BT /F1 -12 Tf 20 100 Td (Plain) Tj ET /G0 gs BT /F1 12 Tf ${copies.join(" ")} ET`,
+  ]);
+  assert.deepEqual(
+    problems.filter(({ problem }) => problem === "hidden text"),
+    [{ page: 2, problem: "hidden text" }]
+  );
+});
+
 test("checkPdf places a Type3 font's glyphs by its own matrix", async () => {
   // Each glyph is 100 units wide under a 0.01 matrix: 10 pt at size 10, not 1 pt.
   const source = new mupdf.PDFDocument();

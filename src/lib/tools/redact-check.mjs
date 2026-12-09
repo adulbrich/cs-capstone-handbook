@@ -1005,31 +1005,37 @@ function pushState(t, ctm = t.state.ctm) {
   setState(t, "ctm", ctm);
 }
 
-/** Adds the glyphs of one show operator's `items` to `t`, moving the text matrix past each. */
+/**
+ * Adds the glyphs of one show operator's `items` to `t`, moving the text
+ * matrix past each. A negative font size is pdf.js's `direction` -1: it
+ * draws that text turned half way round, from the origin leftward, with the
+ * letter spacing still adding to the advance, so `turn` flips the scale and
+ * the box's rise and fall, and the spacing's sign.
+ */
 function showItems(t, items) {
   const { state } = t;
+  const turn = state.direction;
+  const across = state.scale * turn;
   for (const item of items) {
     if (typeof item === "number") {
       t.textMatrix = moved(
         t.textMatrix,
-        (-item / 1000) * state.size * state.scale,
+        (-item / 1000) * state.size * across,
         0
       );
       continue;
     }
     const advance =
-      (item.width * state.unit * state.size +
-        state.charSpace +
-        (item.isSpace ? state.wordSpace : 0)) *
-      state.scale;
+      item.width * state.unit * state.size +
+      (state.charSpace + (item.isSpace ? state.wordSpace : 0)) * turn;
     const to = multiply(t.textMatrix, state.ctm);
     if (item.unicode?.trim()) {
       t.glyphs.push({
         box: deviceBox(to, [
           0,
-          state.rise - 0.2 * state.size,
-          advance,
-          state.rise + 0.8 * state.size,
+          state.rise - (turn > 0 ? 0.2 : 0.8) * state.size,
+          advance * across,
+          state.rise + (turn > 0 ? 0.8 : 0.2) * state.size,
         ]),
         char: item.unicode,
         hidden:
@@ -1038,7 +1044,7 @@ function showItems(t, items) {
           state.size * Math.hypot(to[2], to[3]) < 1,
       });
     }
-    t.textMatrix = moved(t.textMatrix, advance, 0);
+    t.textMatrix = moved(t.textMatrix, advance * across, 0);
   }
 }
 
@@ -1060,7 +1066,8 @@ const placerSteps = (OPS, unitOf) =>
     [
       OPS.setFont,
       (t, args) => {
-        setState(t, "size", args[1]);
+        setState(t, "size", Math.abs(args[1]));
+        setState(t, "direction", args[1] < 0 ? -1 : 1);
         setState(t, "unit", unitOf(args[0]));
       },
     ],
@@ -1120,6 +1127,7 @@ function placeGlyphs(OPS, list, unitOf) {
       alpha: 1,
       charSpace: 0,
       ctm: IDENTITY,
+      direction: 1,
       leading: 0,
       mode: 0,
       rise: 0,
