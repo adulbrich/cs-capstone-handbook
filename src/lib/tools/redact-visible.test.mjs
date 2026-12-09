@@ -510,3 +510,39 @@ test("hiddenText never counts a no-break or zero-width space set apart from othe
   );
   assert.deepEqual(page.hidden, []);
 });
+
+/** A page of black "Plain text" and `content`, in Helvetica as F1. */
+function helveticaPage(content) {
+  const doc = new mupdf.PDFDocument();
+  const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  return onePage(
+    doc,
+    { Font: { F1: helv } },
+    `BT /F1 12 Tf 72 740 Td (Plain text) Tj ET\n${content}\n`
+  );
+}
+
+test("hiddenText keeps every letter of a faint line whose call shows, thin ones included", () => {
+  const [faint] = everyPage(
+    helveticaPage(
+      "0.92 g BT /F1 7 Tf 72 700 Td (Faint line i l - . ,) Tj ET 0 g"
+    )
+  );
+  assert.deepEqual(faint.hidden, []);
+  assert.deepEqual(faint.probes, []);
+  const [paler] = everyPage(
+    helveticaPage(
+      "0.95 g BT /F1 7 Tf 72 700 Td (Faint line i l - . ,) Tj ET 0 g"
+    )
+  );
+  assert.deepEqual(lines(paler), [["Faint line i l - . ,", "color"]]);
+});
+
+test("hiddenText names only the covered word of a call half under a later white box", () => {
+  const [page] = everyPage(
+    helveticaPage(
+      "BT /F1 12 Tf 72 700 Td (Shown Covered) Tj ET 1 g 110 690 100 30 re f 0 g"
+    )
+  );
+  assert.deepEqual(lines(page), [["Covered", "covered"]]);
+});

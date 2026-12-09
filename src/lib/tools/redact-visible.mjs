@@ -573,6 +573,27 @@ function pixelTier(
 }
 
 /**
+ * Drops each "color" verdict of a run with a glyph in `heads` that shows.
+ * One device call paints in one color, so a letter that changes nothing
+ * only by its color, as a thin stem of faint gray can, shows when another
+ * letter of its call does. Clipped, covered, and invisible glyphs keep
+ * their verdicts, glyph by glyph.
+ */
+function oneColorPerRun(heads, verdicts) {
+  const showing = new Set();
+  for (const glyph of heads) {
+    if (!verdicts.has(glyph)) {
+      showing.add(glyph.run);
+    }
+  }
+  for (const [glyph, reason] of verdicts) {
+    if (reason === "color" && showing.has(glyph.run)) {
+      verdicts.delete(glyph);
+    }
+  }
+}
+
+/**
  * Drops from `verdicts` each hidden glyph sharing half its box or more
  * with a glyph of the same character that shows: neither hidden nor in
  * `lying`. A copy of shown text on its very spot, as a gradient heading
@@ -726,8 +747,9 @@ function echoesOf(verdicts) {
  * FLOOR, in a layer that is off when the file opens, or wholly outside the
  * source's crop box. The rest are judged by their pixels (`pixelTier`):
  * clipped away, covered, a clip with nothing drawn through it, or the
- * color of what is behind them. A glyph inside a soft mask or tiling
- * pattern counts as shown.
+ * color of what is behind them, which holds only when no other glyph of
+ * the same call shows (`oneColorPerRun`). A glyph inside a soft mask or
+ * tiling pattern counts as shown.
  *
  * `hidden` lists the hidden text as lines, `{ text, box, reason }`, in
  * drawing order, `box` in page space (as `readPage` quads and Redact
@@ -770,6 +792,7 @@ export function hiddenText(mupdf, { source, doc, bytes }, index) {
     );
     if (tested.length > 0) {
       pixelTier(mupdf, { bytes, fills, index, page }, heads, tested, verdicts);
+      oneColorPerRun(heads, verdicts);
     }
     for (const glyph of verdicts.keys()) {
       lying.delete(glyph);
