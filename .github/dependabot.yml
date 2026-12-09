@@ -29,7 +29,7 @@ updates:
       # The PDF redaction tool's engines (#738). No CI test runs Tesseract
       # or the tool in a browser, and its code works around MuPDF and
       # pdf.js behavior by version, so merge this group only after running
-      # the tool on its page (docs/agents/tools.md).
+      # the tool on the preview deployment (docs/agents/tools.md).
       redact-engines:
         patterns:
           - mupdf
