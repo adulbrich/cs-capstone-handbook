@@ -34,6 +34,7 @@ let sketch = $state(null);
 const MIN_SIDE = 3;
 
 const words = $derived([...new Set(matches.map((m) => m.word))]);
+const notes = $derived(text.notes({ lies, stuck }));
 
 /** The box two corners span. */
 const span = ([ax, ay], [bx, by]) => [
@@ -150,11 +151,7 @@ function drawing(svg) {
       {/each}
     {/if}
   </div>
-  {#if lies > 0}
-    <p class="words">{text.lies}</p>
-  {:else if stuck > 0}
-    <p class="words">{text.stuck}</p>
-  {/if}
+  {#each notes as note (note)}<p class="words">{note}</p>{/each}
   {#if words.length > 0}
     <p class="words">
       {text.found}

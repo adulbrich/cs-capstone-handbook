@@ -103,6 +103,24 @@ test("hiddenTextOf lists the hidden text of the pages a review keeps", () => {
   assert.equal(hiddenTextOf(withHidden([], []), keeping(2)), "");
 });
 
+test("reviewText.notes says why a page is rebuilt by default, both reasons when both hold", () => {
+  const lies =
+    "This page's letters show other text than a program reads from them, so the tool rebuilds the page as text by default.";
+  const stuck =
+    "Hidden text on this page sits on letters a reader sees, or the tool couldn't check the page for it, so the tool rebuilds the page as text by default.";
+  assert.deepEqual(reviewText.notes({ lies: 0, stuck: 0 }), []);
+  assert.deepEqual(reviewText.notes({ lies: 2, stuck: 0 }), [lies]);
+  // Hidden text on visible letters, and a read that threw (no lines, stuck 1).
+  assert.deepEqual(
+    reviewText.notes({ hidden: [line("a")], lies: 0, stuck: 1 }),
+    [stuck]
+  );
+  assert.deepEqual(reviewText.notes({ hidden: [], lies: 0, stuck: 1 }), [
+    stuck,
+  ]);
+  assert.deepEqual(reviewText.notes({ lies: 1, stuck: 3 }), [lies, stuck]);
+});
+
 test("reviewText.why names every reason hiddenText gives", () => {
   assert.deepEqual(Object.keys(reviewText.why).sort(), [
     "clipped",

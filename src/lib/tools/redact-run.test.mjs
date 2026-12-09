@@ -332,6 +332,7 @@ test("analyzeFile rejects a file the engine cannot open", async () => {
 /** An analyzed page, made by hand: one OCR line of `Ada wrote` and a name. */
 const handPage = (scannedPage) => ({
   bounds: [0, 0, 612, 792],
+  hidden: [],
   lines: [
     [
       { box: [72, 72, 100, 86], redact: false, text: "Ada" },
@@ -950,6 +951,86 @@ test("finishReviewed rebuilds once, and blocks a file its rebuilt pages still fa
 });
 
 const hiddenFile = buildHidden(mupdf);
+
+const helvetica = new mupdf.Font("Helvetica");
+
+/** The width of `words` in 12 pt Helvetica. */
+const widthOf = (words) =>
+  [...words].reduce(
+    (sum, c) =>
+      sum +
+      helvetica.advanceGlyph(helvetica.encodeCharacter(c.codePointAt(0)), 0),
+    0
+  ) * 12;
+
+/**
+ * The line OCR reads where `words` are set in 12 pt Helvetica from (`x`,
+ * `y`) on a 792 pt page, each word close around its letters, in pixels at
+ * OCR_DPI.
+ */
+function seenLine(x, y, words) {
+  const px = OCR_DPI / 72;
+  let at = x;
+  return words.split(" ").map((text) => {
+    const bbox = {
+      x0: at * px,
+      x1: (at + widthOf(text)) * px,
+      y0: (792 - y - 9) * px,
+      y1: (792 - y + 2) * px,
+    };
+    at += widthOf(`${text} `);
+    return { bbox, text };
+  });
+}
+
+/** OCR that reads `pages[n]` on the nth page it is shown, and nothing on the rest. */
+function ocrByPage(pages) {
+  const ocr = {
+    calls: 0,
+    readings: later(() => {
+      ocr.calls += 1;
+      return structuredClone([pages[ocr.calls - 1] ?? [], []]);
+    }),
+  };
+  return ocr;
+}
+
+test("planFile leaves out of a rebuilt page the words OCR read where the file as it opens draws nothing", async () => {
+  // buildFixture page 3 draws "Corner" outside its crop, and page 4 draws "Layer" in a layer that is off.
+  const analysis = await analyzeFile(
+    services(
+      ocrByPage([
+        [],
+        [],
+        [
+          seenLine(150, 600, "Kept inside the crop"),
+          seenLine(20, 20, `Corner ${STUDENT.last}`),
+        ],
+        [
+          seenLine(72, 700, "Visible layer text"),
+          seenLine(72, 650, `Layer ${STUDENT.last}`),
+        ],
+      ])
+    ),
+    fixture,
+    terms,
+    dictionary
+  );
+  const plan = planFile(analysis, [
+    {},
+    {},
+    { drawn: [], rebuild: true },
+    { drawn: [], rebuild: true },
+  ]);
+  const written = (page) => page.rebuild.flat().map((w) => w.text);
+  assert.deepEqual(written(plan[2]), ["Kept", "inside", "the", "crop"]);
+  assert.deepEqual(written(plan[3]), ["Visible", "layer", "text"]);
+  assert.deepEqual(
+    foundBoxes(analysis.pages[2], true),
+    [],
+    "no black box where nothing showed"
+  );
+});
 
 test("analyzeFile gives each page its hidden text and rebuilds by default a page whose letters lie or whose hidden text cannot be taken alone", async () => {
   const analysis = await analyzeFile(services(), hiddenFile, terms, dictionary);

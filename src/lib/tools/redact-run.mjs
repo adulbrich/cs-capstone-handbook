@@ -245,16 +245,43 @@ const markWords = (lines, { band = [], tight = [], whole = [] }) =>
   );
 
 /**
+ * The reasons `hiddenText` gives for text the file as it opens never
+ * draws: a layer that is off, or outside the crop. OCR reads it anyway,
+ * since the normalized page shows every layer and its whole area.
+ */
+const UNDRAWN = new Set(["layer", "outside"]);
+
+/** Whether box `a` lies at least half inside box `b`. */
+function halfInside(a, b) {
+  const across = Math.min(a[2], b[2]) - Math.max(a[0], b[0]);
+  const down = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+  return (
+    across > 0 && down > 0 && 2 * across * down >= (a[2] - a[0]) * (a[3] - a[1])
+  );
+}
+
+/**
  * A rebuilt page's OCR words, each marked to redact when OCR matched it,
  * a match in the page's own text lies over it (`markWords`), or a box in
  * `drawn` touches it: a name the text layer read and OCR misread still
- * goes.
+ * goes. A word at least half inside a hidden line the file as it opens
+ * never draws (UNDRAWN) is left out, with no black box, since no reader
+ * saw it there.
  */
-const rebuiltWords = (page, drawn) =>
-  markWords(page.lines, {
-    band: page.textBoxes,
-    whole: [...page.sidewaysBoxes, ...drawn],
-  });
+const rebuiltWords = (page, drawn) => {
+  const undrawn = page.hidden
+    .filter((line) => UNDRAWN.has(line.reason))
+    .map((line) => line.box);
+  return markWords(
+    page.lines.map((words) =>
+      words.filter((word) => !undrawn.some((box) => halfInside(word.box, box)))
+    ),
+    {
+      band: page.textBoxes,
+      whole: [...page.sidewaysBoxes, ...drawn],
+    }
+  );
+};
 
 /**
  * A kept page's boxes: `boxes`, over each match found level in the text or
@@ -288,7 +315,8 @@ export function foundBoxes(page, rebuild) {
  * takes it. `review[i]` holds the reviewer's choices for page `i`:
  * `rebuild` (true or false; the default is whether the page is a scan) and
  * `drawn`, boxes drawn by hand. A rebuilt page redacts every OCR word a
- * match lies over or a drawn box touches; a kept page redacts under every
+ * match lies over or a drawn box touches, and writes none the file as it
+ * opens never draws (`rebuiltWords`); a kept page redacts under every
  * box, its text as `keptBoxes` says.
  */
 export function planFile(analysis, review = []) {

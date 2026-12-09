@@ -122,17 +122,28 @@ export const reviewText = {
   hidePreview: "Hide the result",
   image: (n) => `Page ${n} as it is, a box over each match`,
   lead: "A box marks each match the tool will remove. A page rebuilt as text keeps its words, each where it was, and drops everything else, images included; the tool rebuilds the pages it read as scans.",
-  lies: "The tool rebuilds this page as text by default: its letters show other text than a program reads from them.",
   loading: "Drawing the pages.",
   nothingFound: "Nothing found on this page.",
+  /**
+   * Why the tool rebuilds a page as text by default, one note a reason: its
+   * letters lie (`lies`), or its hidden text has no probe clear of the
+   * letters a reader sees or could not be read (`stuck`).
+   */
+  notes: ({ lies, stuck }) =>
+    [
+      lies > 0
+        ? "This page's letters show other text than a program reads from them, so the tool rebuilds the page as text by default."
+        : "",
+      stuck > 0
+        ? "Hidden text on this page sits on letters a reader sees, or the tool couldn't check the page for it, so the tool rebuilds the page as text by default."
+        : "",
+    ].filter(Boolean),
   page: (n) => `Page ${n}`,
   previewImage: (n) => `Page ${n} redacted`,
   previewLoading: "Redacting this file for the preview.",
   rebuild: "Rebuild this page as text",
   removeBox: (n) => `Take out drawn box ${n}`,
   showPreview: "Show the result",
-  stuck:
-    "The tool rebuilds this page as text by default: it can't take out the page's hidden text without taking out letters a reader sees.",
   summary: ({ drawn, files }) =>
     drawn > 0
       ? `${plural(files, "PDF")} reviewed, ${plural(drawn, "box", "boxes")} drawn`
