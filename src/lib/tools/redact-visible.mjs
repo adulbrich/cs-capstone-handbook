@@ -3,7 +3,11 @@
 // JavaScript device that forwards to a draw device renders soft masks wrong,
 // so this one never draws. The file tier then judges each glyph by what the
 // file says of it: its render mode, its alpha, its size, whether the file as
-// it opens draws it at all, and whether it lies inside the crop.
+// it opens draws it at all, and whether it lies inside the crop. The pixel
+// tier judges the rest by their effect: a glyph whose removal changes no
+// pixel of its box is one no reader sees.
+
+import { openPdf } from "./redact-pdf.mjs";
 
 /** Dots per inch of the renders that tell whether a glyph shows. */
 export const VISIBLE_DPI = 150;
@@ -31,8 +35,13 @@ const QUARTERS = [
 const PROBE_HALF = 0.5;
 /** Two glyphs' origins this close, in points, are one glyph's. */
 const SAME_SPOT = 0.5;
-/** How far, in points, twins' origins, box edges, and sizes may differ. */
+/**
+ * How far, in points, twins' origins, box edges, and sizes may differ, and
+ * a glyph's origin before and after a redaction that does not reach it.
+ */
 const TWIN_SPOT = 0.01;
+/** Points per pixel of the renders. */
+const PIXEL = 72 / VISIBLE_DPI;
 /** A gap between two glyphs wider than this, in em, is a space. */
 const SPACE_GAP = 0.25;
 /** The highest character code that is a space or a control: never counted. */
@@ -76,6 +85,21 @@ const join = (a, b) => [
   Math.min(a[1], b[1]),
   Math.max(a[2], b[2]),
   Math.max(a[3], b[3]),
+];
+
+/** Whether box `inner` lies wholly inside box `outer`. */
+const holds = (outer, inner) =>
+  outer[0] <= inner[0] &&
+  outer[1] <= inner[1] &&
+  inner[2] <= outer[2] &&
+  inner[3] <= outer[3];
+
+/** Box `box` grown by `pad` on every side. */
+const grow = ([x0, y0, x1, y1], pad) => [
+  x0 - pad,
+  y0 - pad,
+  x1 + pad,
+  y1 + pad,
 ];
 
 const area = ([x0, y0, x1, y1]) => Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
@@ -199,7 +223,9 @@ const imageBox = (mupdf, ctm) => mupdf.Rect.transform([0, 0, 1, 1], ctm);
 /**
  * Everything on `page` the tiers read, in drawing order: `glyphs`, each
  * glyph drawn, spaces included, and `fills`, the box and order of each
- * path, image, or shading filled. A glyph's `run` numbers its device call
+ * path, image, or shading filled outside a soft mask or tiling pattern,
+ * its bounds met with the clips around it (a shading's own bounds are
+ * endless unless it sets a BBox). A glyph's `run` numbers its device call
  * among the text calls and `order` among all drawing calls; `kind` is
  * "fill", "stroke", "clip", or "ignore"; `alpha` the call's, 1 for a clip;
  * `masked` that it is drawn inside a soft mask or a tiling pattern, where
@@ -219,7 +245,10 @@ function collect(mupdf, page) {
   };
   const fill = (box) => {
     order += 1;
-    fills.push({ box, order });
+    if (depth === 0) {
+      const around = clips.at(-1);
+      fills.push({ box: around ? meet(around, box) : box, order });
+    }
   };
   const text =
     (kind, ctmAt, alphaAt) =>
@@ -292,6 +321,24 @@ function collect(mupdf, page) {
 }
 
 /**
+ * Whether `glyphs` draw a glyph of character `ucs` and glyph ID `gid` within
+ * `within` points of a point, as a function of the three. Origins go through
+ * the matrix `m` first.
+ */
+function drawnBy(glyphs, within, m = [1, 0, 0, 1, 0, 0]) {
+  const spots = new Map();
+  for (const glyph of glyphs) {
+    if (!glyph.lead) {
+      addTo(spots, `${glyph.ucs} ${glyph.gid}`, apply(m, ...glyph.origin));
+    }
+  }
+  return (ucs, gid, [x, y]) =>
+    (spots.get(`${ucs} ${gid}`) ?? []).some(
+      ([sx, sy]) => Math.hypot(sx - x, sy - y) <= within
+    );
+}
+
+/**
  * Page `index` of `source`, the file as it opens, in PDF space: `drawn`,
  * whether it draws a glyph of one character and glyph ID at a spot, and
  * `crop`, its crop box.
@@ -300,21 +347,10 @@ function asOpened(mupdf, source, index) {
   const page = source.loadPage(index);
   try {
     const toPdf = mupdf.Matrix.invert(page.getTransform());
-    const spots = new Map();
-    for (const glyph of collect(mupdf, page).glyphs) {
-      if (!glyph.lead) {
-        addTo(
-          spots,
-          `${glyph.ucs} ${glyph.gid}`,
-          apply(toPdf, ...glyph.origin)
-        );
-      }
-    }
-    const drawn = (ucs, gid, [x, y]) =>
-      (spots.get(`${ucs} ${gid}`) ?? []).some(
-        ([sx, sy]) => Math.hypot(sx - x, sy - y) <= SAME_SPOT
-      );
-    return { crop: mupdf.Rect.transform(page.getBounds(), toPdf), drawn };
+    return {
+      crop: mupdf.Rect.transform(page.getBounds(), toPdf),
+      drawn: drawnBy(collect(mupdf, page).glyphs, SAME_SPOT, toPdf),
+    };
   } finally {
     page.destroy();
   }
@@ -343,6 +379,179 @@ function fileReason(mupdf, glyph, opened, toPdf) {
     return "outside";
   }
   return null;
+}
+
+/**
+ * The glyphs of `tested` by color: each run, one text call, is one unit,
+ * and two runs whose glyph boxes come within a pixel of each other never
+ * share a color, so each run's box shows its own removal and not a
+ * neighbor's. Removing part of a run can shift the rest of it, as MuPDF
+ * loses a removed glyph's width, so a run goes whole.
+ */
+function colorRuns(tested) {
+  const byRun = new Map();
+  for (const glyph of tested) {
+    addTo(byRun, glyph.run, glyph);
+  }
+  const colors = [];
+  for (const glyphs of byRun.values()) {
+    const run = { box: glyphs.map(({ box }) => box).reduce(join), glyphs };
+    const clashes = (other) =>
+      touches(grow(run.box, PIXEL), other.box) &&
+      run.glyphs.some((glyph) =>
+        other.glyphs.some(({ box }) => touches(grow(glyph.box, PIXEL), box))
+      );
+    const color = colors.find((runs) => !runs.some(clashes));
+    if (color) {
+      color.push(run);
+    } else {
+      colors.push([run]);
+    }
+  }
+  return colors.map((runs) => runs.flatMap(({ glyphs }) => glyphs));
+}
+
+/** `page` drawn at VISIBLE_DPI on white: its pixels, copied, and their frame. */
+function pixelsOf(mupdf, page) {
+  mupdf.emptyStore();
+  const scale = VISIBLE_DPI / 72;
+  const pixmap = page.toPixmap(
+    mupdf.Matrix.scale(scale, scale),
+    mupdf.ColorSpace.DeviceRGB,
+    false,
+    true
+  );
+  try {
+    return {
+      channels: pixmap.getNumberOfComponents(),
+      height: pixmap.getHeight(),
+      pixels: pixmap.getPixels().slice(),
+      stride: pixmap.getStride(),
+      width: pixmap.getWidth(),
+      x: pixmap.getX(),
+      y: pixmap.getY(),
+    };
+  } finally {
+    pixmap.destroy();
+  }
+}
+
+/**
+ * Page `index` of `bytes` once a text-only redaction on a copy removes the
+ * glyphs `probes` touch: `pixels`, its render, and `drawn`, whether it still
+ * draws a glyph of one character and glyph ID at an origin, as one the
+ * redaction does not reach is.
+ */
+function without(mupdf, bytes, index, probes) {
+  const copy = openPdf(mupdf, bytes);
+  try {
+    const page = copy.loadPage(index);
+    page
+      .createAnnotation("Redact")
+      .setQuadPoints(
+        probes.map(([x0, y0, x1, y1]) => [x0, y0, x1, y0, x0, y1, x1, y1])
+      );
+    page.applyRedactions(
+      false,
+      mupdf.PDFPage.REDACT_IMAGE_NONE,
+      mupdf.PDFPage.REDACT_LINE_ART_NONE,
+      mupdf.PDFPage.REDACT_TEXT_REMOVE
+    );
+    page.destroy();
+    const after = copy.loadPage(index);
+    try {
+      return {
+        drawn: drawnBy(collect(mupdf, after).glyphs, TWIN_SPOT),
+        pixels: pixelsOf(mupdf, after),
+      };
+    } finally {
+      after.destroy();
+    }
+  } finally {
+    copy.destroy();
+  }
+}
+
+/**
+ * Whether some pixel of `box` differs between renders `full` and `less` by
+ * SHOWN or more on a channel. A box that holds no pixel, as a glyph with no
+ * advance may give, counts as changed: nothing says its glyph is hidden.
+ */
+function changed(full, less, box) {
+  const scale = VISIBLE_DPI / 72;
+  const x0 = Math.max(0, Math.floor(box[0] * scale) - full.x);
+  const y0 = Math.max(0, Math.floor(box[1] * scale) - full.y);
+  const x1 = Math.min(full.width, Math.ceil(box[2] * scale) - full.x);
+  const y1 = Math.min(full.height, Math.ceil(box[3] * scale) - full.y);
+  if (area(box) === 0 || x0 >= x1 || y0 >= y1) {
+    return true;
+  }
+  for (let y = y0; y < y1; y += 1) {
+    const row = y * full.stride;
+    for (
+      let i = row + x0 * full.channels;
+      i < row + x1 * full.channels;
+      i += 1
+    ) {
+      if (Math.abs(full.pixels[i] - less.pixels[i]) >= SHOWN) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Why no reader sees `glyph`, which the pixels show hidden: its box lies
+ * outside the clips around it; a fill, image, or shading drawn later
+ * covers it (`fills`, `collect`'s); it is a clip (render mode 7) with
+ * nothing drawn through it; or it is the color of what is behind it.
+ */
+function pixelReason(glyph, fills) {
+  if (glyph.clip && !touches(glyph.box, glyph.clip)) {
+    return "clipped";
+  }
+  if (
+    fills.some(({ box, order }) => order > glyph.order && holds(box, glyph.box))
+  ) {
+    return "covered";
+  }
+  return glyph.kind === "clip" ? "invisible" : "color";
+}
+
+/**
+ * Judges each glyph of `tested`, the glyphs of page `index` the file tier
+ * leaves, by its pixels, and adds each hidden one to `verdicts` with its
+ * reason. `page` is the page loaded from `bytes`, `fills` its fills, and
+ * `heads` every glyph on it a probe must miss. Each color of runs is
+ * removed from a copy at once, by one probe per glyph (`probeFor`) or, for
+ * a glyph with none, its whole box, which may take its neighbors too. A
+ * glyph is hidden when no pixel of its box changes by SHOWN. One the copy
+ * still draws was not reached, as in a pattern MuPDF draws as one tile
+ * with no tile call, and counts as shown.
+ */
+function pixelTier(
+  mupdf,
+  { bytes, fills, index, page },
+  heads,
+  tested,
+  verdicts
+) {
+  const full = pixelsOf(mupdf, page);
+  for (const glyphs of colorRuns(tested)) {
+    const less = without(
+      mupdf,
+      bytes,
+      index,
+      glyphs.map((glyph) => probeFor(glyph, heads) ?? glyph.box)
+    );
+    for (const glyph of glyphs) {
+      const reached = !less.drawn(glyph.ucs, glyph.gid, glyph.origin);
+      if (reached && !changed(full, less.pixels, glyph.box)) {
+        verdicts.set(glyph, pixelReason(glyph, fills));
+      }
+    }
+  }
 }
 
 /**
@@ -494,10 +703,13 @@ function echoesOf(verdicts) {
 /**
  * The text page `index` holds that no reader sees. `source` is the file as
  * it opens and `doc` the normalized file (`normalizePdf`), both open as
- * PDFDocuments. Each glyph is judged by the file: drawn invisible, fully
- * transparent, under FLOOR, in a layer that is off when the file opens,
- * or wholly outside the source's crop box. A glyph inside a soft mask or
- * tiling pattern counts as shown.
+ * PDFDocuments, and `bytes` the normalized file's bytes. Each glyph is
+ * judged by the file first: drawn invisible, fully transparent, under
+ * FLOOR, in a layer that is off when the file opens, or wholly outside the
+ * source's crop box. The rest are judged by their pixels (`pixelTier`):
+ * clipped away, covered, a clip with nothing drawn through it, or the
+ * color of what is behind them. A glyph inside a soft mask or tiling
+ * pattern counts as shown.
  *
  * `hidden` lists the hidden text as lines, `{ text, box, reason }`, in
  * drawing order, `box` in page space (as `readPage` quads and Redact
@@ -507,10 +719,10 @@ function echoesOf(verdicts) {
  * is one glyph. `lies` counts glyphs drawn as another letter
  * (`drawnAsOther`), which a page rebuilt as text replaces.
  */
-export function hiddenText(mupdf, { source, doc }, index) {
+export function hiddenText(mupdf, { source, doc, bytes }, index) {
   const page = doc.loadPage(index);
   try {
-    const { glyphs } = collect(mupdf, page);
+    const { fills, glyphs } = collect(mupdf, page);
     const heads = glyphs.filter((glyph) => !glyph.lead && glyph.ucs > SPACE);
     if (heads.length === 0) {
       return { hidden: [], lies: 0, probes: [], stuck: 0 };
@@ -532,6 +744,15 @@ export function hiddenText(mupdf, { source, doc }, index) {
       ) {
         lying.add(glyph);
       }
+    }
+    const tested = heads.filter(
+      (glyph) => !(glyph.masked || verdicts.has(glyph))
+    );
+    if (tested.length > 0) {
+      pixelTier(mupdf, { bytes, fills, index, page }, heads, tested, verdicts);
+    }
+    for (const glyph of verdicts.keys()) {
+      lying.delete(glyph);
     }
     keepShown(heads, verdicts, lying);
     const echoes = echoesOf(verdicts);

@@ -5,6 +5,8 @@ import {
   buildFixture,
   buildHidden,
   buildScanned,
+  buildSlides,
+  buildUnreachable,
   KEPT,
 } from "./redact-pdf.fixture.mjs";
 import { normalizePdf, openPdf, readPage } from "./redact-pdf.mjs";
@@ -148,10 +150,7 @@ test("hiddenText finds by the file what is drawn invisible, transparent, tiny, i
       assert.ok(!overlap(box, shows), `"${text}" on "${words}"`);
     }
   }
-  assert.deepEqual(byFile(hidden[0]), [
-    { reason: "transparent", text: "Transparent Ottoline" },
-    { reason: "tiny", text: "Tiny Ottoline" },
-  ]);
+  // buildHidden page 1, whose mode 7 text the pixels name, is PAGE_ONE.
   for (const page of [...fixture, ...hidden]) {
     for (const { text } of page.hidden) {
       for (const word of text.split(" ")) {
@@ -308,4 +307,154 @@ test("hiddenText takes hidden text drawn over hidden text, at any size", () => {
   assert.equal(page.probes.length, 16, "a probe for each hidden glyph");
   const left = afterProbes(normalizePdf(mupdf, bytes), 0, page.probes);
   assert.equal(left.trim(), "", "the probes take every hidden glyph");
+});
+
+/** A page's hidden lines as `[text, reason]`, in drawing order. */
+const lines = ({ hidden }) => hidden.map(({ text, reason }) => [text, reason]);
+
+/** The hidden lines of `buildHidden` page 1, as `lines` gives them. */
+const PAGE_ONE = [
+  ["Transparent Ottoline", "transparent"],
+  ["Tiny Ottoline", "tiny"],
+  ["Covered Quillfeather", "covered"],
+  ["Clipped Ottoline", "clipped"],
+  ["Unused", "invisible"],
+  ["White Ottoline", "color"],
+];
+
+test("hiddenText finds by its pixels what is the same color as behind it, covered, or clipped", () => {
+  const [cases] = everyPage(buildHidden(mupdf));
+  assert.deepEqual(lines(cases), PAGE_ONE);
+  const [fixture] = everyPage(buildFixture(mupdf));
+  assert.ok(
+    lines(fixture).some(
+      ([text, reason]) => text === "White Quillfeather" && reason === "color"
+    ),
+    JSON.stringify(lines(fixture))
+  );
+});
+
+test("hiddenText keeps faded text, text drawn through a clip, a transparent copy on visible text, and text in a mask or pattern", () => {
+  const bytes = buildHidden(mupdf);
+  const [cases] = everyPage(bytes);
+  const drawn = readPage(mupdf, openPdf(mupdf, normalizePdf(mupdf, bytes)), 0);
+  for (const words of [
+    "Visible line",
+    "Faded but readable",
+    "Picture",
+    "Lantern Rover",
+  ]) {
+    const shows = lineBox(drawn, words);
+    for (const { box, text } of cases.hidden) {
+      assert.ok(!overlap(box, shows), `"${text}" on "${words}"`);
+    }
+  }
+  assert.deepEqual(everyPage(buildUnreachable(mupdf)).map(lines), [[], []]);
+  assert.deepEqual(lines(everyPage(buildFixture(mupdf))[1]), [], "rotated");
+  assert.deepEqual(everyPage(buildSlides(mupdf)).map(lines), [
+    [],
+    [["Demo of the parser by Ottoline", "covered"]],
+  ]);
+});
+
+test("hiddenText's probes take exactly the hidden glyphs", () => {
+  const bytes = buildHidden(mupdf);
+  const [cases] = everyPage(bytes);
+  const normalized = normalizePdf(mupdf, bytes);
+  const squeeze = (text) => text.replaceAll(/\s/gu, "");
+  const before = squeeze(readPage(mupdf, openPdf(mupdf, normalized), 0).text);
+  const left = PAGE_ONE.reduce((text, [words]) => {
+    assert.ok(text.includes(squeeze(words)), `"${words}" is read`);
+    return text.replace(squeeze(words), "");
+  }, before);
+  assert.equal(squeeze(afterProbes(normalized, 0, cases.probes)), left);
+});
+
+/**
+ * A page of text under shadings and masks: "Shaded", then a shading clipped
+ * over it; "Pale", white, then the same shading clipped elsewhere; "Masked",
+ * white, then a fill through a soft mask whose own drawing covers the page.
+ */
+function shadedPage() {
+  const doc = new mupdf.PDFDocument();
+  const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const shading = doc.addObject({
+    ColorSpace: "DeviceRGB",
+    Coords: [0, 0, 612, 0],
+    Extend: [true, true],
+    Function: {
+      C0: [0.6, 0.7, 0.9],
+      C1: [0.3, 0.4, 0.6],
+      Domain: [0, 1],
+      FunctionType: 2,
+      N: 1,
+    },
+    ShadingType: 2,
+  });
+  const mask = doc.addStream("1 g 0 0 612 792 re f\n", {
+    BBox: [0, 0, 612, 792],
+    Group: { CS: "DeviceGray", S: "Transparency" },
+    Subtype: "Form",
+    Type: "XObject",
+  });
+  return onePage(
+    doc,
+    {
+      ExtGState: { GS1: { SMask: { G: mask, S: "Luminosity", Type: "Mask" } } },
+      Font: { F1: helv },
+      Shading: { Sh0: shading },
+    },
+    [
+      "BT /F1 12 Tf 72 700 Td (Shaded) Tj ET",
+      "q 60 690 200 30 re W n /Sh0 sh Q",
+      "1 1 1 rg BT /F1 12 Tf 72 600 Td (Pale) Tj ET 0 g",
+      "q 300 100 100 30 re W n /Sh0 sh Q",
+      "1 1 1 rg BT /F1 12 Tf 72 500 Td (Masked) Tj ET 0 g",
+      "q /GS1 gs 300 300 100 30 re f Q\n",
+    ].join("\n")
+  );
+}
+
+test("hiddenText names text covered by a shading by the shading's clip, and a mask's own drawing covers nothing", () => {
+  assert.deepEqual(lines(everyPage(shadedPage())[0]), [
+    ["Shaded", "covered"],
+    ["Pale", "color"],
+    ["Masked", "color"],
+  ]);
+});
+
+test("hiddenText finds white text under visible text drawn 4 pt higher", () => {
+  const doc = new mupdf.PDFDocument();
+  const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const [page] = everyPage(
+    onePage(
+      doc,
+      { Font: { F1: helv } },
+      [
+        "1 1 1 rg BT /F1 12 Tf 72 700 Td (Under) Tj ET 0 g",
+        "BT /F1 12 Tf 72 704 Td (Above) Tj ET\n",
+      ].join("\n")
+    )
+  );
+  assert.deepEqual(lines(page), [["Under", "color"]]);
+});
+
+test("hiddenText keeps a glyph with no advance, whose box holds no pixel", () => {
+  const doc = new mupdf.PDFDocument();
+  const mark = doc.addStream("0 0 0 0 600 700 d1 0 0 600 700 re f", {});
+  const font = doc.addObject({
+    CharProcs: { acute: mark },
+    Encoding: { Differences: [65, "acute"], Type: "Encoding" },
+    FirstChar: 65,
+    FontBBox: [0, 0, 1000, 1000],
+    FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
+    LastChar: 65,
+    Subtype: "Type3",
+    Type: "Font",
+    Widths: [0],
+  });
+  const [page] = everyPage(
+    onePage(doc, { Font: { T3: font } }, "BT /T3 12 Tf 72 700 Td (A) Tj ET\n")
+  );
+  assert.deepEqual(page.hidden, []);
 });
