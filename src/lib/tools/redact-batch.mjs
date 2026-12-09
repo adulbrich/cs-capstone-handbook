@@ -33,9 +33,9 @@ export function takeFiles(held, picked) {
   return { added, skipped };
 }
 
-/** Each page's review before the reviewer changes it: a scan rebuilt, no box drawn. */
+/** Each page's review before the reviewer changes it: a scan, or a page the analysis rebuilds by default, rebuilt, no box drawn. */
 export const initialReview = (analysis) =>
-  analysis.pages.map((page) => ({ drawn: [], rebuild: page.scanned }));
+  analysis.pages.map((page) => ({ drawn: [], rebuild: page.rebuildByDefault }));
 
 /**
  * What an analyzed file holds for the review's summary: `found`, the

@@ -6,6 +6,7 @@ import { initialReview } from "./redact-batch.mjs";
 import { checkPdf } from "./redact-check.mjs";
 import {
   buildFixture,
+  buildHidden,
   buildScanned,
   buildUnreachable,
   KEPT,
@@ -29,6 +30,7 @@ import {
   pagesToRebuild,
   planFile,
 } from "./redact-run.mjs";
+import { hiddenText } from "./redact-visible.mjs";
 
 const terms = buildTerms(
   [
@@ -52,15 +54,29 @@ const later =
 /** MuPDF in process, called as the page calls its worker; `renders` logs each render's dpi. */
 function inProcess(renders = []) {
   const docs = new Map();
+  const kept = new Map();
   return {
     close: later((key) => {
       docs.get(key)?.destroy();
       docs.delete(key);
+      kept.delete(key);
     }),
+    hidden: later((sourceKey, key, index) =>
+      hiddenText(
+        mupdf,
+        {
+          bytes: kept.get(key),
+          doc: docs.get(key),
+          source: docs.get(sourceKey),
+        },
+        index
+      )
+    ),
     normalize: later((bytes) => normalizePdf(mupdf, bytes)),
     open: later((key, bytes) => {
       const doc = openPdf(mupdf, bytes);
       docs.set(key, doc);
+      kept.set(key, bytes);
       return doc.countPages();
     }),
     read: later((key, index) => readPage(mupdf, docs.get(key), index)),
@@ -291,8 +307,10 @@ const handPage = (scannedPage) => ({
       { box: [104, 72, 140, 86], redact: true, text: STUDENT.first },
     ],
   ],
+  hiddenProbes: [],
   matches: [],
   ocrBoxes: [[103, 71, 141, 87]],
+  rebuildByDefault: scannedPage,
   scanned: scannedPage,
   sidewaysBoxes: [],
   textBoxes: [[10, 10, 20, 20]],
@@ -310,6 +328,7 @@ test("planFile rebuilds scans by default and keeps other pages' layout", () => {
       [10, 10, 20, 20],
       [103, 71, 141, 87],
     ],
+    hidden: [],
     whole: [],
   });
 });
@@ -332,6 +351,7 @@ test("planFile follows the reviewer's choice and drawn boxes", () => {
       [10, 10, 20, 20],
       [103, 71, 141, 87],
     ],
+    hidden: [],
     whole: drawn,
   });
   assert.equal(analysis.pages[0].lines[0][0].redact, false, "not changed");
@@ -383,13 +403,16 @@ test("a sideways name goes whole: each piece OCR split on a rebuilt page, all it
     sidewaysBoxes: [[70, 98, 88, 168]],
     textBoxes: [],
   };
-  const [scan, kept] = planFile({ pages: [page, { ...page, scanned: false }] });
+  const [scan, kept] = planFile({
+    pages: [page, { ...page, rebuildByDefault: false, scanned: false }],
+  });
   assert.deepEqual(
     scan.rebuild.map((words) => words.map((w) => w.redact)),
     [[true], [true]]
   );
   assert.deepEqual(kept, {
     boxes: [[103, 71, 141, 87]],
+    hidden: [],
     whole: [[70, 98, 88, 168]],
   });
   assert.deepEqual(foundBoxes(page, false), [
@@ -751,7 +774,11 @@ const blocked = ({
 
 test("pagesToRebuild names the pages a blocked file's reasons name, when the review keeps each", () => {
   const analysis = {
-    pages: [{ scanned: false }, { scanned: false }, { scanned: true }],
+    pages: [
+      { rebuildByDefault: false, scanned: false },
+      { rebuildByDefault: false, scanned: false },
+      { rebuildByDefault: true, scanned: true },
+    ],
   };
   const review = initialReview(analysis);
   const hit = (page) => ({
@@ -860,4 +887,61 @@ test("finishReviewed rebuilds once, and blocks a file its rebuilt pages still fa
     result.review.map((page) => page.rebuild),
     [true, false, false, false]
   );
+});
+
+const hiddenFile = buildHidden(mupdf);
+
+test("analyzeFile gives each page its hidden text and rebuilds by default a page whose letters lie or whose hidden text cannot be taken alone", async () => {
+  const analysis = await analyzeFile(services(), hiddenFile, terms, dictionary);
+  assert.deepEqual(
+    analysis.pages.map((page) => page.rebuildByDefault),
+    [false, true, true, false]
+  );
+  const first = analysis.pages[0].hidden.map(({ reason, text }) => ({
+    reason,
+    text,
+  }));
+  assert.ok(
+    first.some(
+      (line) => line.text === "White Ottoline" && line.reason === "color"
+    )
+  );
+  assert.deepEqual(
+    initialReview(analysis).map((page) => page.rebuild),
+    [false, true, true, false]
+  );
+  assert.deepEqual(
+    planFile(analysis)[0].hidden,
+    analysis.pages[0].hiddenProbes
+  );
+});
+
+test("planFile keeps a page whose letters lie when the review unticks it", async () => {
+  const analysis = await analyzeFile(services(), hiddenFile, terms, dictionary);
+  const plan = planFile(analysis, [{}, {}, { drawn: [], rebuild: false }, {}]);
+  assert.equal(plan[2].rebuild, undefined);
+  assert.ok(Array.isArray(plan[2].hidden));
+});
+
+test("analyzeFile rebuilds by default a page whose hidden-text read throws and goes on to the next", async () => {
+  const mu = inProcess();
+  mu.hidden = later((_source, _key, index) => {
+    if (index === 0) {
+      throw new Error("unreadable");
+    }
+    return { hidden: [], lies: 0, probes: [], stuck: 0 };
+  });
+  const analysis = await analyzeFile(
+    { check, mu, ocr: ocrSays() },
+    hiddenFile,
+    terms,
+    dictionary
+  );
+  const [first, second] = analysis.pages;
+  assert.deepEqual(
+    [first.hidden, first.hiddenProbes, first.lies, first.stuck],
+    [[], [], 0, 1]
+  );
+  assert.equal(first.rebuildByDefault, true);
+  assert.equal(second.rebuildByDefault, false);
 });

@@ -10,25 +10,40 @@ import {
   redactPdf,
   renderPage,
 } from "../../../lib/tools/redact-pdf.mjs";
+import { hiddenText } from "../../../lib/tools/redact-visible.mjs";
 
 let mupdf = null;
 /** Open documents by the key the page gave them. */
 const docs = new Map();
+/** The bytes each open document was opened from, by the same key. */
+const bytesOf = new Map();
 
 const ops = {
   close(key) {
     docs.get(key)?.destroy();
     docs.delete(key);
+    bytesOf.delete(key);
     return true;
   },
   async init(url) {
     mupdf = await import(/* @vite-ignore */ url);
     return true;
   },
+  hidden: (sourceKey, key, index) =>
+    hiddenText(
+      mupdf,
+      {
+        bytes: bytesOf.get(key),
+        doc: docs.get(key),
+        source: docs.get(sourceKey),
+      },
+      index
+    ),
   normalize: (bytes) => normalizePdf(mupdf, bytes),
   open(key, bytes) {
     const doc = openPdf(mupdf, bytes);
     docs.set(key, doc);
+    bytesOf.set(key, bytes);
     return doc.countPages();
   },
   read: (key, index) => readPage(mupdf, docs.get(key), index),

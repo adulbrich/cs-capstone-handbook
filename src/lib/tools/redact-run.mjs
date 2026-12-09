@@ -132,19 +132,45 @@ async function eachPage(count, lanes, task, started = () => undefined) {
 /** How many pages OCR reads at once. */
 const lanesOf = (services) => services.ocr?.lanes ?? 1;
 
+/**
+ * The hidden text of page `index`. A read that throws does not fail the
+ * file: the page reads as having hidden text it cannot take alone, so it
+ * is rebuilt by default.
+ */
+async function readHidden(mu, sourceKey, key, index) {
+  try {
+    return await mu.hidden(sourceKey, key, index);
+  } catch {
+    return { hidden: [], lies: 0, probes: [], stuck: 1 };
+  }
+}
+
 /** One page's analysis, as `analyzeFile` describes it. */
-async function analyzePage(services, key, index, terms, dictionary) {
+async function analyzePage(
+  services,
+  { key, sourceKey },
+  index,
+  terms,
+  dictionary
+) {
   const text = await readText(services.mu, key, index, terms, dictionary);
   const image = await readImage(services, key, index, terms, dictionary);
+  const seen = await readHidden(services.mu, sourceKey, key, index);
+  const scanned = isScannedPage(text.read);
   return {
     bounds: text.read.bounds,
+    hidden: seen.hidden,
+    hiddenProbes: seen.probes,
     keptText: text.kept,
+    lies: seen.lies,
     lines: image.lines,
     matches: [...text.matches, ...image.matches],
     ocrBoxes: image.boxes,
     ownText: HAS_TEXT.test(text.read.text),
-    scanned: isScannedPage(text.read),
+    rebuildByDefault: scanned || seen.lies > 0 || seen.stuck > 0,
+    scanned,
     sidewaysBoxes: text.sideways,
+    stuck: seen.stuck,
     textBoxes: text.boxes,
     unreachableText: text.read.unreachableText,
   };
@@ -153,7 +179,10 @@ async function analyzePage(services, key, index, terms, dictionary) {
 /**
  * Reads one file: `{ normalized, pages }`, the normalized bytes every later
  * step works on, and per page its `bounds`, whether it is `scanned` and
- * whether it has `ownText`, a letter or digit in its own text, the
+ * whether it has `ownText`, a letter or digit in its own text, its
+ * `hidden` lines of text no reader sees, the `hiddenProbes` that take them
+ * out, the `lies` and `stuck` counts of hidden glyphs
+ * (`hiddenText`), whether it is rebuilt by default (`rebuildByDefault`), the
  * `textBoxes` over level matches in its own text and the `sidewaysBoxes`
  * over the rest, the `keptText` they leave, the `ocrBoxes` over matches
  * OCR read, the OCR `lines` with each word marked, the `matches`, and
@@ -171,18 +200,25 @@ export async function analyzeFile(
   const { mu } = services;
   const normalized = await mu.normalize(bytes);
   const key = crypto.randomUUID();
-  const count = await mu.open(key, normalized);
+  const sourceKey = crypto.randomUUID();
+  await mu.open(sourceKey, bytes);
   try {
-    const pages = await eachPage(
-      count,
-      lanesOf(services),
-      (index) => analyzePage(services, key, index, terms, dictionary),
-      progress
-    );
-    progress(count, count);
-    return { normalized, pages };
+    const count = await mu.open(key, normalized);
+    try {
+      const keys = { key, sourceKey };
+      const pages = await eachPage(
+        count,
+        lanesOf(services),
+        (index) => analyzePage(services, keys, index, terms, dictionary),
+        progress
+      );
+      progress(count, count);
+      return { normalized, pages };
+    } finally {
+      await mu.close(key);
+    }
   } finally {
-    await mu.close(key);
+    await mu.close(sourceKey);
   }
 }
 
@@ -256,10 +292,10 @@ export function foundBoxes(page, rebuild) {
  */
 export function planFile(analysis, review = []) {
   return analysis.pages.map((page, index) => {
-    const { drawn = [], rebuild = page.scanned } = review[index] ?? {};
+    const { drawn = [], rebuild = page.rebuildByDefault } = review[index] ?? {};
     return rebuild
       ? { rebuild: rebuiltWords(page, drawn) }
-      : keptBoxes(page, drawn);
+      : { ...keptBoxes(page, drawn), hidden: page.hiddenProbes };
   });
 }
 
@@ -424,7 +460,7 @@ export async function finishFile(
 
 /** Whether the review keeps page `number` as drawn, rather than rebuilding it. */
 const keeps = (analysis, review, number) =>
-  !(review[number - 1]?.rebuild ?? analysis.pages[number - 1].scanned);
+  !(review[number - 1]?.rebuild ?? analysis.pages[number - 1].rebuildByDefault);
 
 /**
  * The numbers of the pages to rebuild as text after a run that left the

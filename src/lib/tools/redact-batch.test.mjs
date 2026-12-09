@@ -28,8 +28,16 @@ test("takeFiles takes new PDFs and skips other files and repeated names", () => 
 
 const analysis = {
   pages: [
-    { matches: [{ word: "ottoline" }, { word: "ottoline" }], scanned: false },
-    { matches: [{ word: "ottoline" }, { word: "934000123" }], scanned: true },
+    {
+      matches: [{ word: "ottoline" }, { word: "ottoline" }],
+      rebuildByDefault: false,
+      scanned: false,
+    },
+    {
+      matches: [{ word: "ottoline" }, { word: "934000123" }],
+      rebuildByDefault: true,
+      scanned: true,
+    },
   ],
 };
 
