@@ -7,6 +7,7 @@ import { defineConfig } from "astro/config";
 import mermaid from "astro-mermaid";
 import starlightLinksValidator from "starlight-links-validator";
 import starlightScrollToTop from "starlight-scroll-to-top";
+import vendorAssets from "./src/integrations/vendor-assets.mjs";
 import { activitiesSidebar } from "./src/lib/activities-sidebar.mjs";
 // import starlightPageActions from 'starlight-page-actions';
 // import starlightImageZoom from "starlight-image-zoom";
@@ -21,6 +22,8 @@ export default defineConfig({
       filter: (page) => !(page.includes("/tools/") || page.includes("/decks/")),
     }),
     svelte(),
+    // The PDF redaction tool's runtime files, served from the site (#738).
+    vendorAssets(),
     starlight({
       // Adds the Canvas note under assignment titles; see the file for why.
       components: { PageTitle: "./src/components/PageTitle.astro" },
@@ -200,5 +203,7 @@ export default defineConfig({
     ssr: {
       noExternal: ["zod"],
     },
+    // The PDF redaction tool's worker loads MuPDF with a dynamic import.
+    worker: { format: "es" },
   },
 });

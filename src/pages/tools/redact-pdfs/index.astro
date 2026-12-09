@@ -1,0 +1,46 @@
+---
+// Redact Student Names from PDFs (#738): the roster and the PDFs are read,
+// redacted, and checked in the browser; nothing is uploaded. The engines'
+// files come from the site's own /vendor/ paths (src/integrations/
+// vendor-assets.mjs), which the page hands the component.
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import RedactPdfs from "../../../components/tools/redact/RedactPdfs.svelte";
+import { page } from "../../../data/redact-pdfs.mjs";
+import { redactAssets } from "../../../integrations/vendor-assets.mjs";
+
+const assets = redactAssets();
+---
+
+<StarlightPage
+  frontmatter={{
+    description: page.description,
+    editUrl: false,
+    head: [{ attrs: { content: "noindex", name: "robots" }, tag: "meta" }],
+    pagefind: false,
+    tableOfContents: false,
+    title: page.title,
+  }}
+>
+  <p>{page.intro}</p>
+  <RedactPdfs client:only="svelte" {assets} />
+  <p class="notice">
+    {page.notice} <a href={assets.scowlNotice}>{page.noticeLink}</a>.{" "}
+    {page.license} <a href={page.licenseUrl}>{page.licenseLink}</a>,{" "}
+    {page.source} <a href={page.sourceUrl}>{page.sourceLink}</a>.
+  </p>
+</StarlightPage>
+
+<style is:global>
+  /* A page and its redacted preview sit side by side, as wide as the page allows. */
+  :root {
+    --sl-content-width: 80rem;
+  }
+</style>
+
+<style>
+  .notice {
+    margin-top: 2rem;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+  }
+</style>

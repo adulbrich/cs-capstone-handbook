@@ -26,6 +26,19 @@ updates:
         update-types:
           - minor
           - patch
+      # The PDF redaction tool's engines (#738). No CI test runs Tesseract
+      # or the tool in a browser, and its code works around MuPDF and
+      # pdf.js behavior by version, so merge this group only after running
+      # the tool on the preview deployment (docs/agents/tools.md).
+      redact-engines:
+        patterns:
+          - mupdf
+          - pdfjs-dist
+          - tesseract.js
+          - "@tesseract.js-data/*"
+        update-types:
+          - minor
+          - patch
       other:
         patterns:
           - "*"

@@ -80,4 +80,4 @@ gh workflow run links.yml
 
 ## License
 
-[CC BY-SA 4.0](LICENSE).
+The text, rubrics, templates, slides, and the images the instruction team made are licensed under [CC BY-SA 4.0](LICENSE), even where a code file holds them. The code that builds the site and runs its tools and scripts is licensed under [AGPL-3.0-or-later](LICENSE-CODE).

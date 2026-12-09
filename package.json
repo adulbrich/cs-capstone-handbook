@@ -1,6 +1,7 @@
 {
   "name": "cs46x-handbook",
   "version": "2026.SU.0",
+  "license": "(AGPL-3.0-or-later AND CC-BY-SA-4.0)",
   "type": "module",
   "scripts": {
     "astro": "astro",
@@ -41,13 +42,17 @@
     "@astrojs/starlight-tailwind": "5.0.0",
     "@astrojs/svelte": "^9.1.6",
     "@tailwindcss/vite": "^4.3.5",
+    "@tesseract.js-data/eng": "^1.0.0",
     "astro": "7.4.13",
     "astro-feelback": "^0.3.4",
     "astro-mermaid": "^2.2.0",
     "dompurify": "^3.4.18",
+    "fflate": "^0.8.3",
     "katex": "^0.19.1",
     "marked": "^18.2.1",
     "mermaid": "^12.3.0",
+    "mupdf": "1.28.6",
+    "pdfjs-dist": "^6.5.438",
     "reveal.js": "6.0.2",
     "sharp": "^0.35.5",
     "simple-icons": "16.38.0",
@@ -57,7 +62,9 @@
     "starlight-scroll-to-top": "^2.0.0",
     "svelte": "^5.59.1",
     "tailwindcss": "^4.3.2",
-    "typescript": "^6.0.3"
+    "tesseract.js": "^7.0.0",
+    "typescript": "^6.0.3",
+    "wordlist-english": "^1.2.1"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
