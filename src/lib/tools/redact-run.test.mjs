@@ -1030,27 +1030,36 @@ test("finishFile removes text left wholly under a black box, and the file passes
 });
 
 /**
- * One run, from `x`, whose first word an image drawn after it covers, its
- * second shown.
+ * `run`, which shows "Shown Hidden Shown" from (72, 700), with an image
+ * drawn after it over "Hidden", from x 112.02 to 150.04.
  */
-const coveredWordAt = (x) =>
-  pdfOf(
-    `BT /F1 12 Tf ${x} 700 Td (Hidden Visible) Tj ET\nq 42 0 0 16 70 696 cm /Im1 Do Q\n`
-  );
-const coveredWord = coveredWordAt(72);
+const coveredMiddle = (run) =>
+  pdfOf(`BT /F1 12 Tf 72 700 Td ${run} ET\nq 40 0 0 16 111 696 cm /Im1 Do Q\n`);
 
 test("finishFile blocks a page whose hidden removal moved visible letters, and finishReviewed rebuilds it", async () => {
-  // MuPDF 1.28.6 moves no later letter when it takes the covered word, with
-  // Tj or TJ, so `moved` here says every page it is asked about moved.
-  const asked = [];
-  const mu = inProcess();
-  mu.moved = later((before, after, pages) => {
-    asked.push({ after, before, pages });
-    return pages.map((page) => page.index + 1);
-  });
-  const run = { check, mu, ocr: ocrSays() };
-  const analysis = await analyzeFile(run, coveredWord, terms, dictionary);
-  assert.ok(analysis.pages[0].hiddenProbes.length > 0, "the covered word");
+  // MuPDF 1.28.6, taking glyphs from the middle of a TJ string, drops the
+  // first one's width, so the rest of the run moves left by it: here the
+  // "H", 8.664 pt. From a Tj it moves nothing.
+  const run = services();
+  const tj = await analyzeFile(
+    run,
+    coveredMiddle("(Shown Hidden Shown) Tj"),
+    terms,
+    dictionary
+  );
+  const clean = await finishFile(run, tj, planFile(tj), terms, dictionary);
+  assert.deepEqual(clean.hiddenLeft, []);
+  assert.ok(!allText(clean.bytes).includes("Hidden"), "the covered word");
+  const analysis = await analyzeFile(
+    run,
+    coveredMiddle("[(Shown Hidden Shown)] TJ"),
+    terms,
+    dictionary
+  );
+  assert.deepEqual(
+    analysis.pages[0].hidden.map(({ reason, text }) => [text, reason]),
+    [["Hidden", "covered"]]
+  );
   const review = initialReview(analysis);
   const result = await finishFile(
     run,
@@ -1061,30 +1070,6 @@ test("finishFile blocks a page whose hidden removal moved visible letters, and f
   );
   assert.deepEqual(result.hiddenLeft, [1]);
   assert.equal(result.bytes, null);
-  assert.equal(asked.length, 1);
-  const [call] = asked;
-  assert.deepEqual(
-    call.pages.map((page) => page.index),
-    [0]
-  );
-  assert.ok(allText(call.before).includes("Hidden"), "before keeps it");
-  assert.ok(!allText(call.after).includes("Hidden"), "after takes it");
-  assert.ok(allText(call.after).includes("Visible"), "after keeps the rest");
-  // What the page leaves out holds each hidden line, and still sees the run
-  // drawn 1 pt to the right.
-  const { hidden } = analysis.pages[0];
-  const [{ exclude }] = call.pages;
-  assert.equal(exclude.length, hidden.length);
-  for (const [i, [x0, y0, x1, y1]] of exclude.entries()) {
-    const [a0, b0, a1, b1] = hidden[i].box;
-    assert.ok(x0 <= a0 && y0 <= b0 && a1 <= x1 && b1 <= y1, hidden[i].text);
-  }
-  const real = inProcess();
-  assert.deepEqual(
-    await real.moved(coveredWord, coveredWordAt(73), call.pages),
-    [1]
-  );
-  assert.deepEqual(await real.moved(coveredWord, coveredWord, call.pages), []);
   const reviewed = await finishReviewed(
     run,
     analysis,
