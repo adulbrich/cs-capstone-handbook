@@ -17,6 +17,7 @@ import {
   buildFixture,
   buildPhoto,
   buildThumbnail,
+  buildType3Digits,
   STUDENT,
 } from "./redact-pdf.fixture.mjs";
 import { normalizePdf, openPdf, readPage, redactPdf } from "./redact-pdf.mjs";
@@ -166,6 +167,35 @@ test("checkPdf reads cells as the page shows them, turned by its rotation: a com
   assert.deepEqual(await textHits(turned(numbers)), []);
 });
 
+test("checkPdf reads digits upright on the page in a Type3 font whose FontMatrix flips y as one word, however the flip is met and at any font size", async () => {
+  const checks = await Promise.all(
+    [
+      { design: "cm", size: 12 },
+      { design: "Tm", size: 12 },
+      { design: "cm", size: 1 },
+      { design: "Tm", size: 1 },
+      { design: "down", size: 1 },
+    ].map((how) =>
+      checkPdf({
+        bytes: buildType3Digits(mupdf, { chars: STUDENT.id, ...how }),
+        dictionary,
+        documentOptions,
+        ocrImage: noText,
+        pdfjs,
+        terms,
+      })
+    )
+  );
+  assert.deepEqual(
+    checks.map(({ hits }) =>
+      hits
+        .filter(({ where }) => where === "text")
+        .map(({ kind, word }) => [kind, word])
+    ),
+    new Array(5).fill([["id", STUDENT.id]])
+  );
+});
+
 test("checkPdf joins no glyphs turned on the page as it shows them: digits drawn for an unturned page on a turned one, or turned on an unturned one", async () => {
   const digits = [..."4172635"];
   const page = (rotate, place) => {
@@ -186,6 +216,8 @@ test("checkPdf joins no glyphs turned on the page as it shows them: digits drawn
   const pages = [24, 32].flatMap((pitch) => [
     page(90, (i) => `1 0 0 1 300 ${200 + pitch * i}`),
     page(0, (i) => `0 1 -1 0 ${100 + pitch * i} 300`),
+    page(0, (i) => `0 -1 1 0 ${100 + pitch * i} 300`),
+    page(0, (i) => `-1 0 0 1 ${400 - pitch * i} 300`),
   ]);
   const checks = await Promise.all(
     pages.map((bytes) =>
@@ -201,7 +233,7 @@ test("checkPdf joins no glyphs turned on the page as it shows them: digits drawn
   );
   assert.deepEqual(
     checks.map(({ hits }) => hits),
-    [[], [], [], []]
+    new Array(8).fill([])
   );
 });
 

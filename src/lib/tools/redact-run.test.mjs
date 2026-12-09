@@ -11,6 +11,7 @@ import {
   buildHidden,
   buildNeedAppearances,
   buildScanned,
+  buildType3Digits,
   buildUnreachable,
   KEPT,
   STUDENT,
@@ -1207,10 +1208,20 @@ test("a kept page keeps a row of turned digits in both readers, and loses a comb
       90,
       shows((i) => `1 0 0 1 300 ${200 + pitch * i}`)
     ),
-    // Each glyph turned on an unturned page.
+    // Each glyph turned on an unturned page, a quarter and three quarters.
     turnedPdf(
       0,
       shows((i) => `0 1 -1 0 ${100 + pitch * i} 300`)
+    ),
+    turnedPdf(
+      0,
+      shows((i) => `0 -1 1 0 ${100 + pitch * i} 300`)
+    ),
+    // Each glyph mirrored, its baseline right to left, as a mirrored line
+    // runs.
+    turnedPdf(
+      0,
+      shows((i) => `-1 0 0 1 ${400 - pitch * i} 300`)
     ),
   ]);
   const numbers = [..."123456789"]
@@ -1237,6 +1248,21 @@ test("a kept page keeps a row of turned digits in both readers, and loses a comb
   assert.deepEqual(
     [upright.kinds, upright.rebuilt, upright.text],
     [["id"], [], ""]
+  );
+});
+
+test("a kept page loses digits upright on the page in a Type3 font whose FontMatrix flips y, however the flip is met and at any font size", async () => {
+  const pages = [
+    { design: "cm", size: 12 },
+    { design: "Tm", size: 12 },
+    { design: "cm", size: 1 },
+    { design: "Tm", size: 1 },
+    { design: "down", size: 1 },
+  ].map((how) => buildType3Digits(mupdf, { chars: STUDENT.id, ...how }));
+  const kept = await Promise.all(pages.map(keptRun));
+  assert.deepEqual(
+    kept.map(({ kinds, rebuilt, text }) => [kinds, rebuilt, text]),
+    pages.map(() => [["id"], [], ""])
   );
 });
 

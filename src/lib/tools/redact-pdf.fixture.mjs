@@ -529,6 +529,80 @@ export function buildNeedAppearances(mupdf, need) {
   return bytes;
 }
 
+const DIGIT_NAMES = [
+  "zero",
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+];
+
+/**
+ * A page of the digits `chars` a 20 pt cell apart, upright on the page as
+ * it shows, in a Type3 font whose FontMatrix flips y, at font size `size`
+ * scaled to 12 pt by the text matrix. `design` says how the flip is met:
+ * "cm", glyphs drawn y-up and the page's content matrix flipping y back;
+ * "Tm", the same glyphs with the text matrix flipping y back; "down",
+ * glyphs drawn y-down under an unflipped text matrix. Each glyph is a
+ * filled bar.
+ */
+export function buildType3Digits(mupdf, { chars, design, size }) {
+  const doc = new mupdf.PDFDocument();
+  const down = design === "down";
+  const procs = {};
+  for (const name of DIGIT_NAMES) {
+    procs[name] = doc.addStream(
+      down
+        ? "600 0 0 -700 500 100 d1 50 -700 400 700 re f"
+        : "600 0 0 -100 500 700 d1 50 0 400 700 re f",
+      {}
+    );
+  }
+  const font = doc.addObject({
+    CharProcs: procs,
+    Encoding: {
+      Differences: [48, ...DIGIT_NAMES.map((name) => doc.newName(name))],
+      Type: "Encoding",
+    },
+    FirstChar: 48,
+    FontBBox: down ? [0, -700, 500, 100] : [0, -100, 500, 700],
+    FontMatrix: [0.001, 0, 0, -0.001, 0, 0],
+    LastChar: 57,
+    Resources: {},
+    Subtype: "Type3",
+    Type: "Font",
+    Widths: DIGIT_NAMES.map(() => 600),
+  });
+  const k = 12 / size;
+  const place = {
+    cm: (x) => `${k} 0 0 ${k} ${x} 192`,
+    down: (x) => `${k} 0 0 ${k} ${x} 600`,
+    Tm: (x) => `${k} 0 0 ${-k} ${x} 600`,
+  }[design];
+  const shows = [...chars]
+    .map((char, i) => `${place(150 + 20 * i)} Tm (${char}) Tj`)
+    .join(" ");
+  const flip = design === "cm" ? "1 0 0 -1 0 792 cm " : "";
+  doc.insertPage(
+    -1,
+    doc.addPage(
+      [0, 0, 612, 792],
+      0,
+      { Font: { T3: font } },
+      `${flip}BT /T3 ${size} Tf ${shows} ET`
+    )
+  );
+  const buffer = doc.saveToBuffer("");
+  const bytes = buffer.asUint8Array().slice();
+  buffer.destroy();
+  return bytes;
+}
+
 /**
  * A form with the label "Student:" and one comb field holding `chars`, a
  * 20 pt cell a character, the font 12 pt. Its AcroForm sets

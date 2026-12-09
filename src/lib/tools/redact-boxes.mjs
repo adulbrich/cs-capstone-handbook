@@ -2,7 +2,7 @@
 // in page space (points, origin top-left, y down), from the PDF's own
 // character quads or from OCR word boxes. Pure functions.
 
-import { findMatches, isUpright, LEVEL, unitsBox } from "./redact-match.mjs";
+import { findMatches, isLevel, isUpright, unitsBox } from "./redact-match.mjs";
 
 /** A quad's axis-aligned box, or null for a character with no quad. */
 function quadBox(quads, i) {
@@ -23,9 +23,7 @@ function quadBox(quads, i) {
  */
 export const uprightBoxes = (page) => (i) => {
   const q = page.quads.subarray(i * 8, i * 8 + 8);
-  const along = [q[2] - q[0], q[3] - q[1]];
-  const up = [q[0] - q[4], q[1] - q[5]];
-  return isUpright(along, up) ? quadBox(page.quads, i) : null;
+  return isUpright([q[2] - q[0], q[3] - q[1]]) ? quadBox(page.quads, i) : null;
 };
 
 /**
@@ -60,7 +58,7 @@ export function textBoxes(page, matches) {
 export function isSideways(page, { start, end }) {
   for (let i = start; i < end; i += 1) {
     const q = page.quads.subarray(i * 8, i * 8 + 8);
-    if (Math.abs(q[3] - q[1]) > LEVEL * Math.abs(q[2] - q[0])) {
+    if (!isLevel([q[2] - q[0], q[3] - q[1]])) {
       return true;
     }
   }

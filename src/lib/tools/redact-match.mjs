@@ -353,17 +353,19 @@ const GAP_FACTOR = 2;
 const TOKEN = /\S+/gu;
 
 /** How far a glyph's baseline may climb per point across and still count as level. */
-export const LEVEL = 0.05;
+const LEVEL = 0.05;
+
+/** Whether a glyph's baseline, running `along`, is level (LEVEL), either way. */
+export const isLevel = ([ax, ay]) => Math.abs(ay) <= LEVEL * Math.abs(ax);
 
 /**
- * Whether a glyph stands upright on the page as it shows, its baseline
- * running `along` and its height `up`, as vectors in a space whose y runs
- * down: its baseline level (LEVEL) and left to right, its top above it.
+ * Whether a glyph counts as upright on the page as it shows: its baseline,
+ * running `along`, level (`isLevel`) and left to right. The glyph's height
+ * is not read, since no reader carries a Type3 font's FontMatrix into it.
  * Only upright glyphs join as a comb's cells, in the page's text and in
  * the check; OCR reads its words upright.
  */
-export const isUpright = ([ax, ay], [, uy]) =>
-  ax > 0 && Math.abs(ay) <= LEVEL * ax && uy < 0;
+export const isUpright = (along) => along[0] > 0 && isLevel(along);
 
 const median = (values) => {
   const sorted = [...values].sort((a, b) => a - b);

@@ -898,11 +898,9 @@ export function imageViews(image) {
  */
 function itemBox(item, view) {
   const [a, b, c, d, e, f] = item.transform;
-  const toView = ([x, y]) => [
-    view[0] * x + view[2] * y,
-    view[1] * x + view[3] * y,
-  ];
-  if (!isUpright(toView([a, b]), toView([c, d]))) {
+  // The baseline on the page as shown; its height is left out, as
+  // `isUpright` reads none.
+  if (!isUpright([view[0] * a + view[2] * b, view[1] * a + view[3] * b])) {
     return null;
   }
   const along = Math.hypot(a, b) || 1;
