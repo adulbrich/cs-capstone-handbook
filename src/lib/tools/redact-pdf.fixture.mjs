@@ -378,3 +378,97 @@ export function withThumbnail(jpeg) {
 /** The photo page with a JPEG whose only extra is a JFIF thumbnail. */
 export const buildThumbnail = (mupdf) =>
   photoPage(mupdf, withThumbnail(grayJpeg(mupdf)));
+
+/** `words` in font `face` at `size` pt, from (`x`, `y`), in render mode `mode`. */
+const shown = (face, size, x, y, words, mode = 0) =>
+  `BT /${face} ${size} Tf ${mode} Tr ${x} ${y} Td (${words}) Tj ET\n`;
+
+/** The first page of `buildHidden`: one kind of hidden text per line. */
+function hiddenCases(mupdf, doc, helv) {
+  const image = doc.addImage(grayImage(mupdf, 128));
+  const resources = {
+    ExtGState: { GS0: { ca: 0 } },
+    Font: { F1: helv },
+    XObject: { Im1: image },
+  };
+  const content = [
+    text(72, 740, "Visible line"),
+    `0.8 g ${text(72, 710, "Faded but readable")}0 g\n`,
+    `q /GS0 gs ${text(72, 680, `Transparent ${STUDENT.first}`)}Q\n`,
+    shown("F1", 0.5, 72, 650, `Tiny ${STUDENT.first}`),
+    text(72, 620, `Covered ${STUDENT.last}`),
+    "q 300 0 0 20 66 614 cm /Im1 Do Q\n",
+    `q 400 400 10 10 re W n ${text(72, 590, `Clipped ${STUDENT.first}`)}Q\n`,
+    `q ${shown("F1", 24, 72, 540, "Picture", 7)}q 200 0 0 30 66 534 cm /Im1 Do Q Q\n`,
+    `q ${shown("F1", 12, 72, 500, "Unused", 7)}Q\n`,
+    text(72, 470, "Lantern Rover"),
+    `q /GS0 gs ${text(72, 470, "Lantern Rover")}Q\n`,
+    `1 1 1 rg ${text(72, 440, `White ${STUDENT.first}`)}0 g\n`,
+  ].join("");
+  return doc.addPage([0, 0, 612, 792], 0, resources, content);
+}
+
+/**
+ * Four pages of text no reader sees. Page 1: each kind of hidden text beside
+ * visible lines (faint, transparent, tiny, covered, clipped, in a clip with a
+ * picture through it, in a clip with nothing, a transparent copy of visible
+ * text, white). Page 2: hidden text a pass cannot take alone, in mode 3 at
+ * the same origin as visible text and shifted 3 pt. Page 3: a font whose
+ * ToUnicode says "XXXX" is "OOOO". Page 4: a 3 pt note inside the box of a
+ * name drawn at 24 pt.
+ */
+export function buildHidden(mupdf) {
+  const doc = new mupdf.PDFDocument();
+  const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const lieMap = doc.addStream(
+    "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Lie def 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <58> <004F> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end",
+    {}
+  );
+  const liar = doc.addObject({
+    BaseFont: "Helvetica",
+    Encoding: "WinAnsiEncoding",
+    Subtype: "Type1",
+    ToUnicode: lieMap,
+    Type: "Font",
+  });
+  const page = [0, 0, 612, 792];
+  const fonts = { Font: { F1: helv, F2: liar } };
+  doc.insertPage(-1, hiddenCases(mupdf, doc, helv));
+  doc.insertPage(
+    -1,
+    doc.addPage(
+      page,
+      0,
+      fonts,
+      [
+        text(72, 700, "Shown"),
+        shown("F1", 12, 72, 700, "Hidden", 3),
+        text(72, 660, "OnTop"),
+        shown("F1", 12, 75, 660, "Behind", 3),
+      ].join("")
+    )
+  );
+  doc.insertPage(
+    -1,
+    doc.addPage(
+      page,
+      0,
+      fonts,
+      text(72, 700, "Plain line") + shown("F2", 12, 72, 660, "XXXX")
+    )
+  );
+  doc.insertPage(
+    -1,
+    doc.addPage(
+      page,
+      0,
+      fonts,
+      shown("F1", 24, 72, 600, `Report by ${STUDENT.last}`) +
+        shown("F1", 3, 200, 618, "note")
+    )
+  );
+  const buffer = doc.saveToBuffer("");
+  const bytes = buffer.asUint8Array().slice();
+  buffer.destroy();
+  return bytes;
+}
