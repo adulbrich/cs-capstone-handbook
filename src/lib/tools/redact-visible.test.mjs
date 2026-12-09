@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import v8 from "node:v8";
+import vm from "node:vm";
 import * as mupdf from "mupdf";
 import {
   buildFixture,
@@ -250,6 +252,29 @@ test("hiddenText takes text filled and stroked at once as one glyph each", () =>
   assert.equal(page.stuck, 0);
 });
 
+test("hiddenText judges text by the alpha of the paint its render mode uses, so an outline over a transparent fill shows", () => {
+  // MuPDF gives a fill its fill alpha and a stroke its stroke alpha, and
+  // draws mode 2 text as both.
+  const doc = new mupdf.PDFDocument();
+  const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const [page] = everyPage(
+    onePage(
+      doc,
+      {
+        ExtGState: { Fill0: { ca: 0 }, Stroke0: { CA: 0 } },
+        Font: { F1: helv },
+      },
+      [
+        "q /Fill0 gs BT /F1 24 Tf 1 Tr 72 700 Td (Outlined) Tj ET Q",
+        "q /Fill0 gs BT /F1 24 Tf 2 Tr 72 600 Td (Outlined) Tj ET Q",
+        "q /Stroke0 gs BT /F1 24 Tf 1 Tr 72 500 Td (Stroked) Tj ET Q",
+        "q /Stroke0 gs BT /F1 24 Tf 72 400 Td (Filled) Tj ET Q\n",
+      ].join("\n")
+    )
+  );
+  assert.deepEqual(lines(page), [["Stroked", "transparent"]]);
+});
+
 /**
  * A page in a Type3 font whose codes "A" and "`" each draw a box, reported
  * through its ToUnicode as "A" and a left quote, as an old bitmap font
@@ -438,6 +463,34 @@ test("hiddenText names text covered by a shading by the shading's clip, and a ma
   ]);
 });
 
+test("hiddenText leaves a shading's references to MuPDF when garbage collection takes the device's wrapper", async () => {
+  // mupdf.js 1.28.6 hands a device's fillShade a Shade wrapper that took no
+  // reference of its own, so its finalizer, run by garbage collection, would
+  // drop one it never took and corrupt MuPDF's memory.
+  v8.setFlagsFromString("--expose-gc");
+  const collectGarbage = vm.runInNewContext("gc");
+  const bytes = shadedPage();
+  const normalized = normalizePdf(mupdf, bytes);
+  for (let round = 0; round < 40; round += 1) {
+    const source = openPdf(mupdf, bytes);
+    const doc = openPdf(mupdf, normalized);
+    assert.deepEqual(
+      lines(hiddenText(mupdf, { bytes: normalized, doc, source }, 0)),
+      [
+        ["Shaded", "covered"],
+        ["Pale", "color"],
+        ["Masked", "color"],
+      ]
+    );
+    source.destroy();
+    doc.destroy();
+    collectGarbage();
+    // biome-ignore lint/performance/noAwaitInLoops: each round lets the finalizers of the one before it run.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    mupdf.emptyStore();
+  }
+});
+
 test("hiddenText finds white text under visible text drawn 4 pt higher", () => {
   const doc = new mupdf.PDFDocument();
   const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
@@ -553,6 +606,36 @@ test("hiddenText keeps every letter of a faint line whose call shows, thin ones 
   assert.deepEqual(lines(paler), [["Faint line i l - . ,", "color"]]);
 });
 
+test("hiddenText gives no probe that takes a space of a call that shows, so an invisible letter inside one is stuck", () => {
+  // An "i" centered in the space of "Shown words here", whose removal would
+  // move "words here" left by the space's width; the same "i" in white on an
+  // empty spot of the line; and in white 6 pt above the line, where its
+  // middle touches the space and its upper quarter point clears it.
+  const doc = new mupdf.PDFDocument();
+  const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const line = "BT /F1 12 Tf 72 700 Td (Shown words here) Tj ET\n";
+  const x = 72 + 36.684 + (3.336 - 2.664) / 2;
+  for (const content of [
+    `${line}BT /F1 12 Tf 3 Tr ${x} 700 Td (i) Tj ET\n`,
+    `${line}q 1 1 1 rg BT /F1 12 Tf 300 700 Td (i) Tj ET Q\n`,
+    `${line}q 1 1 1 rg BT /F1 12 Tf ${x} 706 Td (i) Tj ET Q\n`,
+  ]) {
+    doc.insertPage(
+      -1,
+      doc.addPage([0, 0, 612, 792], 0, { Font: { F1: helv } }, content)
+    );
+  }
+  const buffer = doc.saveToBuffer("");
+  const [inSpace, apart, above] = everyPage(buffer.asUint8Array().slice());
+  buffer.destroy();
+  assert.deepEqual(lines(inSpace), [["i", "invisible"]]);
+  assert.deepEqual([inSpace.probes.length, inSpace.stuck], [0, 1]);
+  for (const page of [apart, above]) {
+    assert.deepEqual(lines(page), [["i", "color"]]);
+    assert.deepEqual([page.probes.length, page.stuck], [1, 0]);
+  }
+});
+
 test("hiddenText names only the covered word of a call half under a later white box", () => {
   const [page] = everyPage(
     helveticaPage(
@@ -599,12 +682,17 @@ function showsFile(shows) {
 const QUILL = [111.5, 82, 135.8, 95];
 /** "Quillfeather" on those lines, x 112.02 to 173.38. */
 const QUILLFEATHER = [111.5, 82, 173.2, 95];
+/** The "u" of "Quill" on those lines, x 121.36 to 128.03. */
+const QUILL_U = [121.5, 82, 127.9, 95];
 
-test("movedLetters finds the letters a name's removal moved in a TJ string, and none in a Tj", () => {
-  // MuPDF 1.28.6, taking glyphs from the middle of a TJ string, drops the
-  // first one's width, so the rest of the line moves left by the "Q". The
-  // "a" of "and" and the "h" of "Shown" are letters "Quillfeather" has too,
-  // removed with it, so a kept letter is matched by its spot as well.
+test("movedLetters finds the letters a removal moved partway into a TJ string or before more of its word, and none where a Tj loses whole words", () => {
+  // MuPDF 1.28.6 drops the first removed glyph's width, so the rest of the
+  // line moves left by it, when it removes glyphs partway into a TJ string,
+  // by the "Q" here, or, in a Tj, glyphs that more letters of their word
+  // follow, by the "u" of "Quill" in the last one. A Tj that loses whole
+  // words keeps its line. The "a" of "and" and the "h" of "Shown" are
+  // letters "Quillfeather" has too, removed with it, so a kept letter is
+  // matched by its spot as well.
   const before = normalizePdf(
     mupdf,
     showsFile([
@@ -612,9 +700,10 @@ test("movedLetters finds the letters a name's removal moved in a TJ string, and 
       "(Shown Quill Shown) Tj",
       "(Shown Quillfeather and Shown) Tj",
       "[(Shown Quillfeather and Shown)] TJ",
+      "(Shown Quill Shown) Tj",
     ])
   );
-  const boxes = [QUILL, QUILL, QUILLFEATHER, QUILLFEATHER];
+  const boxes = [QUILL, QUILL, QUILLFEATHER, QUILLFEATHER, QUILL_U];
   const source = openPdf(mupdf, before);
   const redacted = openPdf(
     mupdf,
@@ -628,7 +717,7 @@ test("movedLetters finds the letters a name's removal moved in a TJ string, and 
     boxes.map((box, index) =>
       movedLetters(mupdf, source, redacted, index, [box])
     ),
-    [true, false, false, true]
+    [true, false, false, true, true]
   );
   assert.equal(
     movedLetters(mupdf, source, redacted, 1, []),
@@ -638,6 +727,6 @@ test("movedLetters finds the letters a name's removal moved in a TJ string, and 
   const unchanged = openPdf(mupdf, redactPdf(mupdf, before, []));
   assert.deepEqual(
     boxes.map((_, index) => movedLetters(mupdf, source, unchanged, index, [])),
-    [false, false, false, false]
+    [false, false, false, false, false]
   );
 });

@@ -54,8 +54,9 @@ const LINE_GAP = 1;
 /** A space: never counted, though it parts the words of a line. */
 const SPACE = /^\p{White_Space}$/u;
 /**
- * A character never counted and never in a probe's way: a space, or a
- * format character such as a zero-width space, a joiner, or a soft hyphen.
+ * A character never counted, and in a probe's way only in a call that
+ * shows (`inTheWay`): a space, or a format character such as a zero-width
+ * space, a joiner, or a soft hyphen.
  */
 const BLANK = /^[\p{White_Space}\p{Cf}]$/u;
 /**
@@ -239,6 +240,27 @@ function walkGlyphs(mupdf, text, ctm, run, glyphs) {
 const imageBox = (mupdf, ctm) => mupdf.Rect.transform([0, 0, 1, 1], ctm);
 
 /**
+ * The bounds of `shade`, a device's fillShade wrapper, which this lets go
+ * of. mupdf.js 1.28.6's `fill_shade` glue (dist/mupdf.js, line 3237) wraps
+ * the device's shading with no `_wasm_keep_shade`, as Image's constructor
+ * keeps its own, so the wrapper's finalizer would drop a reference it never
+ * took and corrupt MuPDF's memory once garbage collection runs. The wrapper
+ * is its own token in the registry its constructor has just joined, so a
+ * registry missing here means mupdf.js changed how it holds shadings.
+ */
+function shadeBounds(mupdf, shade) {
+  const registry = mupdf.Shade._finalizer;
+  if (!registry) {
+    throw new Error("mupdf.js changed how it holds shadings");
+  }
+  try {
+    return shade.getBounds();
+  } finally {
+    registry.unregister(shade);
+  }
+}
+
+/**
  * Everything on `page` the tiers read, in drawing order: `glyphs`, each
  * glyph drawn, spaces included, and `fills`, the box and order of each
  * path, image, or shading filled outside a soft mask or tiling pattern,
@@ -319,7 +341,7 @@ function collect(mupdf, page) {
     fillImageMask: (_image, ctm) => fill(imageBox(mupdf, ctm)),
     fillPath: (path, _evenOdd, ctm) => fill(path.getBounds(null, ctm)),
     fillShade: (shade, ctm) =>
-      fill(mupdf.Rect.transform(shade.getBounds(), ctm)),
+      fill(mupdf.Rect.transform(shadeBounds(mupdf, shade), ctm)),
     fillText,
     ignoreText,
     popClip() {
@@ -376,11 +398,13 @@ function asOpened(mupdf, source, index) {
 
 /**
  * Why the file hides `glyph`, or null: drawn invisible (render mode 3),
- * fully transparent, under FLOOR, not drawn by the file as it opens (in a
- * layer that is off), or wholly outside the source's crop box. `opened` is
- * `asOpened`'s, and `toPdf` maps the page into PDF space. A font with no
- * map of its own, as Type3 is, also sends a glyph drawn as its own shape
- * as invisible text, beside the shape, so the pixels judge those.
+ * fully transparent (its call's alpha, a fill's or a stroke's, so an
+ * outline over a fill at alpha 0 shows), under FLOOR, not drawn by the file
+ * as it opens (in a layer that is off), or wholly outside the source's crop
+ * box. `opened` is `asOpened`'s, and `toPdf` maps the page into PDF space.
+ * A font with no map of its own, as Type3 is, also sends a glyph drawn as
+ * its own shape as invisible text, beside the shape, so the pixels judge
+ * those.
  */
 function fileReason(mupdf, glyph, opened, toPdf) {
   if (glyph.kind === "ignore" && !hasNoMap(glyph.font)) {
@@ -584,17 +608,19 @@ function pixelReason(glyph, fills) {
  * Judges each glyph of `tested`, the glyphs of page `index` the file tier
  * leaves, by its pixels, and adds each hidden one to `verdicts` with its
  * reason. `page` is the page loaded from `bytes`, `fills` its fills, and
- * `heads` every glyph on it a probe must miss. Each color of runs is
- * removed from a copy at once, by one probe per glyph (`probeFor`) or, for
- * a glyph with none, its whole box, which may take its neighbors too. A
- * glyph is hidden when no pixel of its box changes by SHOWN. One the copy
+ * `obstacles` every glyph on it a probe must miss (`inTheWay`). Each color
+ * of runs is removed from a copy at once, by one probe per glyph
+ * (`probeFor`) or, for a glyph with none, its whole box, which may take its
+ * neighbors too: a space among them moves the rest of its line, which then
+ * reads as a change. A glyph is hidden when no pixel of its box changes by
+ * SHOWN. One the copy
  * still draws was not reached, as in a pattern MuPDF draws as one tile
  * with no tile call, and counts as shown.
  */
 function pixelTier(
   mupdf,
   { bytes, fills, index, page },
-  heads,
+  obstacles,
   tested,
   verdicts
 ) {
@@ -604,7 +630,7 @@ function pixelTier(
       mupdf,
       bytes,
       index,
-      glyphs.map((glyph) => probeFor(glyph, heads) ?? glyph.box)
+      glyphs.map((glyph) => probeFor(glyph, obstacles) ?? glyph.box)
     );
     for (const glyph of glyphs) {
       const reached = !less.drawn(glyph.ucs, glyph.gid, glyph.origin);
@@ -706,19 +732,32 @@ function probeFor(glyph, obstacles) {
 }
 
 /**
+ * `obstacles`, the glyphs a probe must miss, and each glyph of `blanks`
+ * whose run (one device call) has a glyph of `shown`: removing a space
+ * from a call that shows moves the rest of its line, as MuPDF drops the
+ * space's width, and can move it into the box of the glyph probed.
+ */
+function inTheWay(obstacles, shown, blanks) {
+  const runs = new Set(shown.map(({ run }) => run));
+  return [...obstacles, ...blanks.filter(({ run }) => runs.has(run))];
+}
+
+/**
  * The removal of the hidden glyphs in `verdicts`, once every verdict is in:
  * `probes`, one per hidden glyph that a probe clear of every glyph of
- * `heads` that shows can take, and `stuck`, how many have none. A hidden
+ * `heads` that shows, and of each glyph of `blanks` in its call
+ * (`inTheWay`), can take, and `stuck`, how many have none. A hidden
  * glyph never blocks another's probe, since both go. One in `echoes` goes
  * with its twin's probe.
  */
-function removal(heads, verdicts, echoes) {
+function removal(heads, verdicts, echoes, blanks) {
   const shown = heads.filter((glyph) => !verdicts.has(glyph));
+  const obstacles = inTheWay(shown, shown, blanks);
   const probes = [];
   let stuck = 0;
   for (const glyph of verdicts.keys()) {
     if (!echoes.has(glyph)) {
-      const probe = probeFor(glyph, shown);
+      const probe = probeFor(glyph, obstacles);
       if (probe) {
         probes.push(probe);
       } else {
@@ -843,10 +882,11 @@ function echoesOf(verdicts) {
  * `hidden` lists the hidden text as lines, `{ text, box, reason }`, in
  * drawing order, `box` in page space (as `readPage` quads and Redact
  * annotations are). `probes` holds one box per hidden glyph that a
- * text-only redaction can take with no glyph that shows (`removal`), and
- * `stuck` counts the hidden glyphs with none; a show drawn twice (`twins`)
- * is one glyph. `lies` counts glyphs drawn as another letter
- * (`drawnAsOther`), which a page rebuilt as text replaces.
+ * text-only redaction can take with no glyph that shows and no space of a
+ * call that shows (`removal`), and `stuck` counts the hidden glyphs with
+ * none; a show drawn twice (`twins`) is one glyph. `lies` counts glyphs
+ * drawn as another letter (`drawnAsOther`), which a page rebuilt as text
+ * replaces.
  */
 export function hiddenText(mupdf, { source, doc, bytes }, index) {
   const page = doc.loadPage(index);
@@ -854,6 +894,9 @@ export function hiddenText(mupdf, { source, doc, bytes }, index) {
     const { fills, glyphs } = collect(mupdf, page);
     const heads = glyphs.filter(
       (glyph) => !(glyph.lead || isA(BLANK, glyph.ucs))
+    );
+    const blanks = glyphs.filter(
+      (glyph) => !glyph.lead && isA(BLANK, glyph.ucs)
     );
     if (heads.length === 0) {
       return { hidden: [], lies: 0, probes: [], stuck: 0 };
@@ -880,7 +923,14 @@ export function hiddenText(mupdf, { source, doc, bytes }, index) {
       (glyph) => !(glyph.masked || verdicts.has(glyph))
     );
     if (tested.length > 0) {
-      pixelTier(mupdf, { bytes, fills, index, page }, heads, tested, verdicts);
+      const unjudged = heads.filter((glyph) => !verdicts.has(glyph));
+      pixelTier(
+        mupdf,
+        { bytes, fills, index, page },
+        inTheWay(heads, unjudged, blanks),
+        tested,
+        verdicts
+      );
     }
     for (const glyph of verdicts.keys()) {
       lying.delete(glyph);
@@ -890,7 +940,7 @@ export function hiddenText(mupdf, { source, doc, bytes }, index) {
     return {
       hidden: hiddenLines(glyphs, verdicts, echoes),
       lies: lying.size,
-      ...removal(heads, verdicts, echoes),
+      ...removal(heads, verdicts, echoes, blanks),
     };
   } finally {
     page.destroy();
@@ -995,9 +1045,10 @@ const sameLetter = (a, b) =>
  * drawing order, is matched with the next glyph of `before` of the same
  * character and glyph ID at the same spot; each `before` glyph passed over
  * on the way, or left over at the end, must touch an area, as a removed one
- * does. Any other is a letter moved or lost: MuPDF, taking glyphs from the
- * middle of a TJ string, drops the first one's width, so the rest of the
- * line moves left by it. Blanks are not compared.
+ * does. Any other is a letter moved or lost: MuPDF, removing glyphs partway
+ * into a TJ string, or glyphs of a Tj that more letters of their word
+ * follow, drops the first one's width, so the rest of the line moves left
+ * by it. Blanks are not compared.
  */
 export function movedLetters(mupdf, before, after, index, areas) {
   const was = lettersOf(mupdf, before, index);

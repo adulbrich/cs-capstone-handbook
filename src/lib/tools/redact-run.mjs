@@ -313,11 +313,12 @@ export function foundBoxes(page, rebuild) {
 /**
  * The redaction plan for an analyzed file, page by page, as `redactPdf`
  * takes it. `review[i]` holds the reviewer's choices for page `i`:
- * `rebuild` (true or false; the default is whether the page is a scan) and
- * `drawn`, boxes drawn by hand. A rebuilt page redacts every OCR word a
+ * `rebuild` (true or false; the default is the page's `rebuildByDefault`)
+ * and `drawn`, boxes drawn by hand. A rebuilt page redacts every OCR word a
  * match lies over or a drawn box touches, and writes none the file as it
  * opens never draws (`rebuiltWords`); a kept page redacts under every
- * box, its text as `keptBoxes` says.
+ * box, its text as `keptBoxes` says, and carries its `hiddenProbes` as
+ * `hidden`, which take its hidden text out.
  */
 export function planFile(analysis, review = []) {
   return analysis.pages.map((page, index) => {
@@ -427,10 +428,13 @@ const unreachablePages = (analysis, plan) =>
 
 /**
  * The hidden text (`hiddenText`) of each page of `bytes` in `indices`, by
- * index, the file as its own source. A read that throws gives a hidden
- * glyph left (`readHidden`).
+ * index, the file as its own source, which is not opened when `indices` is
+ * empty. A read that throws gives a hidden glyph left (`readHidden`).
  */
 async function hiddenOf(mu, bytes, indices) {
+  if (indices.length === 0) {
+    return new Map();
+  }
   const key = crypto.randomUUID();
   const sourceKey = crypto.randomUUID();
   await mu.open(sourceKey, bytes);
@@ -511,7 +515,10 @@ async function shiftedBy(services, normalized, bytes, asked) {
  * (`textBand`). When all of a page's
  * hidden glyphs have probes, they are removed in place and the page is read
  * again. `hiddenLeft` holds the numbers of the pages still holding hidden
- * text. `moved` holds those of the pages whose hidden removal moved visible
+ * text, and of those whose analysis found hidden text with no clean probe
+ * (`stuck`): the output is normalized, every layer on and its crop gone, so
+ * reading it back cannot find text in a layer that is off or outside the
+ * crop. `moved` holds those of the pages whose hidden removal moved visible
  * letters (`movedBy`), outside the page's boxes and its hidden lines' ink
  * (`inkBox`), and of those on which any removal moved a letter or lost one
  * outside the page's boxes and the probes applied (`shiftedBy`). Every kept
@@ -545,7 +552,10 @@ async function redactConfirmed(services, analysis, plan) {
     }
   }
   const left = kept.filter(
-    (index) => read.get(index).hidden.length > 0 || read.get(index).stuck > 0
+    (index) =>
+      analysis.pages[index].stuck > 0 ||
+      read.get(index).hidden.length > 0 ||
+      read.get(index).stuck > 0
   );
   const asked = kept
     .filter((index) => pages[index].hidden?.length > 0 && !left.includes(index))

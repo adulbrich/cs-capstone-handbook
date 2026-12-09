@@ -683,6 +683,39 @@ test("checkPdf finds marked content in a tiling pattern, and takes a tag named T
   });
 });
 
+test("checkPdf keeps a tiling pattern's matrix to the pattern, so small text after it is placed at its own size", async () => {
+  const source = new mupdf.PDFDocument();
+  const font = source.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const pattern = source.addStream("0.1 0 0 0.1 0 0 cm 0 0 100 100 re f\n", {
+    BBox: [0, 0, 10, 10],
+    PaintType: 1,
+    PatternType: 1,
+    Resources: {},
+    TilingType: 1,
+    Type: "Pattern",
+    XStep: 10,
+    YStep: 10,
+  });
+  source.insertPage(
+    -1,
+    source.addPage(
+      [0, 0, 612, 792],
+      0,
+      { Font: { F1: font }, Pattern: { P1: pattern } },
+      "/Pattern cs /P1 scn 72 600 100 100 re f 0 g\nBT /F1 6 Tf 72 500 Td (Footnote in six point) Tj ET\n"
+    )
+  );
+  const { problems } = await checkPdf({
+    bytes: source.saveToBuffer("").asUint8Array().slice(),
+    dictionary,
+    documentOptions,
+    ocrImage: noText,
+    pdfjs,
+    terms,
+  });
+  assert.deepEqual(problems, []);
+});
+
 test("checkPdf blocks marked content that keeps its properties", async () => {
   const source = new mupdf.PDFDocument();
   source.insertPage(
@@ -711,7 +744,10 @@ test("checkPdf blocks marked content that keeps its properties", async () => {
   assert.deepEqual(await check(plain), { hits: [], problems: [] });
 });
 
-/** The problems `checkPdf` gives for a file whose pages draw `contents`, each a content stream; `forms` are form XObject streams `/X0`, `/X1`, and so on. */
+/** The graphics states `problemsOfText` gives its pages, by name. */
+const ALPHAS = { G0: { ca: 0 }, G1: { CA: 0 }, G2: { CA: 0, ca: 0 } };
+
+/** The problems `checkPdf` gives for a file whose pages draw `contents`, each a content stream; `forms` are form XObject streams `/X0`, `/X1`, and so on. `/G0` sets fill alpha 0, `/G1` stroke alpha 0, and `/G2` both. */
 async function problemsOfText(contents, forms = []) {
   const source = new mupdf.PDFDocument();
   const font = source.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
@@ -720,7 +756,7 @@ async function problemsOfText(contents, forms = []) {
       `X${i}`,
       source.addStream(form, {
         BBox: [0, 0, 300, 300],
-        Resources: { ExtGState: { G0: { ca: 0 } }, Font: { F1: font } },
+        Resources: { ExtGState: ALPHAS, Font: { F1: font } },
         Subtype: "Form",
         Type: "XObject",
       }),
@@ -732,7 +768,7 @@ async function problemsOfText(contents, forms = []) {
       source.addPage(
         [0, 0, 300, 300],
         0,
-        { ExtGState: { G0: { ca: 0 } }, Font: { F1: font }, XObject: xobjects },
+        { ExtGState: ALPHAS, Font: { F1: font }, XObject: xobjects },
         content
       )
     );
@@ -758,6 +794,21 @@ test("checkPdf finds text drawn invisible, fully transparent, or under 1 pt, on 
   assert.deepEqual(
     problems.filter(({ problem }) => problem === "hidden text"),
     [1, 2, 3].map((page) => ({ page, problem: "hidden text" }))
+  );
+});
+
+test("checkPdf judges text by the alpha of the paint its render mode uses, so an outline over a transparent fill shows", async () => {
+  const problems = await problemsOfText([
+    "/G0 gs BT /F1 12 Tf 1 Tr 20 100 Td (Outline) Tj ET",
+    "/G0 gs BT /F1 12 Tf 2 Tr 20 100 Td (Outline) Tj ET",
+    "/G1 gs BT /F1 12 Tf 1 Tr 20 100 Td (Outline) Tj ET",
+    "/G1 gs BT /F1 12 Tf 2 Tr 20 100 Td (Filled) Tj ET",
+    "/G2 gs BT /F1 12 Tf 2 Tr 20 100 Td (Gone) Tj ET",
+    "/G1 gs BT /F1 12 Tf 20 100 Td (Filled) Tj ET",
+  ]);
+  assert.deepEqual(
+    problems.filter(({ problem }) => problem === "hidden text"),
+    [3, 5].map((page) => ({ page, problem: "hidden text" }))
   );
 });
 

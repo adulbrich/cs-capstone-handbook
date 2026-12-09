@@ -936,7 +936,9 @@ function imageOf(OPS, fn, arg) {
 /**
  * An operator list's operators as `[fn, args]`, each tiling pattern's
  * own included: pdf.js gives a pattern's operator list as the third
- * argument of the color operator that sets it.
+ * argument of the color operator that sets it. A pattern's operators come
+ * between a save and a restore of their own, as it is drawn, so a matrix
+ * or graphics state it sets does not reach the operators after it.
  */
 function operatorsIn(OPS, ops) {
   return ops.fnArray.flatMap((fn, k) => {
@@ -945,7 +947,12 @@ function operatorsIn(OPS, ops) {
       fn === OPS.setFillColorN || fn === OPS.setStrokeColorN
         ? args[0] === "TilingPattern"
         : false;
-    return [[fn, args], ...(sets ? operatorsIn(OPS, args[2]) : [])];
+    return [
+      [fn, args],
+      ...(sets
+        ? [[OPS.save, []], ...operatorsIn(OPS, args[2]), [OPS.restore, []]]
+        : []),
+    ];
   });
 }
 
@@ -984,6 +991,22 @@ function deviceBox(matrix, [x0, y0, x1, y1]) {
 const overlap = (a, b) =>
   Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) *
   Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+
+/**
+ * Whether text drawn in the graphics state `state` paints at alpha 0 the
+ * paint its render mode uses: the fill in modes 0 and 4, the stroke in 1
+ * and 5, both in 2 and 6. An outline over a fill at alpha 0 shows.
+ */
+function paintsNothing({ fillAlpha, mode, strokeAlpha }) {
+  const paint = mode % 4;
+  if (paint === 0) {
+    return fillAlpha === 0;
+  }
+  if (paint === 1) {
+    return strokeAlpha === 0;
+  }
+  return paint === 2 && fillAlpha === 0 && strokeAlpha === 0;
+}
 
 /** Sets `key` of the graphics state `t.state` to `value`. */
 const setState = (t, key, value) => {
@@ -1040,7 +1063,7 @@ function showItems(t, items) {
         char: item.unicode,
         hidden:
           state.mode === 3 ||
-          state.alpha === 0 ||
+          paintsNothing(state) ||
           state.size * Math.hypot(to[2], to[3]) < 1,
       });
     }
@@ -1092,7 +1115,10 @@ const placerSteps = (OPS, unitOf) =>
       (t, args) => {
         for (const [key, value] of args[0]) {
           if (key === "ca") {
-            setState(t, "alpha", value);
+            setState(t, "fillAlpha", value);
+          }
+          if (key === "CA") {
+            setState(t, "strokeAlpha", value);
           }
         }
       },
@@ -1110,13 +1136,15 @@ function setPopped(t) {
  * The text a list of operators `list` (`operatorsIn`) shows, glyph by
  * glyph: `{ char, box, hidden }`, the box in device space, from 0.2 em below
  * the baseline to 0.8 em above it and one advance across. `hidden` is a glyph
- * shown in render mode 3, at fill alpha 0, or under 1 pt tall; mode 7 is not,
- * since only pixels tell whether clip text shows. This follows the operators
- * pdf.js draws with (`placerSteps`): the graphics state's save, restore, and
- * matrices (forms included), and the text state's matrix, moves, size,
- * spacing, scale, and rise. `unitOf(id)` is a font's glyph space in em,
- * 1/1000 unless the font is a Type3 one with its own matrix. A pattern's
- * operators share this state, which a pattern's own text can change.
+ * shown in render mode 3, at alpha 0 on the paint its mode uses
+ * (`paintsNothing`), or under 1 pt tall; mode 7 is not, since only pixels tell
+ * whether clip text shows. This follows the operators pdf.js draws with
+ * (`placerSteps`): the graphics state's save, restore, and matrices (forms
+ * included), and the text state's matrix, moves, size, spacing, scale, and
+ * rise. `unitOf(id)` is a font's glyph space in em, 1/1000 unless the font
+ * is a Type3 one with its own matrix. A pattern's operators come inside a
+ * save and restore of their own (`operatorsIn`), which keep all of what
+ * they set but the text matrix from the operators after them.
  */
 function placeGlyphs(OPS, list, unitOf) {
   const t = {
@@ -1124,15 +1152,16 @@ function placeGlyphs(OPS, list, unitOf) {
     lineMatrix: IDENTITY,
     saved: [],
     state: {
-      alpha: 1,
       charSpace: 0,
       ctm: IDENTITY,
       direction: 1,
+      fillAlpha: 1,
       leading: 0,
       mode: 0,
       rise: 0,
       scale: 1,
       size: 0,
+      strokeAlpha: 1,
       unit: 0.001,
       wordSpace: 0,
     },

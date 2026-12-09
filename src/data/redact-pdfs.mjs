@@ -219,7 +219,7 @@ export const finishText = {
       return `Page ${item.page}: text no reader sees was still there after the redaction. Rebuild the page as text.`;
     }
     if (item.reason === "moved") {
-      return `Page ${item.page}: the redaction moved letters a reader sees when it removed text. Rebuild the page as text.`;
+      return `Page ${item.page}: the redaction moved letters a reader sees, or removed some it wasn't meant to. Rebuild the page as text.`;
     }
     if (item.reason === "unreachable") {
       return `Page ${item.page}: text drawn inside a mask or a pattern, which the redaction cannot reach. Rebuild the page as text.`;

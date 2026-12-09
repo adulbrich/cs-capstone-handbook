@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as mupdf from "mupdf";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
-import { initialReview } from "./redact-batch.mjs";
+import { hiddenTextOf, initialReview } from "./redact-batch.mjs";
 import { checkPdf } from "./redact-check.mjs";
 import {
   buildFixture,
@@ -501,6 +501,26 @@ test("finishFile rebuilds a scan as text with the name gone", async () => {
     assert.ok(!page.text.includes(STUDENT.first), `page ${i} keeps the name`);
     assert.equal(page.imageCover, 0, `page ${i} keeps its image`);
   }
+});
+
+test("finishFile opens only the redaction it reads back when it keeps no page", async () => {
+  const run = services(ocrSays([SCANNED_LINE]));
+  const analysis = await analyzeFile(run, scanned, terms, dictionary);
+  const { open } = run.mu;
+  let opened = 0;
+  run.mu.open = (key, bytes) => {
+    opened += 1;
+    return open(key, bytes);
+  };
+  const result = await finishFile(
+    run,
+    analysis,
+    planFile(analysis),
+    terms,
+    dictionary
+  );
+  assert.ok(result.bytes, "the rebuilt scan passes");
+  assert.equal(opened, 1, "no file opened to read hidden text back");
 });
 
 test("finishFile takes a name only the second OCR reading finds, and writes the first reading's words", async () => {
@@ -1183,6 +1203,180 @@ test("finishFile removes text left wholly under a black box, and the file passes
   assert.deepEqual(result.moved, []);
 });
 
+test("finishFile blocks a kept page whose cleanup pass leaves hidden text", async () => {
+  // Every read-back of a page gives what the first gave, as though the
+  // probes added for the note under the name's box took nothing.
+  const run = services();
+  const analysis = await analyzeFile(run, hiddenFile, terms, dictionary);
+  const { hidden } = run.mu;
+  const first = new Map();
+  const reads = [];
+  run.mu.hidden = async (sourceKey, key, index) => {
+    reads.push(index);
+    if (!first.has(index)) {
+      first.set(index, await hidden(sourceKey, key, index));
+    }
+    return first.get(index);
+  };
+  const result = await finishFile(
+    run,
+    analysis,
+    planFile(analysis, initialReview(analysis)),
+    terms,
+    dictionary
+  );
+  assert.ok(first.get(3).probes.length > 0, "the note has probes");
+  assert.deepEqual(reads, [0, 3, 3], "page 4 read again after the cleanup");
+  assert.deepEqual(result.hiddenLeft, [4]);
+  assert.equal(result.bytes, null);
+});
+
+/**
+ * A page drawing "Shown" from (72, 700), "Hidden" from the same origin in
+ * a layer that is off when the file opens, and a visible line below.
+ */
+function layerOnShown() {
+  const doc = new mupdf.PDFDocument();
+  const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const ocg = doc.addObject({ Name: "(Draft)", Type: "OCG" });
+  const line = (y, words) => `BT /F1 12 Tf 72 ${y} Td (${words}) Tj ET\n`;
+  doc.insertPage(
+    -1,
+    doc.addPage(
+      [0, 0, 612, 792],
+      0,
+      { Font: { F1: helv }, Properties: { OC1: ocg } },
+      `${line(700, "Shown")}/OC /OC1 BDC ${line(700, "Hidden")}EMC\n${line(600, "Another visible line")}`
+    )
+  );
+  doc
+    .getTrailer()
+    .get("Root")
+    .put("OCProperties", { D: { OFF: [ocg] }, OCGs: [ocg] });
+  const buffer = doc.saveToBuffer("");
+  const bytes = buffer.asUint8Array().slice();
+  buffer.destroy();
+  return bytes;
+}
+
+test("finishFile blocks a kept page whose hidden text has no clean probe, which the read-back cannot see, and finishReviewed rebuilds it", async () => {
+  // The read-back reads the normalized output, every layer on, so the
+  // "Hidden" its analysis found in a layer that is off reads as shown there.
+  const run = services();
+  const analysis = await analyzeFile(run, layerOnShown(), terms, dictionary);
+  const [page] = analysis.pages;
+  assert.deepEqual(
+    page.hidden.map(({ reason, text }) => [text, reason]),
+    [["Hidde", "layer"]]
+  );
+  assert.ok(page.stuck > 0, 'no probe misses the letters of "Shown"');
+  const review = [{ drawn: [], rebuild: false }];
+  const result = await finishFile(
+    run,
+    analysis,
+    planFile(analysis, review),
+    terms,
+    dictionary
+  );
+  assert.deepEqual(result.hiddenLeft, [1]);
+  assert.equal(result.bytes, null);
+  const reviewed = await finishReviewed(
+    run,
+    analysis,
+    review,
+    terms,
+    dictionary
+  );
+  assert.deepEqual(reviewed.rebuilt, [1]);
+  assert.ok(reviewed.bytes, "the rebuilt page passes");
+  assert.ok(!allText(reviewed.bytes).includes("Hidden"));
+  assert.equal(hiddenTextOf(analysis, reviewed.review), "");
+});
+
+/** Page 1 of `bytes` drawn in gray at 72 dpi: its samples and their frame. */
+function grayPage(bytes) {
+  const doc = openPdf(mupdf, bytes);
+  const page = doc.loadPage(0);
+  mupdf.emptyStore();
+  const pixmap = page.toPixmap(
+    mupdf.Matrix.identity,
+    mupdf.ColorSpace.DeviceGray,
+    false,
+    true
+  );
+  const drawn = {
+    height: pixmap.getHeight(),
+    pixels: pixmap.getPixels().slice(),
+    stride: pixmap.getStride(),
+    width: pixmap.getWidth(),
+    x: pixmap.getX(),
+    y: pixmap.getY(),
+  };
+  pixmap.destroy();
+  page.destroy();
+  doc.destroy();
+  return drawn;
+}
+
+/** Whether some pixel of `box` (page space) is darker in `after` than in `before` by 16 or more. */
+function darkerIn(before, after, [x0, y0, x1, y1]) {
+  for (
+    let y = Math.max(0, Math.floor(y0) - before.y);
+    y < Math.min(before.height, Math.ceil(y1) - before.y);
+    y += 1
+  ) {
+    for (
+      let x = Math.max(0, Math.floor(x0) - before.x);
+      x < Math.min(before.width, Math.ceil(x1) - before.x);
+      x += 1
+    ) {
+      const at = y * before.stride + x;
+      if (before.pixels[at] - after.pixels[at] >= 16) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+test("finishFile takes hidden text out in place, with no black box where it was", async () => {
+  const run = services();
+  const analysis = await analyzeFile(
+    run,
+    pdfOf(
+      [
+        "BT /F1 12 Tf 72 700 Td (Visible line) Tj ET",
+        "1 1 1 rg BT /F1 12 Tf 72 650 Td (Planted white words) Tj ET 0 g",
+        "BT /F1 12 Tf 3 Tr 72 600 Td (Planted invisible words) Tj ET\n",
+      ].join("\n")
+    ),
+    terms,
+    dictionary
+  );
+  const [page] = analysis.pages;
+  assert.deepEqual(
+    page.hidden.map(({ reason, text }) => [text, reason]),
+    [
+      ["Planted white words", "color"],
+      ["Planted invisible words", "invisible"],
+    ]
+  );
+  const result = await finishFile(
+    run,
+    analysis,
+    planFile(analysis),
+    terms,
+    dictionary
+  );
+  assert.ok(result.bytes, "the file passes");
+  assert.ok(!allText(result.bytes).includes("Planted"), "the hidden text");
+  const before = grayPage(analysis.normalized);
+  const after = grayPage(result.bytes);
+  for (const { box, text } of page.hidden) {
+    assert.ok(!darkerIn(before, after, box), `a box over "${text}"`);
+  }
+});
+
 /**
  * `run`, which shows "Shown Hidden Shown" from (72, 700), with an image
  * drawn after it over "Hidden", from x 112.02 to 150.04.
@@ -1191,9 +1385,10 @@ const coveredMiddle = (run) =>
   pdfOf(`BT /F1 12 Tf 72 700 Td ${run} ET\nq 40 0 0 16 111 696 cm /Im1 Do Q\n`);
 
 test("finishFile blocks a page whose hidden removal moved visible letters, and finishReviewed rebuilds it", async () => {
-  // MuPDF 1.28.6, taking glyphs from the middle of a TJ string, drops the
+  // MuPDF 1.28.6, removing glyphs partway into a TJ string, drops the
   // first one's width, so the rest of the run moves left by it: here the
-  // "H", 8.664 pt. From a Tj it moves nothing.
+  // "H", 8.664 pt. A Tj moves when more letters of a word follow what it
+  // loses; losing the whole word "Hidden", it moves nothing.
   const run = services();
   const tj = await analyzeFile(
     run,

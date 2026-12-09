@@ -117,7 +117,8 @@ export const hiddenTextOf = (analysis, review) =>
  * and `{ page, reason: "problem", problem }` for what the check found a
  * redacted file should not hold, or could not read. A page whose letters
  * moved is named as moved alone, though letters that slid under a box can
- * also read as hidden text left. Empty for a clean file.
+ * also read as hidden text left, and a page with hidden text left gets no
+ * line for the check's "hidden text" too. Empty for a clean file.
  */
 export function blockReasons(result) {
   return [
@@ -133,11 +134,16 @@ export function blockReasons(result) {
       .filter((page) => !result.moved.includes(page))
       .map((page) => ({ page, reason: "hidden" })),
     ...result.moved.map((page) => ({ page, reason: "moved" })),
-    ...result.problems.map(({ page, problem }) => ({
-      page,
-      problem,
-      reason: "problem",
-    })),
+    ...result.problems
+      .filter(
+        ({ page, problem }) =>
+          !(problem === "hidden text" && result.hiddenLeft.includes(page))
+      )
+      .map(({ page, problem }) => ({
+        page,
+        problem,
+        reason: "problem",
+      })),
   ];
 }
 

@@ -208,6 +208,30 @@ test("blockReasons names a page whose letters moved once, as moved, when hidden 
   ]);
 });
 
+test("blockReasons leaves out the check's hidden text on a page it names for hidden text left, so the page gets one line", () => {
+  const hiddenText = (page) => ({ page, problem: "hidden text" });
+  assert.deepEqual(
+    blockReasons(
+      blocked({
+        hiddenLeft: [2, 4],
+        moved: [4],
+        problems: [
+          hiddenText(2),
+          hiddenText(3),
+          hiddenText(4),
+          { page: 2, problem: "annotations" },
+        ],
+      })
+    ),
+    [
+      { page: 2, reason: "hidden" },
+      { page: 4, reason: "moved" },
+      { page: 3, problem: "hidden text", reason: "problem" },
+      { page: 2, problem: "annotations", reason: "problem" },
+    ]
+  );
+});
+
 test("the blocked note words a page with hidden text left and a page whose letters moved", () => {
   const note = (fields) =>
     blockReasons(blocked(fields)).map((item) => finishText.reason(item, 3));
@@ -215,7 +239,7 @@ test("the blocked note words a page with hidden text left and a page whose lette
     "Page 2: text no reader sees was still there after the redaction. Rebuild the page as text.",
   ]);
   assert.deepEqual(note({ moved: [3] }), [
-    "Page 3: the redaction moved letters a reader sees when it removed text. Rebuild the page as text.",
+    "Page 3: the redaction moved letters a reader sees, or removed some it wasn't meant to. Rebuild the page as text.",
   ]);
 });
 
