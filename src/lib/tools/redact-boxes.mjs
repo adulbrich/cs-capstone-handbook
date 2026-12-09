@@ -2,7 +2,7 @@
 // in page space (points, origin top-left, y down), from the PDF's own
 // character quads or from OCR word boxes. Pure functions.
 
-import { findMatches } from "./redact-match.mjs";
+import { findMatches, isUpright, LEVEL, unitsBox } from "./redact-match.mjs";
 
 /** A quad's axis-aligned box, or null for a character with no quad. */
 function quadBox(quads, i) {
@@ -15,18 +15,18 @@ function quadBox(quads, i) {
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
-const union = (a, b) => [
-  Math.min(a[0], b[0]),
-  Math.min(a[1], b[1]),
-  Math.max(a[2], b[2]),
-  Math.max(a[3], b[3]),
-];
-
 /**
  * The box of each unit of a page read from the PDF, as `findMatches` takes
- * it: unit `i`'s quad's box in `page.quads`, or null.
+ * it: unit `i`'s quad's box in `page.quads`, or null for a unit with no
+ * glyph or one not upright on the page as it shows (`isUpright`), which
+ * joins no comb's cells.
  */
-export const unitBoxes = (page) => (i) => quadBox(page.quads, i);
+export const uprightBoxes = (page) => (i) => {
+  const q = page.quads.subarray(i * 8, i * 8 + 8);
+  const along = [q[2] - q[0], q[3] - q[1]];
+  const up = [q[0] - q[4], q[1] - q[5]];
+  return isUpright(along, up) ? quadBox(page.quads, i) : null;
+};
 
 /**
  * The boxes covering each match on a page read from the PDF: `page.text`
@@ -35,31 +35,22 @@ export const unitBoxes = (page) => (i) => quadBox(page.quads, i);
  * inside a match starts a new box.
  */
 export function textBoxes(page, matches) {
+  const glyph = (i) => quadBox(page.quads, i);
   const boxes = [];
   for (const { start, end } of matches) {
-    let box = null;
-    for (let i = start; i < end; i += 1) {
-      if (page.text[i] === "\n") {
+    let from = start;
+    for (let i = start; i <= end; i += 1) {
+      if (i === end || page.text[i] === "\n") {
+        const box = unitsBox(glyph, from, i);
         if (box) {
           boxes.push(box);
         }
-        box = null;
-        continue;
+        from = i + 1;
       }
-      const glyph = quadBox(page.quads, i);
-      if (glyph) {
-        box = box ? union(box, glyph) : glyph;
-      }
-    }
-    if (box) {
-      boxes.push(box);
     }
   }
   return boxes;
 }
-
-/** How far a glyph's baseline may climb per point across and still count as level. */
-const LEVEL = 0.05;
 
 /**
  * Whether a glyph of `match` on `page` (as `readPage` gives it) runs off

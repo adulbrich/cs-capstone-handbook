@@ -310,15 +310,20 @@ function wordHits(text, folded, starts, terms, dictionary, add) {
   }
 }
 
-/** How far a step between cells may stray from the run's median, as a share of it. */
+/** How far a step between cells may stray from the run's pitch, as a share of it. */
 const PITCH_SLACK = 0.1;
+/**
+ * The most steps between two cells of one run: a value typed with spaces
+ * into a comb leaves a cell empty for each, so its groups stand two or
+ * three steps apart.
+ */
+const MOST_STEPS = 3;
 /**
  * The least step between cells' centers, for boxes as wide as each
  * character's advance, as a page's text and pdf.js give them, in widths of
  * the run's median cell: one space between single characters of text
- * steps 1.45 to 1.6 widths in proportional fonts and exactly 2 in
- * monospace ones, and the cells of the comb fields measured step 2.1
- * widths or more.
+ * steps 1.5 widths in Helvetica and Times and exactly 2 in Courier, and
+ * the cells of the comb fields measured step 2.1 widths or more.
  */
 const CELL_STEP = 2.05;
 /**
@@ -332,7 +337,33 @@ const CELL_STEP = 2.05;
  * nothing that tells the two apart.
  */
 const INK_STEP = 2;
+/** The fewest cells the gap test reads: two cells leave one gap, which cannot vary. */
+const GAP_CELLS = 3;
+/**
+ * The least the gaps between cells vary in the gap test, as a share of the
+ * pitch: 0 for text a space apart, 0.24 for "MWiWlm" in 18 pt cells.
+ */
+const GAP_FLOOR = 0.1;
+/**
+ * How many times more than the steps the gaps vary in the gap test: text a
+ * space apart varies its gaps 0 and its steps with its widths, "MWiWlm" in
+ * 18 pt cells its gaps 4.3 pt and its steps 0.01 pt.
+ */
+const GAP_FACTOR = 2;
 const TOKEN = /\S+/gu;
+
+/** How far a glyph's baseline may climb per point across and still count as level. */
+export const LEVEL = 0.05;
+
+/**
+ * Whether a glyph stands upright on the page as it shows, its baseline
+ * running `along` and its height `up`, as vectors in a space whose y runs
+ * down: its baseline level (LEVEL) and left to right, its top above it.
+ * Only upright glyphs join as a comb's cells, in the page's text and in
+ * the check; OCR reads its words upright.
+ */
+export const isUpright = ([ax, ay], [, uy]) =>
+  ax > 0 && Math.abs(ay) <= LEVEL * ax && uy < 0;
 
 const median = (values) => {
   const sorted = [...values].sort((a, b) => a - b);
@@ -350,20 +381,24 @@ const level = (a, b) =>
   Math.min(a[3] - a[1], b[3] - b[1]) / 2;
 
 /**
- * Whether `cells`, single characters left to right on one line, sit at a
- * comb field's even pitch: their centers step evenly, each step within
- * PITCH_SLACK of the median. With `ink` boxes, OCR's, the step is INK_STEP
- * times the median cell's larger side or more. Otherwise either the step
- * is CELL_STEP widths of the median cell or more, or, for three cells or
- * more, the gaps between them vary twice as much as the steps and by a
- * tenth of a step, as glyphs of different widths centered in equal cells
- * leave them. Text a space apart keeps its gaps even instead, so its
- * centers step with the widths; ink boxes' gaps vary with the glyphs.
+ * Whether `cells`, single characters left to right on one line, each
+ * `skip` empty cells after the one before, sit at a comb field's even
+ * pitch: their centers step evenly, a step past empty cells counted as
+ * that many steps more, each within PITCH_SLACK of the median. With `ink`
+ * boxes, OCR's, the step is INK_STEP times the median cell's larger side
+ * or more. Otherwise either the step is CELL_STEP widths of the median
+ * cell or more, or the gaps between GAP_CELLS cells or more vary by
+ * GAP_FLOOR of a step and GAP_FACTOR times as much as the steps, as glyphs
+ * of different widths centered in equal cells leave them. Text a space
+ * apart keeps its gaps even instead, so its centers step with the widths;
+ * ink boxes' gaps vary with the glyphs.
  */
 function evenPitch(cells, ink) {
   const steps = cells
     .slice(1)
-    .map((cell, i) => middle(cell.box) - middle(cells[i].box));
+    .map(
+      (cell, i) => (middle(cell.box) - middle(cells[i].box)) / (cell.skip + 1)
+    );
   const step = median(steps);
   if (steps.some((s) => Math.abs(s - step) > PITCH_SLACK * step)) {
     return false;
@@ -377,16 +412,21 @@ function evenPitch(cells, ink) {
   if (step >= CELL_STEP * median(cells.map(({ box }) => box[2] - box[0]))) {
     return true;
   }
-  const gaps = cells.slice(1).map((cell, i) => cell.box[0] - cells[i].box[2]);
+  const gaps = cells
+    .slice(1)
+    .map((cell, i) => cell.box[0] - cells[i].box[2] - cell.skip * step);
   return (
-    cells.length >= 3 &&
-    spread(gaps) >= PITCH_SLACK * step &&
-    spread(gaps) >= 2 * spread(steps)
+    cells.length >= GAP_CELLS &&
+    spread(gaps) >= GAP_FLOOR * step &&
+    spread(gaps) >= GAP_FACTOR * spread(steps)
   );
 }
 
-/** The box holding the boxes `boxOf` gives units `from` to `to` of, or null. */
-function unitsBox(boxOf, from, to) {
+/**
+ * The box holding the boxes `boxOf` gives units `from` to `to` of, or null
+ * when it gives none.
+ */
+export function unitsBox(boxOf, from, to) {
   let box = null;
   for (let i = from; i < to; i += 1) {
     const unit = boxOf(i);
@@ -405,36 +445,62 @@ function unitsBox(boxOf, from, to) {
 }
 
 /**
- * The run `cell` goes on: `run` with it, when it sits level with the last
- * cell, to its right, at the run's step; else a new run, from the last
- * cell when only the step breaks, `close` taking the old one.
+ * How many steps of `run`'s pitch, its first step, `cell` stands after
+ * the run's last cell, when it sits level with it, to its right, at one to
+ * MOST_STEPS steps, each within PITCH_SLACK; else 0. A step past an empty
+ * cell counts only once a second step has matched the first: a lone
+ * character just before a comb's first cell, half or a third of a cell
+ * from it, would otherwise set the pitch, and every cell of the comb
+ * would stand past an empty one.
+ */
+function stepsOn(run, cell) {
+  const last = run.at(-1);
+  if (!(level(last.box, cell.box) && middle(cell.box) > middle(last.box))) {
+    return 0;
+  }
+  const next = middle(cell.box) - middle(last.box);
+  if (run.length < 2) {
+    return 1;
+  }
+  const pitch = middle(run[1].box) - middle(run[0].box);
+  const steps = Math.round(next / pitch);
+  const fits =
+    steps >= 1 &&
+    steps <= (run.length < 3 ? 1 : MOST_STEPS) &&
+    Math.abs(next - steps * pitch) <= steps * PITCH_SLACK * pitch;
+  return fits ? steps : 0;
+}
+
+/**
+ * The run `cell` goes on: `run` with it, `skip` the empty cells it stands
+ * after (`stepsOn`); else a new run, `close` taking the old one, from the
+ * last cell when it sits level and to the right, as a run starting after
+ * a label's last character does.
  */
 function extended(run, cell, close) {
   const last = run.at(-1);
   if (!last) {
-    return [cell];
+    return [{ ...cell, skip: 0 }];
   }
-  if (!(level(last.box, cell.box) && middle(cell.box) > middle(last.box))) {
-    close(run);
-    return [cell];
+  const steps = stepsOn(run, cell);
+  if (steps > 0) {
+    run.push({ ...cell, skip: steps - 1 });
+    return run;
   }
-  if (run.length >= 2) {
-    const step = middle(run[1].box) - middle(run[0].box);
-    const next = middle(cell.box) - middle(last.box);
-    if (Math.abs(next - step) > PITCH_SLACK * step) {
-      close(run);
-      return [last, cell];
-    }
-  }
-  run.push(cell);
-  return run;
+  close(run);
+  return level(last.box, cell.box) && middle(cell.box) > middle(last.box)
+    ? [
+        { ...last, skip: 0 },
+        { ...cell, skip: 0 },
+      ]
+    : [{ ...cell, skip: 0 }];
 }
 
 /**
  * The runs of single characters in folded text `folded`, each a word of its
  * own at a comb field's even pitch (`evenPitch`), as `{ from, to, cells }`
- * in `folded`'s offsets, `cells` holding each one's character and its first
- * source character. `boxOf(i)` is the box of `text`'s unit `i`, or null,
+ * in `folded`'s offsets, `cells` holding each one's character, its first
+ * source character, and `skip`, the empty cells before it. `boxOf(i)` is the box of `text`'s unit `i`, or null,
  * and `ink` says the boxes are OCR's (`evenPitch`). A run follows the
  * boxes, not the lines: a reader may put each cell on a line of its own.
  */
@@ -474,6 +540,8 @@ function cellRuns(text, folded, starts, ends, { boxOf, ink }) {
  * (`cellRuns`), each read as one word: a run whose characters, joined,
  * hold an email, an ID, or a phone number, a roster ID or login, or a
  * roster word matched exactly, with no typo, is one hit over every cell.
+ * The joined word holds a space for each empty cell, so a value typed
+ * with spaces reads as it does in plain text.
  */
 function cellHits(text, folded, starts, ends, layout, terms, add) {
   for (const { cells, from, to } of cellRuns(
@@ -483,12 +551,15 @@ function cellHits(text, folded, starts, ends, layout, terms, add) {
     ends,
     layout
   )) {
-    const word = cells.map(({ char }) => char).join("");
+    const word = cells
+      .map(({ char, skip }) => " ".repeat(skip) + char)
+      .join("");
     const kinds = [];
     shapeHits(word, terms, (_from, _to, kind) => kinds.push(kind));
-    const firsts = cells.flatMap(({ char, source }) =>
-      new Array(char.length).fill(source)
-    );
+    const firsts = cells.flatMap(({ char, skip, source }) => [
+      ...new Array(skip).fill(" "),
+      ...new Array(char.length).fill(source),
+    ]);
     for (const m of word.matchAll(WORD)) {
       const kind = exactKind(m[0], firsts[m.index], terms);
       if (kind) {

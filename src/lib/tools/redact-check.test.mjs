@@ -95,6 +95,38 @@ test("checkPdf reads a comb field's cells, one a character, as one word, an ID's
   ]);
 });
 
+test("checkPdf reads a comb field's cells across an empty cell, where a value typed with spaces leaves one, as the value reads as plain text", async () => {
+  const values = [
+    ["918 273 6450", "phone"],
+    ["934 000 123", "id"],
+    ["541 737 1234", "phone"],
+  ];
+  const checks = values.flatMap(([chars]) =>
+    [
+      { need: true, perCell: false },
+      { need: false, perCell: true },
+    ].map((how) =>
+      checkPdf({
+        bytes: normalizePdf(mupdf, buildComb(mupdf, { chars, ...how })),
+        dictionary,
+        documentOptions,
+        ocrImage: noText,
+        pdfjs,
+        terms,
+      })
+    )
+  );
+  const found = (await Promise.all(checks)).map(({ hits }) =>
+    hits
+      .filter(({ where }) => where === "text")
+      .map(({ kind, word }) => [kind, word])
+  );
+  assert.deepEqual(
+    found,
+    values.flatMap(([chars, kind]) => [[[kind, chars]], [[kind, chars]]])
+  );
+});
+
 test("checkPdf reads cells as the page shows them, turned by its rotation: a comb upright on a turned page joins, a column of line numbers does not", async () => {
   // Shown turned a quarter clockwise, text upright on screen runs up the
   // page's own space, and a column on screen is a row there.
@@ -132,6 +164,45 @@ test("checkPdf reads cells as the page shows them, turned by its rotation: a com
   assert.deepEqual(await textHits(turned(comb)), [["id", STUDENT.id]]);
   const numbers = [..."123456789"].map((char, i) => [100 + 14 * i, 72, char]);
   assert.deepEqual(await textHits(turned(numbers)), []);
+});
+
+test("checkPdf joins no glyphs turned on the page as it shows them: digits drawn for an unturned page on a turned one, or turned on an unturned one", async () => {
+  const digits = [..."4172635"];
+  const page = (rotate, place) => {
+    const pdf = new mupdf.PDFDocument();
+    const font = pdf.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+    const shows = digits.map((d, i) => `${place(i)} Tm (${d}) Tj`).join(" ");
+    pdf.insertPage(
+      -1,
+      pdf.addPage(
+        [0, 0, 612, 792],
+        rotate,
+        { Font: { F1: font } },
+        `BT /F1 10 Tf ${shows} ET`
+      )
+    );
+    return pdf.saveToBuffer("").asUint8Array().slice();
+  };
+  const pages = [24, 32].flatMap((pitch) => [
+    page(90, (i) => `1 0 0 1 300 ${200 + pitch * i}`),
+    page(0, (i) => `0 1 -1 0 ${100 + pitch * i} 300`),
+  ]);
+  const checks = await Promise.all(
+    pages.map((bytes) =>
+      checkPdf({
+        bytes,
+        dictionary,
+        documentOptions,
+        ocrImage: noText,
+        pdfjs,
+        terms,
+      })
+    )
+  );
+  assert.deepEqual(
+    checks.map(({ hits }) => hits),
+    [[], [], [], []]
+  );
 });
 
 test("scanRaw decodes Flate streams and counts the images a page could paint", () => {

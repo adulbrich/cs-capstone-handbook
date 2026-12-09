@@ -7,7 +7,13 @@
 // it. Any hit or any problem blocks the file.
 
 import { inflateSync, unzlibSync } from "fflate";
-import { EMAIL, findMatches, literalHits, plainFold } from "./redact-match.mjs";
+import {
+  EMAIL,
+  findMatches,
+  isUpright,
+  literalHits,
+  plainFold,
+} from "./redact-match.mjs";
 
 const latin1 = new TextDecoder("latin1");
 
@@ -883,14 +889,22 @@ export function imageViews(image) {
 }
 
 /**
- * The box, on the page as shown, of a pdf.js text item: the item runs
- * `width` along its baseline from its origin and `height` up from it, in
- * the space of its `transform`, which `view`, the page's viewport
- * transform, takes to the page turned as its rotation shows it, as
- * MuPDF's quads are.
+ * The box, on the page as shown, of a pdf.js text item, or null when its
+ * glyphs do not stand upright there (`isUpright`), as only upright glyphs
+ * join as a comb's cells: the item runs `width` along its baseline from
+ * its origin and `height` up from it, in the space of its `transform`,
+ * which `view`, the page's viewport transform, takes to the page turned as
+ * its rotation shows it, as MuPDF's quads are.
  */
 function itemBox(item, view) {
   const [a, b, c, d, e, f] = item.transform;
+  const toView = ([x, y]) => [
+    view[0] * x + view[2] * y,
+    view[1] * x + view[3] * y,
+  ];
+  if (!isUpright(toView([a, b]), toView([c, d]))) {
+    return null;
+  }
   const along = Math.hypot(a, b) || 1;
   const up = Math.hypot(c, d) || 1;
   const run = [(a / along) * item.width, (b / along) * item.width];
@@ -912,9 +926,10 @@ function itemBox(item, view) {
 /**
  * A page's text from pdf.js items, each item followed by `between`: `text`,
  * and `boxOf(i)`, the box of the item unit `i` is in on the page as shown
- * (`itemBox`, through `view`), or null for a unit between items.
+ * (`itemBox`, through `view`, the page's viewport transform), or null for
+ * a unit between items or in an item not upright.
  */
-function joinItems(items, between, view = [1, 0, 0, 1, 0, 0]) {
+function joinItems(items, between, view) {
   let text = "";
   const boxes = [];
   for (const item of items) {
@@ -1355,14 +1370,11 @@ async function checkPage(pdfjs, pdf, number, state) {
     state.problems.push({ page: number, problem: "hidden text" });
   }
   const { items } = await page.getTextContent();
-  state.record(number, "text", joinItems(items, "").text);
+  const view = page.getViewport({ scale: 1 }).transform;
+  state.record(number, "text", joinItems(items, "", view).text);
   // Only the spaced join reads a comb field's cells as one word: the bare
   // one glues the first cell to an item before it on no line end of its own.
-  const spaced = joinItems(
-    items,
-    " ",
-    page.getViewport({ scale: 1 }).transform
-  );
+  const spaced = joinItems(items, " ", view);
   state.record(number, "text", spaced.text, spaced.boxOf);
   for (const { image, object } of await paintedImages(pdfjs, page, ops)) {
     if (!image?.data) {

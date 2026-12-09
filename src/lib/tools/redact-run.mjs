@@ -18,7 +18,7 @@ import {
   pixelsToPage,
   textBand,
   textBoxes,
-  unitBoxes,
+  uprightBoxes,
 } from "./redact-boxes.mjs";
 import { findMatches, holdsOnly, unmatchedText } from "./redact-match.mjs";
 import { isScannedPage } from "./redact-pdf.mjs";
@@ -66,7 +66,7 @@ const isTall = ([x0, y0, x1, y1]) => y1 - y0 > 2 * (x1 - x0);
 async function readText(mu, key, index, terms, dictionary) {
   const read = await mu.read(key, index);
   const matches = findMatches(read.text, terms, dictionary, {
-    boxOf: unitBoxes(read),
+    boxOf: uprightBoxes(read),
   });
   const sideways = matches.filter((match) => isSideways(read, match));
   const level = matches.filter((match) => !sideways.includes(match));

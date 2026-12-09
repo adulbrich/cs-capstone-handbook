@@ -1161,6 +1161,85 @@ test("a kept page loses a name typed into a comb field", async () => {
   assert.equal(kept.text, "Student:");
 });
 
+test("a kept page loses an ID or a phone number typed with spaces into a comb field, its space's cell left empty, laid out anew or stored a cell at a time", async () => {
+  const values = [
+    ["918 273 6450", "phone"],
+    ["934 000 123", "id"],
+    ["541 737 1234", "phone"],
+  ];
+  const runs = values.flatMap(([chars]) =>
+    [
+      { need: true, perCell: false },
+      { need: false, perCell: true },
+    ].map((how) => keptRun(buildComb(mupdf, { chars, ...how })))
+  );
+  const kept = await Promise.all(runs);
+  assert.deepEqual(
+    kept.map(({ kinds, text }) => [kinds, text]),
+    values.flatMap(([, kind]) => [
+      [[kind], "Student:"],
+      [[kind], "Student:"],
+    ])
+  );
+});
+
+/** A one-page PDF turned `rotate` degrees, with Helvetica as F1, drawing `content`. */
+function turnedPdf(rotate, content) {
+  const doc = new mupdf.PDFDocument();
+  const font = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  doc.insertPage(
+    -1,
+    doc.addPage([0, 0, 612, 792], rotate, { Font: { F1: font } }, content)
+  );
+  const buffer = doc.saveToBuffer("");
+  const bytes = buffer.asUint8Array().slice();
+  buffer.destroy();
+  return bytes;
+}
+
+test("a kept page keeps a row of turned digits in both readers, and loses a comb upright on a turned page", async () => {
+  const digits = [..."4172635"];
+  const shows = (place) =>
+    `BT /F1 10 Tf ${digits.map((d, i) => `${place(i)} Tm (${d}) Tj`).join(" ")} ET`;
+  const sideways = [24, 32].flatMap((pitch) => [
+    // Drawn for an unturned page, then shown turned a quarter.
+    turnedPdf(
+      90,
+      shows((i) => `1 0 0 1 300 ${200 + pitch * i}`)
+    ),
+    // Each glyph turned on an unturned page.
+    turnedPdf(
+      0,
+      shows((i) => `0 1 -1 0 ${100 + pitch * i} 300`)
+    ),
+  ]);
+  const numbers = [..."123456789"]
+    .map((d, i) => `1 0 0 1 40 ${200 + 24 * i} Tm (${d}) Tj`)
+    .join(" ");
+  const prose = "A line of ordinary prose beside the numbers.";
+  const lined = turnedPdf(
+    90,
+    `BT /F1 10 Tf ${numbers} 1 0 0 1 72 200 Tm (${prose}) Tj ET`
+  );
+  const comb = turnedPdf(
+    90,
+    `BT /F1 12 Tf ${[...STUDENT.id].map((d, i) => `0 1 -1 0 300 ${100 + 20 * i} Tm (${d}) Tj`).join(" ")} ET`
+  );
+  const [lines, upright, ...turned] = await Promise.all(
+    [lined, comb, ...sideways].map(keptRun)
+  );
+  for (const page of turned) {
+    assert.deepEqual([page.kinds, page.rebuilt], [[], []]);
+    assert.equal(page.text, digits.join(""));
+  }
+  assert.deepEqual([lines.kinds, lines.rebuilt], [[], []]);
+  assert.equal(lines.text, `123456789${prose.replace(/\s/gu, "")}`);
+  assert.deepEqual(
+    [upright.kinds, upright.rebuilt, upright.text],
+    [["id"], [], ""]
+  );
+});
+
 test("a kept page keeps every single-character word of ordinary text, a list of seven digits included", async () => {
   const lines = [
     "I saw a b c and I left",

@@ -278,6 +278,54 @@ test("findMatches reads single characters a comb's cells apart as one word, matc
   assert.deepEqual(joined(typo), []);
 });
 
+test("findMatches reads a comb's cells across one or two empty cells as the value's spaces, and keeps runs three empty cells apart", () => {
+  // Cell `i` of a comb of 20 pt cells, its character 6.67 across.
+  const at = (slots) => slots.map((slot) => slot * 20);
+  const id = cells(
+    "934000123",
+    at([0, 1, 2, 4, 5, 6, 8, 9, 10]),
+    new Array(9).fill(6.67)
+  );
+  assert.deepEqual(joined(id), [["id", "934 000 123", true]]);
+  const phone = cells(
+    "5417371234",
+    at([0, 1, 2, 4, 5, 6, 8, 9, 10, 11]),
+    new Array(10).fill(6.67)
+  );
+  assert.deepEqual(joined(phone), [["phone", "541 737 1234", true]]);
+  // A name and a letter after it, two empty cells apart, are one run; three
+  // empty cells apart, the letter is a run of its own.
+  const name = (gap) =>
+    cells(
+      "OttolineQ",
+      at([0, 1, 2, 3, 4, 5, 6, 7, 8 + gap]),
+      new Array(9).fill(6.67)
+    );
+  assert.deepEqual(joined(name(2)), [["name", "ottoline  q", true]]);
+  // A lone character half or a third of a cell before the first sets no
+  // pitch of its own: the comb's cells still join.
+  for (const before of [10, 6.67]) {
+    const label = cells(
+      "#934000123",
+      [-before, ...at([0, 1, 2, 3, 4, 5, 6, 7, 8])],
+      [3, ...new Array(9).fill(6.67)]
+    );
+    assert.deepEqual(
+      findMatches(label.text, terms, dictionary, { boxOf: label.boxOf }).map(
+        ({ kind, word }) => [kind, word]
+      ),
+      [["id", "934000123"]]
+    );
+  }
+  const apart = name(3);
+  assert.deepEqual(
+    findMatches(apart.text, terms, dictionary, { boxOf: apart.boxOf }).map(
+      ({ end, start }) => apart.text.slice(start, end)
+    ),
+    ["O t t o l i n e"]
+  );
+});
+
 test("findMatches keeps single characters of ordinary text apart: one space between, out of line, or with no boxes", () => {
   // Digits a space apart step 1.5 widths, and would join to an ID.
   const digits = cells("1234567", stepping(7, 10.01), new Array(7).fill(6.67));
