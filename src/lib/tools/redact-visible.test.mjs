@@ -1,0 +1,168 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as mupdf from "mupdf";
+import {
+  buildFixture,
+  buildHidden,
+  buildScanned,
+  KEPT,
+} from "./redact-pdf.fixture.mjs";
+import { normalizePdf, openPdf } from "./redact-pdf.mjs";
+import { drawnAsOther, hiddenText } from "./redact-visible.mjs";
+
+/** `hiddenText` on every page of `bytes`, as the tool opens a file. */
+function everyPage(bytes) {
+  const source = openPdf(mupdf, bytes);
+  const normalized = normalizePdf(mupdf, bytes);
+  const doc = openPdf(mupdf, normalized);
+  return Array.from({ length: doc.countPages() }, (_, index) =>
+    hiddenText(mupdf, { bytes: normalized, doc, source }, index)
+  );
+}
+
+const FILE_REASONS = new Set([
+  "invisible",
+  "layer",
+  "outside",
+  "tiny",
+  "transparent",
+]);
+
+/** A page's hidden lines found by the file, as `{ text, reason }`. */
+const byFile = ({ hidden }) =>
+  hidden
+    .filter(({ reason }) => FILE_REASONS.has(reason))
+    .map(({ text, reason }) => ({ reason, text }));
+
+test("drawnAsOther tells a glyph drawn as another letter from a form of its own", () => {
+  const font = (map) => ({
+    encodeCharacter: (c) => map.get(c) ?? 0,
+    getName: () => String(map.size),
+  });
+  const latin = font(
+    new Map([
+      [0x4f, 1],
+      [0x58, 2],
+      [0x66, 3],
+      [0xfb_01, 4],
+    ])
+  );
+  assert.equal(drawnAsOther(latin, 2, 0x4f), true, "an X reporting O");
+  assert.equal(
+    drawnAsOther(latin, 9, 0x61),
+    false,
+    "a small cap the map gives no character"
+  );
+  assert.equal(drawnAsOther(latin, 1, 0x4f), false, "O drawn as O");
+  const arabic = font(
+    new Map([
+      [0x6_27, 10],
+      [0xfe_8e, 11],
+    ])
+  );
+  assert.equal(drawnAsOther(arabic, 11, 0x6_27), false, "alef's final form");
+  assert.equal(
+    drawnAsOther(font(new Map()), 5, 0x4f),
+    false,
+    "a font with no map"
+  );
+});
+
+test("hiddenText finds by the file what is drawn invisible, transparent, tiny, in a layer off, or outside the crop", () => {
+  const fixture = everyPage(buildFixture(mupdf));
+  const hidden = everyPage(buildHidden(mupdf));
+  assert.deepEqual(
+    fixture.map(byFile),
+    [
+      [
+        { reason: "layer", text: "Signed Ottoline" },
+        { reason: "invisible", text: "Invisible Quillfeather" },
+      ],
+      [],
+      [{ reason: "outside", text: "Corner Quillfeather" }],
+      [{ reason: "layer", text: "Layer Quillfeather" }],
+    ],
+    "the comment drawn into page 1 and its form field's text show"
+  );
+  assert.deepEqual(byFile(hidden[0]), [
+    { reason: "transparent", text: "Transparent Ottoline" },
+    { reason: "tiny", text: "Tiny Ottoline" },
+  ]);
+  for (const page of [...fixture, ...hidden]) {
+    for (const { text } of page.hidden) {
+      for (const word of text.split(" ")) {
+        assert.ok(!KEPT.includes(word), `"${word}" in "${text}" shows`);
+      }
+      assert.ok(!text.includes("Visible line"), `"${text}" shows`);
+      assert.ok(!text.includes("Lantern Rover"), `"${text}" shows`);
+    }
+  }
+});
+
+test("hiddenText counts a font's lie and the hidden text it cannot take alone", () => {
+  const [cases, stacked, lying] = everyPage(buildHidden(mupdf));
+  assert.equal(lying.lies, 4);
+  assert.deepEqual(lying.hidden, []);
+  assert.ok(stacked.stuck >= 1, "mode 3 text on visible letters");
+  const texts = stacked.hidden
+    .filter(({ reason }) => reason === "invisible")
+    .map(({ text }) => text);
+  // The "n" of "Hidden" shares most of its box with the "n" of "Shown",
+  // so it is text a reader sees there.
+  assert.ok(texts.includes("Hidde"), texts.join(", "));
+  assert.ok(texts.join("").includes("Behind"), texts.join(", "));
+  assert.equal(cases.stuck, 0);
+  assert.equal(cases.lies, 0);
+  const letters = cases.hidden.reduce(
+    (sum, { text }) => sum + text.replaceAll(" ", "").length,
+    0
+  );
+  assert.equal(cases.probes.length, letters, "a probe for each hidden letter");
+  for (const [x0, y0, x1, y1] of cases.probes) {
+    assert.ok(
+      cases.hidden.some(
+        ({ box }) =>
+          box[0] <= x0 && box[1] <= y0 && x1 <= box[2] && y1 <= box[3]
+      ),
+      "each probe inside its line"
+    );
+  }
+  const [, blank] = everyPage(buildScanned(mupdf));
+  assert.deepEqual(blank, { hidden: [], lies: 0, probes: [], stuck: 0 });
+});
+
+/**
+ * A page drawing Helvetica's "X" reporting "fi", as a ligature glyph does
+ * through its ToUnicode, then "Y": once shown, once in render mode 3.
+ */
+function ligaturePage() {
+  const doc = new mupdf.PDFDocument();
+  const fi = doc.addStream(
+    "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Fi def 1 begincodespacerange <00> <FF> endcodespacerange 2 beginbfchar <58> <00660069> <59> <0059> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end",
+    {}
+  );
+  const font = doc.addObject({
+    BaseFont: "Helvetica",
+    Encoding: "WinAnsiEncoding",
+    Subtype: "Type1",
+    ToUnicode: fi,
+    Type: "Font",
+  });
+  const content =
+    "BT /F1 12 Tf 72 700 Td (XY) Tj ET\nBT /F1 12 Tf 3 Tr 72 600 Td (XY) Tj ET\n";
+  doc.insertPage(
+    -1,
+    doc.addPage([0, 0, 612, 792], 0, { Font: { F1: font } }, content)
+  );
+  const buffer = doc.saveToBuffer("");
+  const bytes = buffer.asUint8Array().slice();
+  buffer.destroy();
+  return bytes;
+}
+
+test("hiddenText gives a ligature's letters its verdict and counts no lie for it", () => {
+  const [page] = everyPage(ligaturePage());
+  assert.equal(page.lies, 0, "a ligature draws its own letters");
+  assert.deepEqual(byFile(page), [{ reason: "invisible", text: "fiY" }]);
+  assert.equal(page.probes.length, 2, "one probe takes the ligature");
+});
