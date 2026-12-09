@@ -717,18 +717,20 @@ test("an end-of-term answer below the Middle anchor's share is flagged, on the l
     "Between the middle and low anchors (70% of the points)",
     "Low anchor (half the points)",
   ];
-  for (const term of ["fall", "winter"]) {
-    for (const [title, flagged] of offered(term)) {
-      assert.deepEqual(flagged, anchors, `${term} ${title}`);
-    }
-  }
-  const spring = Object.fromEntries(offered("spring"));
-  assert.deepEqual(spring["Verification and Validation"], [
+  const ladder = [
     "An outsider ran it once (70% of the points)",
     "The partner watched it run on their real inputs (60% of the points)",
     "Nobody outside the team has run it (half the points)",
-  ]);
-  assert.deepEqual(spring.Teamwork, anchors);
+  ];
+  for (const term of ["fall", "winter", "spring"]) {
+    for (const [title, flagged] of offered(term)) {
+      const expected =
+        term === "spring" && title === "Verification and Validation"
+          ? ladder
+          : anchors;
+      assert.deepEqual(flagged, expected, `${term} ${title}`);
+    }
+  }
 
   // A custom-scale share is flagged by the same line: 79% is, 80% is not.
   const vnv = criterion("spring", "Verification and Validation");
