@@ -1,11 +1,13 @@
 <script>
 // One page in the redaction tool's review (#738): the page as it is, a box
 // over each match, the boxes drawn by hand, and, when asked for, the page
-// as the redaction leaves it. The overlay's viewBox is the render's own
-// rectangle in page units (`image.view`), so every box is drawn, and every
-// drawn box comes back, in page space with no conversion. Drawing needs a
-// pointer; taking a drawn box out and rebuilding the page are buttons and a
-// checkbox, so the keyboard reaches them.
+// as the redaction leaves it. A kept page also lists the text no reader
+// sees, which goes with no box, since nothing shows there; a rebuilt page
+// lists none, as all its text is replaced. The overlay's viewBox is the
+// render's own rectangle in page units (`image.view`), so every box is
+// drawn, and every drawn box comes back, in page space with no conversion.
+// Drawing needs a pointer; taking a drawn box out and rebuilding the page
+// are buttons and a checkbox, so the keyboard reaches them.
 import { reviewText as text } from "../../../data/redact-pdfs.mjs";
 import Button from "../ui/Button.svelte";
 import Checkbox from "../ui/Checkbox.svelte";
@@ -13,13 +15,16 @@ import Checkbox from "../ui/Checkbox.svelte";
 let {
   drawn,
   found,
+  hidden,
   id,
   image,
+  lies,
   matches,
   number,
   onchange,
   preview = null,
   rebuild,
+  stuck,
 } = $props();
 
 /** The box being dragged out, in page space, or null. */
@@ -145,14 +150,27 @@ function drawing(svg) {
       {/each}
     {/if}
   </div>
-  <p class="words">
-    {#if words.length > 0}
+  {#if lies > 0}
+    <p class="words">{text.lies}</p>
+  {:else if stuck > 0}
+    <p class="words">{text.stuck}</p>
+  {/if}
+  {#if words.length > 0}
+    <p class="words">
       {text.found}
       {#each words as word (word)}<code>{word}</code>{" "}{/each}
-    {:else}
-      <span class="muted">{text.nothingFound}</span>
-    {/if}
-  </p>
+    </p>
+  {:else if rebuild || hidden.length === 0}
+    <p class="words muted">{text.nothingFound}</p>
+  {/if}
+  {#if !rebuild && hidden.length > 0}
+    <p class="words">{text.hidden}</p>
+    <ul class="hidden">
+      {#each hidden as line (line)}
+        <li><code>{line.text}</code>, {text.why[line.reason]}</li>
+      {/each}
+    </ul>
+  {/if}
 </section>
 
 <style>
@@ -212,6 +230,10 @@ function drawing(svg) {
   }
   .words {
     margin: 0.5rem 0 0;
+    font-size: var(--sl-text-sm);
+  }
+  .hidden {
+    margin: 0.25rem 0 0;
     font-size: var(--sl-text-sm);
   }
   .muted {

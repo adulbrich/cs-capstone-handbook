@@ -20,6 +20,7 @@ import { NO_FILE } from "../../../data/tools-text.mjs";
 import { download } from "../../../lib/tools/download.mjs";
 import {
   blockReasons,
+  hiddenTextOf,
   initialReview,
   mappingCsv,
   redactedName,
@@ -469,6 +470,7 @@ const shipped = $derived(
     .filter((f) => !(skipOcr && ocrFiles.includes(f)))
     .map((f) => ({
       bytes: f.result.bytes,
+      hidden: hiddenTextOf(f.analysis, f.review),
       original: f.file.name,
       redacted: f.redacted,
       source: textSource(f.analysis, f.review),
@@ -639,8 +641,11 @@ const shipped = $derived(
                 preview={previews[entry.id] ? (previews[entry.id][index] ?? {}) : null}
                 found={foundBoxes(page, entry.review[index].rebuild)}
                 drawn={entry.review[index].drawn}
+                hidden={page.hidden}
+                lies={page.lies}
                 matches={page.matches}
                 rebuild={entry.review[index].rebuild}
+                stuck={page.stuck}
                 onchange={(patch) => changePage(entry.id, index, patch)}
               />
             {/each}
@@ -745,6 +750,7 @@ const shipped = $derived(
       </p>
       <p>{finishText.mappingWarning}</p>
       <p>{finishText.textColumn}</p>
+      <p>{finishText.hiddenColumn}</p>
     {/snippet}
   </Step>
 </Stepper>

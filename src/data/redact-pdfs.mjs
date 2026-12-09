@@ -106,20 +106,23 @@ export const filesText = {
 export const reviewText = {
   clearDrawn: (n) => `Clear ${plural(n, "drawn box", "drawn boxes")}`,
   draw: "Drag across a page to box anything else to remove, such as a signature or a face; the buttons under a page take a drawn box out. Drawing needs a mouse, a pen, or touch.",
-  file: ({ drawn, found, name, pages, rebuilt }) =>
+  file: ({ drawn, found, hidden, name, pages, rebuilt }) =>
     [
       name,
       plural(pages, "page"),
       `${plural(found, "word")} found`,
+      hidden > 0 ? plural(hidden, "hidden line") : "",
       rebuilt > 0 ? `${rebuilt} rebuilt` : "",
       drawn > 0 ? `${drawn} drawn` : "",
     ]
       .filter(Boolean)
       .join(", "),
   found: "Found:",
+  hidden: "Hidden text removed:",
   hidePreview: "Hide the result",
   image: (n) => `Page ${n} as it is, a box over each match`,
   lead: "A box marks each match the tool will remove. A page rebuilt as text keeps its words, each where it was, and drops everything else, images included; the tool rebuilds the pages it read as scans.",
+  lies: "The tool rebuilds this page as text by default: its letters show other text than a program reads from them.",
   loading: "Drawing the pages.",
   nothingFound: "Nothing found on this page.",
   page: (n) => `Page ${n}`,
@@ -128,11 +131,24 @@ export const reviewText = {
   rebuild: "Rebuild this page as text",
   removeBox: (n) => `Take out drawn box ${n}`,
   showPreview: "Show the result",
+  stuck:
+    "The tool rebuilds this page as text by default: it can't take out the page's hidden text without taking out letters a reader sees.",
   summary: ({ drawn, files }) =>
     drawn > 0
       ? `${plural(files, "PDF")} reviewed, ${plural(drawn, "box", "boxes")} drawn`
       : `${plural(files, "PDF")} reviewed`,
   title: "Review each page",
+  /** Why a reader can't see a line of hidden text, by the reason `hiddenText` gives. */
+  why: {
+    clipped: "clipped away",
+    color: "the same color as behind it",
+    covered: "covered by a shape or image drawn over it",
+    invisible: "drawn invisible",
+    layer: "in a hidden layer",
+    outside: "outside the page's crop",
+    tiny: "too small to read",
+    transparent: "fully transparent",
+  },
 };
 
 /** Where the check found a word, by the place `checkPdf` names. */
@@ -160,11 +176,13 @@ export const finishText = {
   blockedNote: (n) =>
     `${plural(n, "file")} blocked, and left out of the ZIP and the mapping. On each page named, box what the check found or rebuild the page, then redact and check the rest.`,
   changes:
-    "Besides the matches, each redacted file loses what could hide a name: its metadata, bookmarks, attachments, links, form fields, and tags, alternate text included. Comments and form entries are drawn into the page before the redaction, hidden layers are shown, and each page shows its full area, crop removed.",
+    "Besides the matches, each redacted file loses what could hide a name: its metadata, bookmarks, attachments, links, form fields, and tags, alternate text included. Comments and form entries are drawn into the page before the redaction. Each page shows its full area, crop removed, and the images and drawings of its hidden layers; the tool removes text outside the crop or in a hidden layer, since no reader saw it.",
   changesTitle: "What else changes",
   clean: "Passed the check",
+  hiddenColumn:
+    "The mapping's hidden_text column records the text no reader saw that the tool removed from pages it did not rebuild as text, each page's text after its number, and it's the only record of that text once you leave this page.",
   lead: (rounds) =>
-    `The tool removes every match and every drawn box, reads the result again by text and by OCR, and removes anything it still finds, up to ${plural(rounds, "round")}. Then a second PDF reader checks the finished file on its own. When only pages not yet rebuilt fail, the tool rebuilds them as text, which drops their images, and redacts and checks the file again. Only a file that passes goes in the ZIP.`,
+    `The tool removes every match, every drawn box, and any text no reader sees, such as white text on a white page. It reads the result again by text and by OCR, and removes anything it still finds, up to ${plural(rounds, "round")}. Then a second PDF reader checks the finished file on its own. When only pages not yet rebuilt fail, the tool rebuilds them as text, which drops their images, and redacts and checks the file again. Only a file that passes goes in the ZIP.`,
   mapping: "Download the mapping (CSV)",
   mappingFile: "redacted-pdfs-mapping.csv",
   mappingWarning:
@@ -185,6 +203,12 @@ export const finishText = {
   reason: (item, rounds) => {
     if (item.reason === "leftover") {
       return `Page ${item.page}: a match, or a piece of one, was still there after ${plural(rounds, "round")}.`;
+    }
+    if (item.reason === "hidden") {
+      return `Page ${item.page}: text no reader sees was still there after the redaction. Rebuild the page as text.`;
+    }
+    if (item.reason === "moved") {
+      return `Page ${item.page}: the redaction moved letters a reader sees when it removed text. Rebuild the page as text.`;
     }
     if (item.reason === "unreachable") {
       return `Page ${item.page}: text drawn inside a mask or a pattern, which the redaction cannot reach. Rebuild the page as text.`;

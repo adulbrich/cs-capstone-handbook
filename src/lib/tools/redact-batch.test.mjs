@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { unzipSync } from "fflate";
+import { finishText, reviewText } from "../../data/redact-pdfs.mjs";
 import {
   blockReasons,
+  hiddenTextOf,
   initialReview,
   mappingCsv,
   redactedName,
@@ -29,11 +31,13 @@ test("takeFiles takes new PDFs and skips other files and repeated names", () => 
 const analysis = {
   pages: [
     {
+      hidden: [],
       matches: [{ word: "ottoline" }, { word: "ottoline" }],
       rebuildByDefault: false,
       scanned: false,
     },
     {
+      hidden: [],
       matches: [{ word: "ottoline" }, { word: "934000123" }],
       rebuildByDefault: true,
       scanned: true,
@@ -56,8 +60,60 @@ test("reviewCounts counts each page's words once, rebuilt pages, and drawn boxes
   assert.deepEqual(reviewCounts(analysis, review), {
     drawn: 1,
     found: 3,
+    hidden: 0,
     rebuilt: 2,
   });
+});
+
+/** A hidden line, as `hiddenText` gives it. */
+const line = (text, reason = "color") => ({ box: [0, 0, 1, 1], reason, text });
+
+/** An analyzed file whose pages hold `hidden`, each a list of lines. */
+const withHidden = (...hidden) => ({
+  pages: hidden.map((lines) => ({ hidden: lines, matches: [] })),
+});
+
+/** A review keeping every page but the numbers `rebuilt`. */
+const keeping = (pages, ...rebuilt) =>
+  Array.from({ length: pages }, (_, index) => ({
+    drawn: [],
+    rebuild: rebuilt.includes(index + 1),
+  }));
+
+test("reviewCounts counts the hidden lines on kept pages", () => {
+  const file = withHidden(
+    [line("a"), line("b")],
+    [line("c")],
+    [line("d"), line("e"), line("f")]
+  );
+  assert.equal(reviewCounts(file, keeping(3, 2)).hidden, 5);
+});
+
+test("hiddenTextOf lists the hidden text of the pages a review keeps", () => {
+  const file = withHidden(
+    [line("Transparent Ottoline", "transparent"), line("White Ottoline")],
+    [line("Rebuilt Ottoline")],
+    [line("Corner", "outside")],
+    []
+  );
+  assert.equal(
+    hiddenTextOf(file, keeping(4, 2)),
+    "1: Transparent Ottoline / White Ottoline; 3: Corner"
+  );
+  assert.equal(hiddenTextOf(withHidden([], []), keeping(2)), "");
+});
+
+test("reviewText.why names every reason hiddenText gives", () => {
+  assert.deepEqual(Object.keys(reviewText.why).sort(), [
+    "clipped",
+    "color",
+    "covered",
+    "invisible",
+    "layer",
+    "outside",
+    "tiny",
+    "transparent",
+  ]);
 });
 
 test("blockReasons lists the check's hits, the leftover and unreachable pages, and the problems", () => {
@@ -90,6 +146,35 @@ test("blockReasons lists the check's hits, the leftover and unreachable pages, a
     }),
     []
   );
+});
+
+/** A finished file's result with nothing wrong but `fields`. */
+const blocked = (fields) => ({
+  hiddenLeft: [],
+  hits: [],
+  leftovers: [],
+  moved: [],
+  problems: [],
+  unreachable: [],
+  ...fields,
+});
+
+test("blockReasons names a page whose letters moved once, as moved, when hidden text is left on it too", () => {
+  assert.deepEqual(blockReasons(blocked({ hiddenLeft: [2, 4], moved: [4] })), [
+    { page: 2, reason: "hidden" },
+    { page: 4, reason: "moved" },
+  ]);
+});
+
+test("the blocked note words a page with hidden text left and a page whose letters moved", () => {
+  const note = (fields) =>
+    blockReasons(blocked(fields)).map((item) => finishText.reason(item, 3));
+  assert.deepEqual(note({ hiddenLeft: [2] }), [
+    "Page 2: text no reader sees was still there after the redaction. Rebuild the page as text.",
+  ]);
+  assert.deepEqual(note({ moved: [3] }), [
+    "Page 3: the redaction moved letters a reader sees when it removed text. Rebuild the page as text.",
+  ]);
 });
 
 test("blockReasons names each page hidden text was left on", () => {
@@ -152,14 +237,38 @@ test("mappingCsv pairs each original name with its redacted name and how it was 
   assert.equal(
     mappingCsv([
       {
+        hidden: "",
         original: "Sprint 2, Lantern.pdf",
         redacted: `${ID}.pdf`,
         source: "pdf",
       },
-      { original: "scan.pdf", redacted: `${ID}-ocr.pdf`, source: "ocr" },
+      {
+        hidden: "",
+        original: "scan.pdf",
+        redacted: `${ID}-ocr.pdf`,
+        source: "ocr",
+      },
     ]),
-    `original_filename,redacted_filename,text\r\n"Sprint 2, Lantern.pdf",${ID}.pdf,pdf\r\nscan.pdf,${ID}-ocr.pdf,ocr\r\n`
+    `original_filename,redacted_filename,text,hidden_text\r\n"Sprint 2, Lantern.pdf",${ID}.pdf,pdf,\r\nscan.pdf,${ID}-ocr.pdf,ocr,\r\n`
   );
+});
+
+test("mappingCsv adds each file's hidden text", () => {
+  const rows = mappingCsv([
+    {
+      hidden: "1: Transparent Ottoline / White Ottoline; 3: Corner",
+      original: "a.pdf",
+      redacted: `${ID}.pdf`,
+      source: "pdf",
+    },
+    { hidden: "", original: "b.pdf", redacted: `${ID}-ocr.pdf`, source: "ocr" },
+  ]).split("\r\n");
+  assert.ok(rows[0].endsWith(",hidden_text"));
+  assert.equal(
+    rows[1],
+    `a.pdf,${ID}.pdf,pdf,1: Transparent Ottoline / White Ottoline; 3: Corner`
+  );
+  assert.equal(rows[2], `b.pdf,${ID}-ocr.pdf,ocr,`);
 });
 
 test("zipFiles stores each file under its redacted name, undated", () => {

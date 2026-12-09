@@ -40,8 +40,10 @@ export const initialReview = (analysis) =>
 /**
  * What an analyzed file holds for the review's summary: `found`, the
  * different words matched on each page, summed over its pages (a word read
- * both in the text and by OCR counts once); `rebuilt`, the pages its review
- * rebuilds as text; `drawn`, the boxes drawn by hand.
+ * both in the text and by OCR counts once); `hidden`, the lines of hidden
+ * text on the pages the review keeps, since a page rebuilt as text loses
+ * all of its text; `rebuilt`, the pages its review rebuilds as text;
+ * `drawn`, the boxes drawn by hand.
  */
 export function reviewCounts(analysis, review) {
   return {
@@ -50,9 +52,29 @@ export function reviewCounts(analysis, review) {
       (sum, page) => sum + new Set(page.matches.map((m) => m.word)).size,
       0
     ),
+    hidden: analysis.pages.reduce(
+      (sum, page, index) =>
+        review[index].rebuild ? sum : sum + page.hidden.length,
+      0
+    ),
     rebuilt: review.filter((page) => page.rebuild).length,
   };
 }
+
+/**
+ * The hidden text the review removes from an analyzed file, for the
+ * mapping: each kept page with hidden lines as its number, a colon, and
+ * its lines joined by " / ", pages joined by "; ". Empty when there is
+ * none.
+ */
+export const hiddenTextOf = (analysis, review) =>
+  analysis.pages
+    .flatMap((page, index) =>
+      review[index].rebuild || page.hidden.length === 0
+        ? []
+        : [`${index + 1}: ${page.hidden.map((l) => l.text).join(" / ")}`]
+    )
+    .join("; ");
 
 /**
  * Why a finished file is blocked, one reason a line, page 0 for the file
@@ -63,7 +85,9 @@ export function reviewCounts(analysis, review) {
  * for each kept page still holding text no reader sees, `{ page, reason:
  * "moved" }` for each kept page on which a removal moved or lost a letter,
  * and `{ page, reason: "problem", problem }` for what the check found a
- * redacted file should not hold, or could not read. Empty for a clean file.
+ * redacted file should not hold, or could not read. A page whose letters
+ * moved is named as moved alone, though letters that slid under a box can
+ * also read as hidden text left. Empty for a clean file.
  */
 export function blockReasons(result) {
   return [
@@ -75,7 +99,9 @@ export function blockReasons(result) {
     })),
     ...result.leftovers.map((page) => ({ page, reason: "leftover" })),
     ...result.unreachable.map((page) => ({ page, reason: "unreachable" })),
-    ...result.hiddenLeft.map((page) => ({ page, reason: "hidden" })),
+    ...result.hiddenLeft
+      .filter((page) => !result.moved.includes(page))
+      .map((page) => ({ page, reason: "hidden" })),
     ...result.moved.map((page) => ({ page, reason: "moved" })),
     ...result.problems.map(({ page, problem }) => ({
       page,
@@ -109,16 +135,18 @@ export const redactedName = (randomUUID, source) =>
   `${randomUUID()}${source === "ocr" ? "-ocr" : ""}.pdf`;
 
 /**
- * The mapping CSV: each original file name beside the name it ships under
- * and how it was read (`textSource`).
+ * The mapping CSV: each original file name beside the name it ships under,
+ * how it was read (`textSource`), and the hidden text removed from it
+ * (`hiddenTextOf`).
  */
 export const mappingCsv = (entries) =>
   toCsv([
-    ["original_filename", "redacted_filename", "text"],
-    ...entries.map(({ original, redacted, source }) => [
+    ["original_filename", "redacted_filename", "text", "hidden_text"],
+    ...entries.map(({ hidden, original, redacted, source }) => [
       original,
       redacted,
       source,
+      hidden,
     ]),
   ]);
 
