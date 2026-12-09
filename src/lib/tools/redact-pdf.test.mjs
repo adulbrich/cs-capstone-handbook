@@ -5,6 +5,7 @@ import { isSideways, textBoxes } from "./redact-boxes.mjs";
 import { findMatches, holdsOnly, unmatchedText } from "./redact-match.mjs";
 import {
   buildFixture,
+  buildHidden,
   buildPhoto,
   buildScanned,
   buildSlides,
@@ -24,6 +25,7 @@ import {
   stripJpeg,
 } from "./redact-pdf.mjs";
 import { buildTerms } from "./redact-roster.mjs";
+import { hiddenText } from "./redact-visible.mjs";
 
 const terms = buildTerms(
   [
@@ -361,6 +363,59 @@ test("redactPdf erases image pixels under a box and only there", () => {
   assert.equal(pixelAt(before, 120, 220), 128);
   assert.notEqual(pixelAt(after, 120, 220), 128);
   assert.equal(pixelAt(after, 200, 270), 128);
+});
+
+/** `hiddenText`'s probes for page `index` of `bytes`, as the tool opens a file. */
+function probesOf(bytes, index) {
+  const source = openPdf(mupdf, bytes);
+  const kept = normalizePdf(mupdf, bytes);
+  const doc = openPdf(mupdf, kept);
+  return hiddenText(mupdf, { bytes: kept, doc, source }, index).probes;
+}
+
+test("redactPdf removes a kept page's hidden text in place, and keeps its pictures and its visible text", () => {
+  const hidden = normalizePdf(mupdf, buildHidden(mupdf));
+  const out = redactPdf(mupdf, hidden, [
+    { hidden: probesOf(buildHidden(mupdf), 0) },
+  ]);
+  const [text] = allText(out);
+  for (const word of ["Visible line", "Faded but readable", "Lantern Rover"]) {
+    assert.ok(text.includes(word), `${word} lost`);
+  }
+  for (const word of [
+    "Transparent",
+    "Tiny",
+    "Covered",
+    "Clipped",
+    "Unused",
+    "White",
+  ]) {
+    assert.ok(!text.includes(word), `${word} kept`);
+  }
+  const cover = (bytes) => readPage(mupdf, openPdf(mupdf, bytes), 0).imageCover;
+  assert.ok(cover(hidden) > 0);
+  assert.equal(cover(out), cover(hidden));
+});
+
+test("redactPdf still boxes a name drawn in hidden text", () => {
+  const page = readPage(mupdf, openPdf(mupdf, normalized), 0);
+  const matches = findMatches(page.text, terms, dictionary).filter((m) =>
+    page.text.slice(m.start, m.end).includes(STUDENT.last)
+  );
+  const [box] = textBoxes(
+    page,
+    matches.filter((m) => page.text.slice(0, m.start).endsWith("White "))
+  );
+  assert.ok(box, "no match box for the white name");
+  const out = redactPdf(mupdf, normalized, [
+    { boxes: [box], hidden: probesOf(fixture, 0) },
+  ]);
+  const rendered = renderPage(mupdf, openPdf(mupdf, out), 0, 72);
+  const [x0, y0, x1, y1] = box;
+  const x = Math.round((x0 + x1) / 2 - rendered.x);
+  const y = Math.round((y0 + y1) / 2 - rendered.y);
+  assert.equal(pixelAt(rendered, x, y), 0);
+  assert.ok(!allText(out)[0].includes(`White ${STUDENT.last}`));
 });
 
 test("redactPdf draws a black box unless told not to", () => {

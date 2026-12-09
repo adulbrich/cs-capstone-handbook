@@ -684,24 +684,44 @@ function redactBoxes(page, boxes, ...options) {
 }
 
 /**
- * Applies one kept page's boxes in two passes: image pixels and line art
- * under every box go, with its black box; then text, along each found
- * box's band (`textBand`) and under the whole of each box in `whole`.
+ * Applies one kept page's removals. First the `hidden` probes, one box per
+ * hidden glyph, take their text and nothing else, with no black box. Then
+ * two passes over the boxes: image pixels and line art under every box go,
+ * with its black box; then text, along each found box's band (`textBand`)
+ * and under the whole of each box in `whole`.
  */
 function applyBoxes(
   mupdf,
   doc,
   index,
-  { boxes = [], touched = false, whole = [] },
+  { boxes = [], hidden = [], touched = false, whole = [] },
   blackBoxes
 ) {
   const found = boxes.filter(finiteBox);
   const all = whole.filter(finiteBox);
-  if (found.length + all.length === 0) {
+  const probes = hidden.filter(finiteBox);
+  if (found.length + all.length + probes.length === 0) {
     return;
   }
   const { PDFPage } = mupdf;
   const page = doc.loadPage(index);
+  if (probes.length > 0) {
+    page
+      .createAnnotation("Redact")
+      .setQuadPoints(
+        probes.map(([x0, y0, x1, y1]) => [x0, y0, x1, y0, x0, y1, x1, y1])
+      );
+    page.applyRedactions(
+      false,
+      PDFPage.REDACT_IMAGE_NONE,
+      PDFPage.REDACT_LINE_ART_NONE,
+      PDFPage.REDACT_TEXT_REMOVE
+    );
+  }
+  if (found.length + all.length === 0) {
+    page.destroy();
+    return;
+  }
   redactBoxes(
     page,
     [...found, ...all],
@@ -742,7 +762,9 @@ function rebuiltBounds(doc, pages) {
 /**
  * The normalized PDF redacted page by page, as `pages[i]` says:
  *
- * - `{ boxes, whole, touched }` keeps the page and removes what lies under
+ * - `{ boxes, whole, touched, hidden }` keeps the page and first removes the
+ *   text under each box of `hidden` (probes, one per glyph no reader sees),
+ *   text only and with no black box; then removes what lies under
  *   each box (page space): image pixels, and line art the box covers, or
  *   touches when `touched` is true; and text along each of `boxes`' bands
  *   (`textBand`), so the lines above and below keep theirs, and under the
