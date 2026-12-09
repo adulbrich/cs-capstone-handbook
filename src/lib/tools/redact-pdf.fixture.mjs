@@ -443,7 +443,7 @@ export function buildHidden(mupdf) {
       [
         text(72, 700, "Shown"),
         shown("F1", 12, 72, 700, "Hidden", 3),
-        text(72, 660, "OnTop"),
+        shown("F1", 12, 72, 660, "OnTop"),
         shown("F1", 12, 75, 660, "Behind", 3),
       ].join("")
     )

@@ -109,8 +109,7 @@ test("hiddenText counts a font's lie and the hidden text it cannot take alone", 
     .map(({ text }) => text);
   // The "n" of "Hidden" shares most of its box with the "n" of "Shown",
   // so it is text a reader sees there.
-  assert.ok(texts.includes("Hidde"), texts.join(", "));
-  assert.ok(texts.join("").includes("Behind"), texts.join(", "));
+  assert.deepEqual(texts, ["Hidde", "Behind"]);
   assert.equal(cases.stuck, 0);
   assert.equal(cases.lies, 0);
   const letters = cases.hidden.reduce(
@@ -131,6 +130,15 @@ test("hiddenText counts a font's lie and the hidden text it cannot take alone", 
   assert.deepEqual(blank, { hidden: [], lies: 0, probes: [], stuck: 0 });
 });
 
+/** The bytes of `doc` given one page of `content` over `resources`. */
+function onePage(doc, resources, content) {
+  doc.insertPage(-1, doc.addPage([0, 0, 612, 792], 0, resources, content));
+  const buffer = doc.saveToBuffer("");
+  const bytes = buffer.asUint8Array().slice();
+  buffer.destroy();
+  return bytes;
+}
+
 /**
  * A page drawing Helvetica's "X" reporting "fi", as a ligature glyph does
  * through its ToUnicode, then "Y": once shown, once in render mode 3.
@@ -148,16 +156,11 @@ function ligaturePage() {
     ToUnicode: fi,
     Type: "Font",
   });
-  const content =
-    "BT /F1 12 Tf 72 700 Td (XY) Tj ET\nBT /F1 12 Tf 3 Tr 72 600 Td (XY) Tj ET\n";
-  doc.insertPage(
-    -1,
-    doc.addPage([0, 0, 612, 792], 0, { Font: { F1: font } }, content)
+  return onePage(
+    doc,
+    { Font: { F1: font } },
+    "BT /F1 12 Tf 72 700 Td (XY) Tj ET\nBT /F1 12 Tf 3 Tr 72 600 Td (XY) Tj ET\n"
   );
-  const buffer = doc.saveToBuffer("");
-  const bytes = buffer.asUint8Array().slice();
-  buffer.destroy();
-  return bytes;
 }
 
 test("hiddenText gives a ligature's letters its verdict and counts no lie for it", () => {
@@ -165,4 +168,19 @@ test("hiddenText gives a ligature's letters its verdict and counts no lie for it
   assert.equal(page.lies, 0, "a ligature draws its own letters");
   assert.deepEqual(byFile(page), [{ reason: "invisible", text: "fiY" }]);
   assert.equal(page.probes.length, 2, "one probe takes the ligature");
+});
+
+test("hiddenText takes text filled and stroked at once as one glyph each", () => {
+  const doc = new mupdf.PDFDocument();
+  const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const [page] = everyPage(
+    onePage(
+      doc,
+      { ExtGState: { GS0: { CA: 0, ca: 0 } }, Font: { F1: helv } },
+      "q /GS0 gs BT /F1 12 Tf 2 Tr 72 700 Td (Ghost) Tj ET Q\n"
+    )
+  );
+  assert.deepEqual(byFile(page), [{ reason: "transparent", text: "Ghost" }]);
+  assert.equal(page.probes.length, 5, "one probe takes the fill and stroke");
+  assert.equal(page.stuck, 0);
 });

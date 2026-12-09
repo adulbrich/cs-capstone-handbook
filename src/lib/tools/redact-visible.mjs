@@ -28,6 +28,8 @@ const QUARTERS = [
 const PROBE_HALF = 0.5;
 /** Two glyphs' origins this close, in points, are one glyph's. */
 const SAME_SPOT = 0.5;
+/** Origins this close, in points, are one show's drawn twice. */
+const TWIN_SPOT = 0.01;
 /** A gap between two glyphs wider than this, in em, is a space. */
 const SPACE_GAP = 0.25;
 /** The highest character code that is a space or a control: never counted. */
@@ -75,6 +77,16 @@ function addTo(map, key, value) {
     map.set(key, [value]);
   }
 }
+
+/**
+ * Whether glyphs `a` and `b` are one show drawn twice, as text filled and
+ * stroked at once (render mode 2) or filled and added to the clip (modes 4
+ * to 6) is: one character and glyph at one origin. One probe removes both.
+ */
+const twins = (a, b) =>
+  a.ucs === b.ucs &&
+  a.gid === b.gid &&
+  Math.hypot(a.origin[0] - b.origin[0], a.origin[1] - b.origin[1]) <= TWIN_SPOT;
 
 /** The unit vector along (`x`, `y`), or along x when that has no length. */
 function unit(x, y) {
@@ -341,10 +353,10 @@ function keepShown(heads, verdicts, lying) {
 }
 
 /**
- * A box inside `glyph`'s that touches no other glyph of `heads`, so a
- * text-only redaction there removes `glyph` alone, or null. It sits at
- * the glyph's middle, else at a quarter point of its box, and is 1 pt
- * across, or less for a glyph under 2 pt so it stays inside its own box.
+ * A box inside `glyph`'s that touches no other glyph of `heads` but its
+ * twins, so a text-only redaction there removes `glyph` alone, or null. It
+ * sits at the glyph's middle, else at a quarter point of its box, and is
+ * 1 pt across, or less for a glyph under 2 pt so it stays inside its own box.
  */
 function probeFor(glyph, heads) {
   const [x0, y0, x1, y1] = glyph.box;
@@ -358,7 +370,9 @@ function probeFor(glyph, heads) {
   ];
   for (const [x, y] of spots) {
     const probe = [x - half, y - half, x + half, y + half];
-    if (!heads.some((other) => other !== glyph && touches(probe, other.box))) {
+    const blocks = (other) =>
+      other !== glyph && !twins(other, glyph) && touches(probe, other.box);
+    if (!heads.some(blocks)) {
       return probe;
     }
   }
@@ -383,9 +397,10 @@ function spacedApart(a, b) {
  * The hidden glyphs of `glyphs` as lines, in drawing order: glyphs one
  * after another with one reason, on one baseline, join one line, with a
  * space where a space glyph sat between them or the gap is wider than a
- * quarter em. A glyph that shows ends the line.
+ * quarter em. A glyph that shows ends the line; one in `echoes`, a hidden
+ * glyph's twin, is passed over.
  */
-function hiddenLines(glyphs, verdicts) {
+function hiddenLines(glyphs, verdicts, echoes) {
   const lines = [];
   let line = null;
   let last = null;
@@ -393,6 +408,9 @@ function hiddenLines(glyphs, verdicts) {
   for (const glyph of glyphs) {
     if (glyph.ucs <= SPACE) {
       spaced = true;
+      continue;
+    }
+    if (echoes.has(glyph.lead ?? glyph)) {
       continue;
     }
     const reason = verdicts.get(glyph.lead ?? glyph);
@@ -413,6 +431,21 @@ function hiddenLines(glyphs, verdicts) {
   return lines;
 }
 
+/** The hidden glyphs that are a twin of a hidden glyph drawn before them. */
+function echoesOf(verdicts) {
+  const echoes = new Set();
+  const seen = new Map();
+  for (const glyph of verdicts.keys()) {
+    const key = `${glyph.ucs} ${glyph.gid}`;
+    if ((seen.get(key) ?? []).some((first) => twins(first, glyph))) {
+      echoes.add(glyph);
+    } else {
+      addTo(seen, key, glyph);
+    }
+  }
+  return echoes;
+}
+
 /**
  * The text page `index` holds that no reader sees. `source` is the file as
  * it opens and `doc` the normalized file (`normalizePdf`), both open as
@@ -425,7 +458,7 @@ function hiddenLines(glyphs, verdicts) {
  * drawing order, `box` in page space (as `readPage` quads and Redact
  * annotations are); `probes` holds one box per hidden glyph that a
  * text-only redaction can take alone (`probeFor`), and `stuck` counts the
- * hidden glyphs with none. `lies` counts glyphs drawn as another letter
+ * hidden glyphs with none. A show drawn twice (`twins`) is one glyph here. `lies` counts glyphs drawn as another letter
  * (`drawnAsOther`), which a page rebuilt as text replaces.
  */
 export function hiddenText(mupdf, { source, doc }, index) {
@@ -453,9 +486,13 @@ export function hiddenText(mupdf, { source, doc }, index) {
       }
     }
     keepShown(heads, verdicts, lying);
+    const echoes = echoesOf(verdicts);
     const probes = [];
     let stuck = 0;
     for (const glyph of verdicts.keys()) {
+      if (echoes.has(glyph)) {
+        continue;
+      }
       const probe = probeFor(glyph, heads);
       if (probe) {
         probes.push(probe);
@@ -464,7 +501,7 @@ export function hiddenText(mupdf, { source, doc }, index) {
       }
     }
     return {
-      hidden: hiddenLines(glyphs, verdicts),
+      hidden: hiddenLines(glyphs, verdicts, echoes),
       lies: lying.size,
       probes,
       stuck,
