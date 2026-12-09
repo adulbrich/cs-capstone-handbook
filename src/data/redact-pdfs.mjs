@@ -82,11 +82,11 @@ export const filesText = {
   pending: "Not read yet",
   progress: ({ at, file, n, of, pages }) =>
     `Reading ${file}, file ${n} of ${of}: page ${at} of ${pages}.`,
-  read: ({ found, pages, scans }) =>
+  read: ({ found, pages, rebuild }) =>
     [
       plural(pages, "page"),
       `${plural(found, "word")} found`,
-      scans > 0 ? `${plural(scans, "scan")} to rebuild as text` : "",
+      rebuild > 0 ? `${plural(rebuild, "page")} to rebuild as text` : "",
     ]
       .filter(Boolean)
       .join(", "),
@@ -121,7 +121,7 @@ export const reviewText = {
   hidden: "Hidden text removed:",
   hidePreview: "Hide the result",
   image: (n) => `Page ${n} as it is, a box over each match`,
-  lead: "A box marks each match the tool will remove. A page rebuilt as text keeps its words, each where it was, and drops everything else, images included; the tool rebuilds the pages it read as scans.",
+  lead: "A box marks each match the tool will remove. A page rebuilt as text keeps its words, each where it was, and drops everything else, images included. The tool rebuilds the pages it read as scans, and a note under any other page it rebuilds says why.",
   loading: "Drawing the pages.",
   nothingFound: "Nothing found on this page.",
   /**

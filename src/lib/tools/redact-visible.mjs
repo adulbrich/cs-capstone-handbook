@@ -57,8 +57,9 @@ const LETTER = /^[\p{L}\p{N}]$/u;
 const SPACE = /^\p{White_Space}$/u;
 /**
  * A character never counted, and in a probe's way only in a call that
- * shows (`inTheWay`): a space, or a format character such as a zero-width
- * space, a joiner, or a soft hyphen.
+ * shows, or, in the pixel tier, a call with a glyph the file tier did not
+ * judge hidden (`inTheWay`): a space, or a format character such as a
+ * zero-width space, a joiner, or a soft hyphen.
  */
 const BLANK = /^[\p{White_Space}\p{Cf}]$/u;
 /**
@@ -1052,9 +1053,9 @@ const sameLetter = (a, b) =>
  * character and glyph ID at the same spot; each `before` glyph passed over
  * on the way, or left over at the end, must touch an area, as a removed one
  * does. Any other is a letter moved or lost: MuPDF, removing glyphs partway
- * into a TJ string, or glyphs of a Tj that more letters of their word
- * follow, drops the first one's width, so the rest of the line moves left
- * by it. Blanks are not compared.
+ * into a TJ string, glyphs of a Tj that more letters of their word follow,
+ * or a space of a Tj on its own, drops the first one's width, so the rest
+ * of the line moves left by it. Blanks are not compared.
  */
 export function movedLetters(mupdf, before, after, index, areas) {
   const was = lettersOf(mupdf, before, index);

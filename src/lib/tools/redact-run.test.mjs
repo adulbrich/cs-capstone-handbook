@@ -8,10 +8,12 @@ import {
   buildFixture,
   buildFormAnswers,
   buildHidden,
+  buildNeedAppearances,
   buildScanned,
   buildUnreachable,
   KEPT,
   STUDENT,
+  TYPED_ANSWER,
 } from "./redact-pdf.fixture.mjs";
 import {
   normalizePdf,
@@ -1074,6 +1076,46 @@ test("a rebuilt form keeps the label between two answers in a layer that is off"
     analysis.pages[0].hidden.map((line) => line.text),
     [STUDENT.first, "Monday"]
   );
+});
+
+/**
+ * What a kept page of `buildNeedAppearances(mupdf, need)` reads as, and
+ * whether its answer ships.
+ */
+async function formAnswerKept(need) {
+  const run = services();
+  const analysis = await analyzeFile(
+    run,
+    buildNeedAppearances(mupdf, need),
+    terms,
+    dictionary
+  );
+  const review = initialReview(analysis);
+  const result = await finishReviewed(run, analysis, review, terms, dictionary);
+  return {
+    hidden: analysis.pages[0].hidden,
+    hiddenText: hiddenTextOf(analysis, result.review),
+    rebuild: review[0].rebuild,
+    rebuilt: result.rebuilt,
+    shipped:
+      result.bytes !== null && allText(result.bytes).includes(TYPED_ANSWER),
+  };
+}
+
+const KEPT_ANSWER = {
+  hidden: [],
+  hiddenText: "",
+  rebuild: false,
+  rebuilt: [],
+  shipped: true,
+};
+
+test("a kept page keeps a form answer that NeedAppearances has MuPDF lay out anew as the file opens", async () => {
+  assert.deepEqual(await formAnswerKept(true), KEPT_ANSWER);
+});
+
+test("a kept page keeps a form answer MuPDF draws as stored when NeedAppearances is false", async () => {
+  assert.deepEqual(await formAnswerKept(false), KEPT_ANSWER);
 });
 
 test("a rebuilt page leaves out a word at least half inside an undrawn hidden line, and keeps one less than half inside or under hidden text of another reason", () => {

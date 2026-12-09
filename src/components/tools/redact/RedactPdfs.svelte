@@ -571,7 +571,7 @@ const shipped = $derived(
                   {filesText.read({
                     found: reviewCounts(entry.analysis, entry.review).found,
                     pages: entry.analysis.pages.length,
-                    scans: entry.analysis.pages.filter((p) => p.scanned).length,
+                    rebuild: entry.analysis.pages.filter((p) => p.rebuildByDefault).length,
                   })}
                 {:else if entry.state === "failed"}
                   {filesText.error(entry.error.code, entry.error.message)}

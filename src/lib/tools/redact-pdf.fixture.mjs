@@ -473,6 +473,62 @@ export function buildHidden(mupdf) {
   return bytes;
 }
 
+/** The answer `buildNeedAppearances` types into its form's one field. */
+export const TYPED_ANSWER = "Typed answer";
+
+/**
+ * A form with the label "Name:" and one text field holding TYPED_ANSWER,
+ * whose AcroForm sets NeedAppearances to `need`. The field's stored
+ * appearance draws the answer 8 pt up its 20 pt box, where MuPDF's own
+ * layout of the field puts it 6.4 pt up, as another program filling the
+ * form lays it out.
+ */
+export function buildNeedAppearances(mupdf, need) {
+  const doc = new mupdf.PDFDocument();
+  const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  doc.insertPage(
+    -1,
+    doc.addPage(
+      [0, 0, 612, 792],
+      0,
+      { Font: { F1: helv } },
+      text(72, 700, "Name:")
+    )
+  );
+  const appearance = doc.addStream(`/Tx BMC ${text(2, 8, TYPED_ANSWER)}EMC`, {
+    BBox: [0, 0, 228, 20],
+    Resources: { Font: { F1: helv } },
+    Subtype: "Form",
+    Type: "XObject",
+  });
+  const field = doc.addObject({
+    AP: { N: appearance },
+    DA: "(/F1 12 Tf 0 g)",
+    F: 4,
+    FT: "Tx",
+    P: doc.findPage(0),
+    Rect: [72, 600, 300, 620],
+    Subtype: "Widget",
+    T: "(name)",
+    Type: "Annot",
+    V: `(${TYPED_ANSWER})`,
+  });
+  doc.findPage(0).put("Annots", [field]);
+  doc
+    .getTrailer()
+    .get("Root")
+    .put("AcroForm", {
+      DA: "(/F1 12 Tf 0 g)",
+      DR: { Font: { F1: helv } },
+      Fields: [field],
+      NeedAppearances: need,
+    });
+  const buffer = doc.saveToBuffer("");
+  const bytes = buffer.asUint8Array().slice();
+  buffer.destroy();
+  return bytes;
+}
+
 /**
  * A form whose answers sit in a layer that is off when the file opens: the
  * labels "Name:" and "Date:" show, and the answers after each, the

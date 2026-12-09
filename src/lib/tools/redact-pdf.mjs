@@ -362,9 +362,34 @@ function plainMarkedContent(doc) {
 }
 
 /**
+ * Writes into `doc` the appearance MuPDF gives each form field of a file
+ * whose form sets NeedAppearances as it opens. MuPDF lays such a field out
+ * anew to draw it but keeps that layout out of the file, so `bake` would
+ * draw the stored appearance instead, whose text then matches nothing the
+ * file as it opens draws (`fileReason`) and reads as hidden. Setting a
+ * widget's flags to themselves marks it changed, so `update` writes its new
+ * appearance into the file; a widget MuPDF draws as stored when the file
+ * opens, as a signed signature, stays as stored.
+ */
+function layOutFields(doc) {
+  for (let i = 0; i < doc.countPages(); i += 1) {
+    const page = doc.loadPage(i);
+    try {
+      for (const widget of page.getWidgets()) {
+        widget.setFlags(widget.getFlags());
+        widget.update();
+      }
+    } finally {
+      page.destroy();
+    }
+  }
+}
+
+/**
  * The PDF with nothing hidden from the steps after it: every layer shown
  * (the layer settings removed), every page's crop box set to its media box,
- * every annotation and form field drawn into the page content, no
+ * every annotation and form field drawn into the page content (a form
+ * that sets NeedAppearances as MuPDF lays it out, `layOutFields`), no
  * object's metadata or attached files, every JPEG stripped to its image
  * (`stripJpeg`), and no marked content's properties, where alternate and
  * actual text sit (`plainMarkedContent`). MuPDF reads layer settings when it
@@ -389,6 +414,9 @@ export function normalizePdf(mupdf, bytes) {
     for (const key of ["ArtBox", "BleedBox", "TrimBox"]) {
       page.delete(key);
     }
+  }
+  if (doc.getTrailer().get("Root", "AcroForm", "NeedAppearances").asBoolean()) {
+    layOutFields(doc);
   }
   doc.bake(true, true);
   plainMarkedContent(doc);
