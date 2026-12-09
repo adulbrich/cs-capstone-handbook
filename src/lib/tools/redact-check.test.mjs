@@ -20,6 +20,7 @@ import {
 } from "./redact-pdf.fixture.mjs";
 import { normalizePdf, openPdf, readPage, redactPdf } from "./redact-pdf.mjs";
 import { buildTerms } from "./redact-roster.mjs";
+import { hiddenText } from "./redact-visible.mjs";
 
 const terms = buildTerms(
   [
@@ -44,7 +45,16 @@ const normalized = normalizePdf(mupdf, buildFixture(mupdf));
 const doc = openPdf(mupdf, normalized);
 const boxes = Array.from({ length: doc.countPages() }, (_, i) => {
   const page = readPage(mupdf, doc, i);
-  return { boxes: textBoxes(page, findMatches(page.text, terms, dictionary)) };
+  // The pipeline takes a kept page's hidden text out first, as the check expects.
+  const { probes } = hiddenText(
+    mupdf,
+    { bytes: normalized, doc, source: doc },
+    i
+  );
+  return {
+    boxes: textBoxes(page, findMatches(page.text, terms, dictionary)),
+    hidden: probes,
+  };
 });
 const redacted = redactPdf(mupdf, normalized, boxes);
 
@@ -699,6 +709,130 @@ test("checkPdf blocks marked content that keeps its properties", async () => {
   ]);
   const plain = redactPdf(mupdf, normalizePdf(mupdf, marked), []);
   assert.deepEqual(await check(plain), { hits: [], problems: [] });
+});
+
+/** The problems `checkPdf` gives for a file whose pages draw `contents`, each a content stream; `forms` are form XObject streams `/X0`, `/X1`, and so on. */
+async function problemsOfText(contents, forms = []) {
+  const source = new mupdf.PDFDocument();
+  const font = source.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const xobjects = Object.fromEntries(
+    forms.map((form, i) => [
+      `X${i}`,
+      source.addStream(form, {
+        BBox: [0, 0, 300, 300],
+        Resources: { ExtGState: { G0: { ca: 0 } }, Font: { F1: font } },
+        Subtype: "Form",
+        Type: "XObject",
+      }),
+    ])
+  );
+  for (const content of contents) {
+    source.insertPage(
+      -1,
+      source.addPage(
+        [0, 0, 300, 300],
+        0,
+        { ExtGState: { G0: { ca: 0 } }, Font: { F1: font }, XObject: xobjects },
+        content
+      )
+    );
+  }
+  const { problems } = await checkPdf({
+    bytes: source.saveToBuffer("").asUint8Array().slice(),
+    dictionary,
+    documentOptions,
+    ocrImage: noText,
+    pdfjs,
+    terms,
+  });
+  return problems;
+}
+
+test("checkPdf finds text drawn invisible, fully transparent, or under 1 pt, on its page", async () => {
+  const problems = await problemsOfText([
+    "BT /F1 12 Tf 3 Tr 20 100 Td (Hidden) Tj ET",
+    "/G0 gs BT /F1 12 Tf 20 100 Td (Gone) Tj ET",
+    "BT /F1 0.5 Tf 20 100 Td (Tiny) Tj ET",
+    "BT /F1 12 Tf 20 100 Td (Plain) Tj ET",
+  ]);
+  assert.deepEqual(
+    problems.filter(({ problem }) => problem === "hidden text"),
+    [1, 2, 3].map((page) => ({ page, problem: "hidden text" }))
+  );
+});
+
+test("checkPdf takes a transparent copy on visible letters for the same text, and leaves mode 7 to the strip", async () => {
+  const heading = "BT /F1 12 Tf 10 10 Td (Lantern Rover) Tj ET";
+  const copy = (down) =>
+    `/G0 gs BT /F1 12 Tf 10 ${10 - down} Td (Lantern Rover) Tj ET`;
+  const problems = await problemsOfText(
+    [
+      "q 1 0 0 1 40 30 cm /X0 Do Q",
+      "q 1 0 0 1 40 30 cm /X1 Do Q",
+      "BT /F1 12 Tf 7 Tr 20 100 Td (Picture) Tj ET",
+    ],
+    [`${heading} ${copy(0)}`, `${heading} ${copy(20)}`]
+  );
+  assert.deepEqual(
+    problems.filter(({ problem }) => problem === "hidden text"),
+    [{ page: 2, problem: "hidden text" }]
+  );
+});
+
+test("checkPdf places text after spacing, scaling, leading, and a spaced array before it matches a copy", async () => {
+  // The copy is placed with Tm and a TJ gap; the heading with Td, Tc, Tz and T*. Both land on the same boxes.
+  const problems = await problemsOfText([
+    [
+      "BT /F1 10 Tf 20 100 Td 10 Tc 50 Tz 12 TL (ab) Tj T* [(c) -1000 (d)] TJ ET",
+      "/G0 gs BT /F1 10 Tf 50 Tz 10 Tc 1 0 0 1 20 100 Tm (a) Tj 1 0 0 1 27.78 100 Tm (b) Tj 1 0 0 1 20 88 Tm (c) Tj 1 0 0 1 32.5 88 Tm (d) Tj ET",
+    ].join(" "),
+  ]);
+  assert.deepEqual(
+    problems.filter(({ problem }) => problem === "hidden text"),
+    []
+  );
+});
+
+test("checkPdf places a Type3 font's glyphs by its own matrix", async () => {
+  // Each glyph is 100 units wide under a 0.01 matrix: 10 pt at size 10, not 1 pt.
+  const source = new mupdf.PDFDocument();
+  const proc = source.addStream("100 0 0 0 100 100 d1 0 0 100 100 re f", {});
+  const font = source.addObject({
+    CharProcs: { a: proc },
+    Encoding: { Differences: [97, "a"], Type: "Encoding" },
+    FirstChar: 97,
+    FontBBox: [0, 0, 100, 100],
+    FontMatrix: [0.01, 0, 0, 0.01, 0, 0],
+    LastChar: 97,
+    Resources: {},
+    Subtype: "Type3",
+    Type: "Font",
+    Widths: [100],
+  });
+  const apart = [0, 1, 2, 3]
+    .map((i) => `BT /F1 10 Tf 1 0 0 1 ${20 + 10 * i} 100 Tm (a) Tj ET`)
+    .join(" ");
+  source.insertPage(
+    -1,
+    source.addPage(
+      [0, 0, 300, 300],
+      0,
+      { ExtGState: { G0: { ca: 0 } }, Font: { F1: font } },
+      `BT /F1 10 Tf 20 100 Td (aaaa) Tj ET /G0 gs ${apart}`
+    )
+  );
+  const { problems } = await checkPdf({
+    bytes: source.saveToBuffer("").asUint8Array().slice(),
+    dictionary,
+    documentOptions,
+    ocrImage: noText,
+    pdfjs,
+    terms,
+  });
+  assert.deepEqual(
+    problems.filter(({ problem }) => problem === "hidden text"),
+    []
+  );
 });
 
 test("checkPdf blocks bytes pdf.js cannot open", async () => {

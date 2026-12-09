@@ -949,6 +949,235 @@ function operatorsIn(OPS, ops) {
   });
 }
 
+const IDENTITY = [1, 0, 0, 1, 0, 0];
+
+/** The matrix that applies `a`, then `b`: both `[a, b, c, d, e, f]`. */
+const multiply = (a, b) => [
+  a[0] * b[0] + a[1] * b[2],
+  a[0] * b[1] + a[1] * b[3],
+  a[2] * b[0] + a[3] * b[2],
+  a[2] * b[1] + a[3] * b[3],
+  a[4] * b[0] + a[5] * b[2] + b[4],
+  a[4] * b[1] + a[5] * b[3] + b[5],
+];
+
+/** A text matrix moved by `x`, `y` in its own space. */
+const moved = (matrix, x, y) => multiply([1, 0, 0, 1, x, y], matrix);
+
+/** A glyph's box in device space: the corners of `[x0, y0, x1, y1]` in text space, through `matrix`. */
+function deviceBox(matrix, [x0, y0, x1, y1]) {
+  const xs = [];
+  const ys = [];
+  for (const [x, y] of [
+    [x0, y0],
+    [x1, y0],
+    [x0, y1],
+    [x1, y1],
+  ]) {
+    xs.push(x * matrix[0] + y * matrix[2] + matrix[4]);
+    ys.push(x * matrix[1] + y * matrix[3] + matrix[5]);
+  }
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+/** The area two boxes `[x0, y0, x1, y1]` share. */
+const overlap = (a, b) =>
+  Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) *
+  Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+
+/** Sets `key` of the graphics state `t.state` to `value`. */
+const setState = (t, key, value) => {
+  t.state = { ...t.state, [key]: value };
+};
+
+/** Sets the line and text matrices of `t` to `matrix`. */
+const setMatrix = (t, matrix) => {
+  t.lineMatrix = matrix;
+  t.textMatrix = matrix;
+};
+
+/** Starts a new text line `x`, `y` from the last. */
+const moveLine = (t, x, y) => setMatrix(t, moved(t.lineMatrix, x, y));
+
+/** Pushes the graphics state, with `ctm` as the new one if given. */
+function pushState(t, ctm = t.state.ctm) {
+  t.saved.push(t.state);
+  setState(t, "ctm", ctm);
+}
+
+/** Adds the glyphs of one show operator's `items` to `t`, moving the text matrix past each. */
+function showItems(t, items) {
+  const { state } = t;
+  for (const item of items) {
+    if (typeof item === "number") {
+      t.textMatrix = moved(
+        t.textMatrix,
+        (-item / 1000) * state.size * state.scale,
+        0
+      );
+      continue;
+    }
+    const advance =
+      (item.width * state.unit * state.size +
+        state.charSpace +
+        (item.isSpace ? state.wordSpace : 0)) *
+      state.scale;
+    const to = multiply(t.textMatrix, state.ctm);
+    if (item.unicode?.trim()) {
+      t.glyphs.push({
+        box: deviceBox(to, [
+          0,
+          state.rise - 0.2 * state.size,
+          advance,
+          state.rise + 0.8 * state.size,
+        ]),
+        char: item.unicode,
+        hidden:
+          state.mode === 3 ||
+          state.alpha === 0 ||
+          state.size * Math.hypot(to[2], to[3]) < 1,
+      });
+    }
+    t.textMatrix = moved(t.textMatrix, advance, 0);
+  }
+}
+
+/** What each operator of `OPS` that places text does to the placer's state `t`, given its `args`. */
+const placerSteps = (OPS, unitOf) =>
+  new Map([
+    [OPS.save, (t) => pushState(t)],
+    [
+      OPS.paintFormXObjectBegin,
+      (t, args) => pushState(t, multiply(args[0] ?? IDENTITY, t.state.ctm)),
+    ],
+    [OPS.restore, (t) => setPopped(t)],
+    [OPS.paintFormXObjectEnd, (t) => setPopped(t)],
+    [
+      OPS.transform,
+      (t, args) => setState(t, "ctm", multiply(args, t.state.ctm)),
+    ],
+    [OPS.beginText, (t) => setMatrix(t, IDENTITY)],
+    [
+      OPS.setFont,
+      (t, args) => {
+        setState(t, "size", args[1]);
+        setState(t, "unit", unitOf(args[0]));
+      },
+    ],
+    [OPS.setTextMatrix, (t, args) => setMatrix(t, [...args[0]])],
+    [OPS.moveText, (t, args) => moveLine(t, args[0], args[1])],
+    [
+      OPS.setLeadingMoveText,
+      (t, args) => {
+        setState(t, "leading", -args[1]);
+        moveLine(t, args[0], args[1]);
+      },
+    ],
+    [OPS.setLeading, (t, args) => setState(t, "leading", args[0])],
+    [OPS.nextLine, (t) => moveLine(t, 0, -t.state.leading)],
+    [OPS.setCharSpacing, (t, args) => setState(t, "charSpace", args[0])],
+    [OPS.setWordSpacing, (t, args) => setState(t, "wordSpace", args[0])],
+    [OPS.setHScale, (t, args) => setState(t, "scale", args[0] / 100)],
+    [OPS.setTextRise, (t, args) => setState(t, "rise", args[0])],
+    [OPS.setTextRenderingMode, (t, args) => setState(t, "mode", args[0])],
+    [
+      OPS.setGState,
+      (t, args) => {
+        for (const [key, value] of args[0]) {
+          if (key === "ca") {
+            setState(t, "alpha", value);
+          }
+        }
+      },
+    ],
+    [OPS.showText, (t, args) => showItems(t, args[0])],
+    [OPS.showSpacedText, (t, args) => showItems(t, args[0])],
+  ]);
+
+/** Restores the graphics state `t` last pushed, if any. */
+function setPopped(t) {
+  t.state = t.saved.pop() ?? t.state;
+}
+
+/**
+ * The text a list of operators `list` (`operatorsIn`) shows, glyph by
+ * glyph: `{ char, box, hidden }`, the box in device space, from 0.2 em below
+ * the baseline to 0.8 em above it and one advance across. `hidden` is a glyph
+ * shown in render mode 3, at fill alpha 0, or under 1 pt tall; mode 7 is not,
+ * since only pixels tell whether clip text shows. This follows the operators
+ * pdf.js draws with (`placerSteps`): the graphics state's save, restore, and
+ * matrices (forms included), and the text state's matrix, moves, size,
+ * spacing, scale, and rise. `unitOf(id)` is a font's glyph space in em,
+ * 1/1000 unless the font is a Type3 one with its own matrix. A pattern's
+ * operators share this state, which a pattern's own text can change.
+ */
+function placeGlyphs(OPS, list, unitOf) {
+  const t = {
+    glyphs: [],
+    lineMatrix: IDENTITY,
+    saved: [],
+    state: {
+      alpha: 1,
+      charSpace: 0,
+      ctm: IDENTITY,
+      leading: 0,
+      mode: 0,
+      rise: 0,
+      scale: 1,
+      size: 0,
+      unit: 0.001,
+      wordSpace: 0,
+    },
+    textMatrix: IDENTITY,
+  };
+  const steps = placerSteps(OPS, unitOf);
+  for (const [fn, args] of list) {
+    steps.get(fn)?.(t, args);
+  }
+  return t.glyphs;
+}
+
+/**
+ * Whether `glyphs` (`placeGlyphs`) hold text a reader gets and no one sees:
+ * a hidden glyph, unless it shares at least half its box with a glyph of the
+ * same character that is not hidden, as Chrome's heading and its
+ * transparent copy do.
+ */
+function hasHiddenText(glyphs) {
+  const shown = new Map();
+  for (const { box, char, hidden } of glyphs) {
+    if (!hidden) {
+      shown.set(char, [...(shown.get(char) ?? []), box]);
+    }
+  }
+  return glyphs.some(({ box, char, hidden }) => {
+    if (!hidden) {
+      return false;
+    }
+    const area = (box[2] - box[0]) * (box[3] - box[1]);
+    return !(shown.get(char) ?? []).some(
+      (other) => area > 0 && overlap(box, other) >= area / 2
+    );
+  });
+}
+
+/**
+ * Each font `ops` sets, as the size of its glyph space in em: pdf.js's own
+ * matrix for a font that has one (Type3), else 1/1000.
+ */
+function fontUnits(page, OPS, ops) {
+  const units = new Map();
+  for (const [fn, args] of operatorsIn(OPS, ops)) {
+    if (fn === OPS.setFont && !units.has(args[0])) {
+      const font = page.commonObjs.has(args[0])
+        ? page.commonObjs.get(args[0])
+        : null;
+      units.set(args[0], font?.fontMatrix?.[0] ?? 0.001);
+    }
+  }
+  return units;
+}
+
 /** Each image operator's image in an operator list `ops` (`imageOf`). */
 const imagesIn = (OPS, ops) =>
   operatorsIn(OPS, ops).flatMap(([fn, args]) => imageOf(OPS, fn, args[0]));
@@ -1040,6 +1269,15 @@ async function checkPage(pdfjs, pdf, number, state) {
   );
   if (marked) {
     state.problems.push({ page: number, problem: "marked content" });
+  }
+  const units = fontUnits(page, pdfjs.OPS, ops);
+  const glyphs = placeGlyphs(
+    pdfjs.OPS,
+    operatorsIn(pdfjs.OPS, ops),
+    (id) => units.get(id) ?? 0.001
+  );
+  if (hasHiddenText(glyphs)) {
+    state.problems.push({ page: number, problem: "hidden text" });
   }
   const { items } = await page.getTextContent();
   state.record(number, "text", joinItems(items, ""));
