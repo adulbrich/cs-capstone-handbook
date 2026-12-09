@@ -163,8 +163,7 @@ export function reviewFlag(survey, rubric) {
     return (_criterion, answered) => names.includes(answered.rating);
   }
   const share = middleShare(rubric);
-  return (criterion, answered) =>
-    answered.points < percentOf(criterion.maxPoints, share);
+  return (criterion, answered) => shareOf(criterion, answered.points) < share;
 }
 
 /**

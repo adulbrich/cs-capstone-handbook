@@ -16,11 +16,7 @@ import partnerMdx from "/src/content/docs/assignments/project-partner-evaluation
 import gradingMdx from "/src/content/docs/learning-objectives/grading.mdx?raw";
 import { parseRubricCsv } from "../../../lib/rubric-csv.mjs";
 import { pageRules } from "../../../lib/tools/partner-facets.mjs";
-import {
-  aLowerBound,
-  middleShare,
-} from "../../../lib/tools/partner-scoring.mjs";
-import { TERMS } from "../../../lib/tools/term-label.mjs";
+import { aLowerBound } from "../../../lib/tools/partner-scoring.mjs";
 
 /** The pulse rubric and each term's end-of-term rubric, by survey key. */
 export const rubrics = {
@@ -29,19 +25,6 @@ export const rubrics = {
   spring: parseRubricCsv(springCsv, "partner-final-spring-rubric.csv"),
   winter: parseRubricCsv(winterCsv, "partner-final-winter-rubric.csv"),
 };
-
-const shares = new Set(TERMS.map((term) => middleShare(rubrics[term])));
-if (shares.size !== 1) {
-  throw new Error(
-    `The end-of-term rubrics put their Middle anchors at ${[...shares].join("%, ")}% of the points; the Team scores help text names one share.`
-  );
-}
-
-/**
- * The share of a facet's points below which the Team scores step flags an
- * end-of-term answer, the same in every term (middleShare).
- */
-export const [reviewShare] = shares;
 
 /** The no-response score's base, the lower bound of an A. */
 export const aBound = aLowerBound(gradingMdx);

@@ -822,13 +822,43 @@ test("the pulse flag reads the rating's name, not its points", () => {
   }
 });
 
-test("the help text names the pulse answers and the end-of-term share it flags", () => {
-  const what = scoreText.teams.what(FLAGGED, 80);
+test("the help text names the pulse answers and the end-of-term anchor it flags below, with no number", () => {
+  const what = scoreText.teams.what(FLAGGED);
   assert.match(
     what,
     /Neither agree nor disagree, Somewhat disagree, or Strongly disagree/u
   );
-  assert.match(what, /below 80% of a facet's points/u);
+  assert.match(what, /below the Middle anchor's share of a facet's points/u);
+  assert.doesNotMatch(what, /\d+%/u);
+});
+
+test("regression: a Middle anchor whose share does not round to whole points never flags itself", () => {
+  const facet = (maxPoints, middle) => ({
+    maxPoints,
+    ratings: [
+      { name: "Top anchor (full points)", points: maxPoints },
+      { name: "Middle anchor (two thirds)", points: middle },
+      { name: "Low anchor (half the points)", points: maxPoints / 2 },
+    ],
+    title: "Odd",
+  });
+  for (const [maxPoints, middle] of [
+    [3, 2],
+    [7, 5],
+  ]) {
+    const c = facet(maxPoints, middle);
+    const flag = reviewFlag("final-fall", { criteria: [c], name: "Odd" });
+    assert.equal(
+      flag(c, { points: middle }),
+      false,
+      `${middle} of ${maxPoints}`
+    );
+    assert.equal(
+      flag(c, { points: middle - 0.1 }),
+      true,
+      `${middle} of ${maxPoints}`
+    );
+  }
 });
 
 test("a neutral pulse answer is flagged for review until it is kept", () => {
