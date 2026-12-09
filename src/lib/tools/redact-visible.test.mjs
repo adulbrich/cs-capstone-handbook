@@ -194,7 +194,13 @@ test("hiddenText counts a font's lie and the hidden text it cannot take alone", 
     );
   }
   const [, blank] = everyPage(buildScanned(mupdf));
-  assert.deepEqual(blank, { hidden: [], lies: 0, probes: [], stuck: 0 });
+  assert.deepEqual(blank, {
+    hidden: [],
+    letters: 0,
+    lies: 0,
+    probes: [],
+    stuck: 0,
+  });
 });
 
 /** The bytes of `doc` given one page of `content` over `resources`. */

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as mupdf from "mupdf";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
-import { hiddenTextOf, initialReview } from "./redact-batch.mjs";
+import { hiddenTextOf, initialReview, textSource } from "./redact-batch.mjs";
 import { checkPdf } from "./redact-check.mjs";
 import {
   buildFixture,
@@ -248,8 +248,8 @@ test("analyzeFile reads each page's text and OCR and tells a scan from a page of
   assert.ok(scan.pages.every((page) => page.scanned));
   assert.deepEqual(
     scan.pages.map((page) => page.ownText),
-    [true, false],
-    "the hidden layer is text of its own"
+    [false, false],
+    "a hidden layer is no text of its own"
   );
   assert.deepEqual(
     scan.pages[1].lines[0].map((w) => [w.text, w.redact]),
@@ -264,7 +264,7 @@ test("analyzeFile reads each page's text and OCR and tells a scan from a page of
   assert.equal(scan.pages[1].ocrBoxes.length, 1);
 });
 
-test("analyzeFile counts a page's text as its own only when it holds a letter or digit", async () => {
+test("analyzeFile counts the text it reads as a page's own, when the page's hidden-text read throws, only when it holds a letter or digit", async () => {
   const run = services();
   const texts = ["\uFFFD\uFFFD \u200B", "3"];
   const { read } = run.mu;
@@ -272,11 +272,42 @@ test("analyzeFile counts a page's text as its own only when it holds a letter or
     ...(await read(key, index)),
     text: texts[index],
   });
+  run.mu.hidden = later(() => {
+    throw new Error("unreadable");
+  });
   const analysis = await analyzeFile(run, scanned, terms, dictionary);
   assert.deepEqual(
     analysis.pages.map((page) => page.ownText),
     [false, true]
   );
+});
+
+test("analyzeFile counts as a page's own only text that shows, so a kept scan whose text is all hidden reads as OCR's", async () => {
+  const kept = (analysis) =>
+    analysis.pages.map(() => ({ drawn: [], rebuild: false }));
+  const scan = await analyzeFile(services(), scanned, terms, dictionary);
+  assert.deepEqual(
+    scan.pages.map((page) => page.ownText),
+    [false, false]
+  );
+  assert.equal(textSource(scan, kept(scan)), "ocr");
+  const text = await analyzeFile(services(), fixture, terms, dictionary);
+  assert.equal(textSource(text, kept(text)), "pdf");
+  const run = services();
+  const { hidden } = run.mu;
+  run.mu.hidden = later((sourceKey, key, index) => {
+    if (index === 0) {
+      throw new Error("unreadable");
+    }
+    return hidden(sourceKey, key, index);
+  });
+  const unread = await analyzeFile(run, scanned, terms, dictionary);
+  assert.deepEqual(
+    unread.pages.map((page) => page.ownText),
+    [true, false],
+    "the text read decides for a page whose hidden-text read threw"
+  );
+  assert.equal(textSource(unread, kept(unread)), "mixed");
 });
 
 test("analyzeFile reads `ocr.lanes` pages at once, with the same result in page order", async () => {

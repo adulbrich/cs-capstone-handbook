@@ -51,6 +51,8 @@ const PIXEL = 72 / VISIBLE_DPI;
 const SPACE_GAP = 0.25;
 /** A gap along the baseline wider than this, in em, ends a hidden line. */
 const LINE_GAP = 1;
+/** A letter or digit: what `hiddenText` counts of the text that shows. */
+const LETTER = /^[\p{L}\p{N}]$/u;
 /** A space: never counted, though it parts the words of a line. */
 const SPACE = /^\p{White_Space}$/u;
 /**
@@ -884,7 +886,8 @@ function echoesOf(verdicts) {
  * annotations are). `probes` holds one box per hidden glyph that a
  * text-only redaction can take with no glyph that shows and no space of a
  * call that shows (`removal`), and `stuck` counts the hidden glyphs with
- * none; a show drawn twice (`twins`) is one glyph. `lies` counts glyphs
+ * none; a show drawn twice (`twins`) is one glyph. `letters` counts the
+ * letters and digits that show, a ligature's each. `lies` counts glyphs
  * drawn as another letter (`drawnAsOther`), which a page rebuilt as text
  * replaces.
  */
@@ -899,7 +902,7 @@ export function hiddenText(mupdf, { source, doc, bytes }, index) {
       (glyph) => !glyph.lead && isA(BLANK, glyph.ucs)
     );
     if (heads.length === 0) {
-      return { hidden: [], lies: 0, probes: [], stuck: 0 };
+      return { hidden: [], letters: 0, lies: 0, probes: [], stuck: 0 };
     }
     const toPdf = mupdf.Matrix.invert(page.getTransform());
     const opened = asOpened(mupdf, source, index);
@@ -939,6 +942,9 @@ export function hiddenText(mupdf, { source, doc, bytes }, index) {
     const echoes = echoesOf(verdicts);
     return {
       hidden: hiddenLines(glyphs, verdicts, echoes),
+      letters: glyphs.filter(
+        (glyph) => !verdicts.has(glyph.lead ?? glyph) && isA(LETTER, glyph.ucs)
+      ).length,
       lies: lying.size,
       ...removal(heads, verdicts, echoes, blanks),
     };

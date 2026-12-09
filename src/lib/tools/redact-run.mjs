@@ -136,7 +136,7 @@ const lanesOf = (services) => services.ocr?.lanes ?? 1;
 /**
  * The hidden text of page `index`. A read that throws does not fail the
  * file: the page reads as having hidden text it cannot take alone, so it
- * is rebuilt by default.
+ * is rebuilt by default, and gives no count of the `letters` that show.
  */
 async function readHidden(mu, sourceKey, key, index) {
   try {
@@ -167,7 +167,10 @@ async function analyzePage(
     lines: image.lines,
     matches: [...text.matches, ...image.matches],
     ocrBoxes: image.boxes,
-    ownText: HAS_TEXT.test(text.read.text),
+    ownText:
+      seen.letters === undefined
+        ? HAS_TEXT.test(text.read.text)
+        : seen.letters > 0,
     rebuildByDefault: scanned || seen.lies > 0 || seen.stuck > 0,
     scanned,
     sidewaysBoxes: text.sideways,
@@ -180,7 +183,8 @@ async function analyzePage(
 /**
  * Reads one file: `{ normalized, pages }`, the normalized bytes every later
  * step works on, and per page its `bounds`, whether it is `scanned` and
- * whether it has `ownText`, a letter or digit in its own text, its
+ * whether it has `ownText`, a letter or digit of its own text that shows
+ * (`hiddenText`'s `letters`), or in its text when that read threw, its
  * `hidden` lines of text no reader sees, the `hiddenProbes` that take them
  * out, the `lies` and `stuck` counts of hidden glyphs
  * (`hiddenText`), whether it is rebuilt by default (`rebuildByDefault`), the
