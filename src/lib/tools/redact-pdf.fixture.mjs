@@ -630,7 +630,7 @@ export function buildComb(mupdf, { chars, need, perCell }) {
     return `1 0 0 1 ${i * cell + (cell - advance) / 2} 6 Tm (${char}) Tj`;
   });
   const drawn = perCell
-    ? `BT /F1 12 Tf ${cells.join(" ")} ET`
+    ? `BT /F1 12 Tf ${cells.join(" ")} ET\n`
     : text(2, 6, chars);
   const width = cell * [...chars].length;
   const appearance = doc.addStream(`/Tx BMC ${drawn}EMC`, {
