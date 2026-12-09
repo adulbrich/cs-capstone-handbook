@@ -55,8 +55,8 @@ export function facetTag(criterion) {
   );
 }
 
-/** A rating's share of the criterion's points, in percent. */
-const shareOf = (criterion, points) =>
+/** A rating's share of the criterion's points, in percent, to 0.01. */
+export const shareOf = (criterion, points) =>
   Math.round((points / criterion.maxPoints) * 10_000) / 100;
 
 /**
