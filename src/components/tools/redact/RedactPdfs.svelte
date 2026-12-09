@@ -411,6 +411,7 @@ async function redactAll() {
     } catch (error) {
       result = {
         bytes: null,
+        hiddenLeft: [],
         hits: [],
         leftovers: [],
         problems: [],

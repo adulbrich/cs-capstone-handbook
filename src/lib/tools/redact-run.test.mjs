@@ -30,7 +30,7 @@ import {
   pagesToRebuild,
   planFile,
 } from "./redact-run.mjs";
-import { hiddenText } from "./redact-visible.mjs";
+import { hiddenText, movedPages } from "./redact-visible.mjs";
 
 const terms = buildTerms(
   [
@@ -79,6 +79,9 @@ function inProcess(renders = []) {
       kept.set(key, bytes);
       return doc.countPages();
     }),
+    moved: later((before, after, pages) =>
+      movedPages(mupdf, before, after, pages)
+    ),
     read: later((key, index) => readPage(mupdf, docs.get(key), index)),
     redact: later((bytes, pages, options) =>
       redactPdf(mupdf, bytes, pages, options)
@@ -146,6 +149,31 @@ function allText(bytes) {
     { length: doc.countPages() },
     (_, i) => readPage(mupdf, doc, i).text
   ).join("\n");
+}
+
+/**
+ * A PDF of one 612 by 792 pt page per content stream in `contents`, each
+ * with Helvetica as F1 and a mid-gray image as Im1.
+ */
+function pdfOf(...contents) {
+  const doc = new mupdf.PDFDocument();
+  const pixmap = new mupdf.Pixmap(
+    mupdf.ColorSpace.DeviceGray,
+    [0, 0, 10, 10],
+    false
+  );
+  pixmap.getPixels().fill(128);
+  const resources = {
+    Font: { F1: doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin") },
+    XObject: { Im1: doc.addImage(new mupdf.Image(pixmap)) },
+  };
+  for (const content of contents) {
+    doc.insertPage(-1, doc.addPage([0, 0, 612, 792], 0, resources, content));
+  }
+  const buffer = doc.saveToBuffer("");
+  const bytes = buffer.asUint8Array().slice();
+  buffer.destroy();
+  return bytes;
 }
 
 /**
@@ -728,6 +756,7 @@ test("finishFile blocks a kept page drawing a name the redaction cannot reach, a
     { ...kept, rounds: undefined },
     {
       bytes: null,
+      hiddenLeft: [],
       hits: [],
       leftovers: [],
       problems: [],
@@ -764,13 +793,17 @@ test("finishFile blocks a kept page drawing a name the redaction cannot reach, a
   assert.ok(clean.bytes, "a page with nothing to remove stays as it is");
 });
 
-/** A result blocked by `hits`, `leftovers`, `unreachable`, and `problems`. */
+/**
+ * A result blocked by `hiddenLeft`, `hits`, `leftovers`, `unreachable`, and
+ * `problems`.
+ */
 const blocked = ({
+  hiddenLeft = [],
   hits = [],
   leftovers = [],
   problems = [],
   unreachable = [],
-}) => ({ bytes: null, hits, leftovers, problems, unreachable });
+}) => ({ bytes: null, hiddenLeft, hits, leftovers, problems, unreachable });
 
 test("pagesToRebuild names the pages a blocked file's reasons name, when the review keeps each", () => {
   const analysis = {
@@ -802,6 +835,10 @@ test("pagesToRebuild names the pages a blocked file's reasons name, when the rev
       blocked({ problems: [{ page: 2, problem: "annotations" }] })
     ),
     [2]
+  );
+  assert.deepEqual(
+    pagesToRebuild(analysis, review, blocked({ hiddenLeft: [2, 1] })),
+    [1, 2]
   );
   const second = review.map((page, i) =>
     i === 1 ? { ...page, rebuild: true } : page
@@ -944,4 +981,140 @@ test("analyzeFile rebuilds by default a page whose hidden-text read throws and g
   );
   assert.equal(first.rebuildByDefault, true);
   assert.equal(second.rebuildByDefault, false);
+});
+
+test("moved names each page whose render differs outside every box it leaves out", async () => {
+  const line = "BT /F1 12 Tf 72 700 Td (Visible line) Tj ET\n";
+  // A 4 pt square at (300, 300), which page space, from the top, puts at y 488.
+  const square = "0 g 300 300 4 4 re f\n";
+  const before = pdfOf(line, line);
+  const after = pdfOf(line + square, line + square);
+  const around = [299, 487, 305, 493];
+  assert.deepEqual(
+    await inProcess().moved(before, after, [
+      { exclude: [around], index: 0 },
+      { exclude: [[72, 80, 200, 100]], index: 1 },
+    ]),
+    [2]
+  );
+  assert.deepEqual(
+    await inProcess().moved(before, before, [
+      { exclude: [], index: 0 },
+      { exclude: [], index: 1 },
+    ]),
+    []
+  );
+});
+
+test("finishFile removes text left wholly under a black box, and the file passes", async () => {
+  const run = services();
+  const analysis = await analyzeFile(run, hiddenFile, terms, dictionary);
+  assert.deepEqual(
+    analysis.pages[3].hiddenProbes,
+    [],
+    "the note shows until the name's box covers it"
+  );
+  const result = await finishFile(
+    run,
+    analysis,
+    planFile(analysis, initialReview(analysis)),
+    terms,
+    dictionary
+  );
+  assert.ok(result.bytes, "the file passes");
+  const { text } = readPage(mupdf, openPdf(mupdf, result.bytes), 3);
+  assert.ok(text.includes("Report by"), "the visible words");
+  assert.ok(!text.includes("note"), "the note under the name's box");
+  assert.ok(!text.includes(STUDENT.last), "the name");
+  assert.deepEqual(result.hiddenLeft, []);
+});
+
+/**
+ * One run, from `x`, whose first word an image drawn after it covers, its
+ * second shown.
+ */
+const coveredWordAt = (x) =>
+  pdfOf(
+    `BT /F1 12 Tf ${x} 700 Td (Hidden Visible) Tj ET\nq 42 0 0 16 70 696 cm /Im1 Do Q\n`
+  );
+const coveredWord = coveredWordAt(72);
+
+test("finishFile blocks a page whose hidden removal moved visible letters, and finishReviewed rebuilds it", async () => {
+  // MuPDF 1.28.6 moves no later letter when it takes the covered word, with
+  // Tj or TJ, so `moved` here says every page it is asked about moved.
+  const asked = [];
+  const mu = inProcess();
+  mu.moved = later((before, after, pages) => {
+    asked.push({ after, before, pages });
+    return pages.map((page) => page.index + 1);
+  });
+  const run = { check, mu, ocr: ocrSays() };
+  const analysis = await analyzeFile(run, coveredWord, terms, dictionary);
+  assert.ok(analysis.pages[0].hiddenProbes.length > 0, "the covered word");
+  const review = initialReview(analysis);
+  const result = await finishFile(
+    run,
+    analysis,
+    planFile(analysis, review),
+    terms,
+    dictionary
+  );
+  assert.deepEqual(result.hiddenLeft, [1]);
+  assert.equal(result.bytes, null);
+  assert.equal(asked.length, 1);
+  const [call] = asked;
+  assert.deepEqual(
+    call.pages.map((page) => page.index),
+    [0]
+  );
+  assert.ok(allText(call.before).includes("Hidden"), "before keeps it");
+  assert.ok(!allText(call.after).includes("Hidden"), "after takes it");
+  assert.ok(allText(call.after).includes("Visible"), "after keeps the rest");
+  // What the page leaves out holds each hidden line, and still sees the run
+  // drawn 1 pt to the right.
+  const { hidden } = analysis.pages[0];
+  const [{ exclude }] = call.pages;
+  assert.equal(exclude.length, hidden.length);
+  for (const [i, [x0, y0, x1, y1]] of exclude.entries()) {
+    const [a0, b0, a1, b1] = hidden[i].box;
+    assert.ok(x0 <= a0 && y0 <= b0 && a1 <= x1 && b1 <= y1, hidden[i].text);
+  }
+  const real = inProcess();
+  assert.deepEqual(
+    await real.moved(coveredWord, coveredWordAt(73), call.pages),
+    [1]
+  );
+  assert.deepEqual(await real.moved(coveredWord, coveredWord, call.pages), []);
+  const reviewed = await finishReviewed(
+    run,
+    analysis,
+    review,
+    terms,
+    dictionary
+  );
+  assert.deepEqual(reviewed.rebuilt, [1]);
+  assert.ok(reviewed.bytes, "the rebuilt page passes");
+});
+
+test("finishFile blocks, and finishes, a page whose read-back throws", async () => {
+  const run = services();
+  const analysis = await analyzeFile(run, hiddenFile, terms, dictionary);
+  const plan = planFile(analysis, initialReview(analysis));
+  const { hidden } = run.mu;
+  run.mu.hidden = later((sourceKey, key, index) => {
+    if (index === 3) {
+      throw new Error("unreadable");
+    }
+    return hidden(sourceKey, key, index);
+  });
+  const unread = await finishFile(run, analysis, plan, terms, dictionary);
+  assert.deepEqual(unread.hiddenLeft, [4]);
+  assert.equal(unread.bytes, null);
+  run.mu.hidden = hidden;
+  run.mu.moved = later(() => {
+    throw new Error("unreadable");
+  });
+  const unmoved = await finishFile(run, analysis, plan, terms, dictionary);
+  assert.deepEqual(unmoved.hiddenLeft, [1, 4], "every page it was asked about");
+  assert.equal(unmoved.bytes, null);
 });

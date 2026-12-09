@@ -62,6 +62,7 @@ test("reviewCounts counts each page's words once, rebuilt pages, and drawn boxes
 
 test("blockReasons lists the check's hits, the leftover and unreachable pages, and the problems", () => {
   const reasons = blockReasons({
+    hiddenLeft: [],
     hits: [{ kind: "name", page: 2, where: "text", word: "ottoline" }],
     leftovers: [3],
     problems: [
@@ -78,8 +79,27 @@ test("blockReasons lists the check's hits, the leftover and unreachable pages, a
     { page: 3, problem: "annotations", reason: "problem" },
   ]);
   assert.deepEqual(
-    blockReasons({ hits: [], leftovers: [], problems: [], unreachable: [] }),
+    blockReasons({
+      hiddenLeft: [],
+      hits: [],
+      leftovers: [],
+      problems: [],
+      unreachable: [],
+    }),
     []
+  );
+});
+
+test("blockReasons names each page hidden text was left on", () => {
+  assert.deepEqual(
+    blockReasons({
+      hiddenLeft: [2],
+      hits: [],
+      leftovers: [],
+      problems: [],
+      unreachable: [],
+    }),
+    [{ page: 2, reason: "hidden" }]
   );
 });
 

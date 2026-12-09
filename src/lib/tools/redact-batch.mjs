@@ -59,9 +59,11 @@ export function reviewCounts(analysis, review) {
  * itself: `{ page, reason: "hit", where, word }` for each word the check
  * found, `{ page, reason: "leftover" }` for each page still holding a match
  * when the rounds ran out, `{ page, reason: "unreachable" }` for each page
- * drawing text the redaction does not reach, and `{ page, reason:
- * "problem", problem }` for what the check found a redacted file should
- * not hold, or could not read. Empty for a clean file.
+ * drawing text the redaction does not reach, `{ page, reason: "hidden" }`
+ * for each kept page still holding text no reader sees, or whose hidden
+ * text's removal moved visible letters, and `{ page, reason: "problem",
+ * problem }` for what the check found a redacted file should not hold, or
+ * could not read. Empty for a clean file.
  */
 export function blockReasons(result) {
   return [
@@ -73,6 +75,7 @@ export function blockReasons(result) {
     })),
     ...result.leftovers.map((page) => ({ page, reason: "leftover" })),
     ...result.unreachable.map((page) => ({ page, reason: "unreachable" })),
+    ...result.hiddenLeft.map((page) => ({ page, reason: "hidden" })),
     ...result.problems.map(({ page, problem }) => ({
       page,
       problem,

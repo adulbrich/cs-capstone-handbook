@@ -10,7 +10,7 @@ import {
   redactPdf,
   renderPage,
 } from "../../../lib/tools/redact-pdf.mjs";
-import { hiddenText } from "../../../lib/tools/redact-visible.mjs";
+import { hiddenText, movedPages } from "../../../lib/tools/redact-visible.mjs";
 
 let mupdf = null;
 /** Open documents by the key the page gave them. */
@@ -39,6 +39,7 @@ const ops = {
       },
       index
     ),
+  moved: (before, after, pages) => movedPages(mupdf, before, after, pages),
   normalize: (bytes) => normalizePdf(mupdf, bytes),
   open(key, bytes) {
     const doc = openPdf(mupdf, bytes);

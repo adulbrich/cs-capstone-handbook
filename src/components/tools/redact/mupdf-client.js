@@ -46,6 +46,7 @@ export function startMupdf(url) {
   return {
     close: (key) => call("close", key),
     hidden: (sourceKey, key, index) => call("hidden", sourceKey, key, index),
+    moved: (before, after, pages) => call("moved", before, after, pages),
     normalize: (bytes) => call("normalize", bytes),
     open: (key, bytes) => call("open", key, bytes),
     read: (key, index) => call("read", key, index),

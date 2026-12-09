@@ -860,3 +860,72 @@ export function hiddenText(mupdf, { source, doc, bytes }, index) {
     page.destroy();
   }
 }
+
+/**
+ * Whether renders `a` and `b` differ by SHOWN or more on a channel of some
+ * pixel that no box of `exclude` (page space) touches. Renders of different
+ * frames differ.
+ */
+function differsOutside(a, b, exclude) {
+  if (
+    a.width !== b.width ||
+    a.height !== b.height ||
+    a.x !== b.x ||
+    a.y !== b.y
+  ) {
+    return true;
+  }
+  const leftOut = new Uint8Array(a.width * a.height);
+  for (const box of exclude) {
+    const span = pixelSpan(a, box);
+    if (span) {
+      const [x0, y0, x1, y1] = span;
+      for (let y = y0; y < y1; y += 1) {
+        leftOut.fill(1, y * a.width + x0, y * a.width + x1);
+      }
+    }
+  }
+  for (let y = 0; y < a.height; y += 1) {
+    for (let x = 0; x < a.width; x += 1) {
+      const at = y * a.stride + x * a.channels;
+      for (let i = at; i < at + a.channels; i += 1) {
+        if (
+          Math.abs(a.pixels[i] - b.pixels[i]) >= SHOWN &&
+          !leftOut[y * a.width + x]
+        ) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * The page numbers, of `pages`, each `{ index, exclude }`, whose page
+ * `index` drawn at VISIBLE_DPI differs between the files `before` and
+ * `after` outside every box of `exclude` (`differsOutside`): a removal that
+ * moved what a reader sees.
+ */
+export function movedPages(mupdf, before, after, pages) {
+  const docs = [openPdf(mupdf, before), openPdf(mupdf, after)];
+  const render = (doc, index) => {
+    const page = doc.loadPage(index);
+    try {
+      return pixelsOf(mupdf, page);
+    } finally {
+      page.destroy();
+    }
+  };
+  try {
+    return pages.flatMap(({ exclude, index }) =>
+      differsOutside(render(docs[0], index), render(docs[1], index), exclude)
+        ? [index + 1]
+        : []
+    );
+  } finally {
+    for (const doc of docs) {
+      doc.destroy();
+    }
+  }
+}

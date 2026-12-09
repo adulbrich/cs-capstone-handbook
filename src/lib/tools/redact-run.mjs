@@ -3,8 +3,9 @@
 // check. The PDF engine, OCR, and the check come in as `services`, so the
 // page runs this on its workers and node --test on MuPDF in process:
 //
-// - `mu`: `normalize`, `open`, `read`, `render`, `close`, `redact`, as in
-//   the MuPDF worker (src/components/tools/redact/mupdf-client.js)
+// - `mu`: `normalize`, `open`, `read`, `render`, `hidden`, `moved`,
+//   `close`, `redact`, as in the MuPDF worker
+//   (src/components/tools/redact/mupdf-client.js)
 // - `ocr.readings(png)`: a rendered page's OCR readings, each its lines of
 //   `{ text, bbox }` words, the first the one a rebuilt page writes; and
 //   `ocr.lanes`, how many pages OCR reads at once (1 when absent)
@@ -397,15 +398,147 @@ const unreachablePages = (analysis, plan) =>
   );
 
 /**
+ * The hidden text (`hiddenText`) of each page of `bytes` in `indices`, by
+ * index, the file as its own source. A read that throws gives a hidden
+ * glyph left (`readHidden`).
+ */
+async function hiddenOf(mu, bytes, indices) {
+  const key = crypto.randomUUID();
+  const sourceKey = crypto.randomUUID();
+  await mu.open(sourceKey, bytes);
+  try {
+    await mu.open(key, bytes);
+    try {
+      const read = await eachPage(indices.length, 1, (i) =>
+        readHidden(mu, sourceKey, key, indices[i])
+      );
+      return new Map(indices.map((index, i) => [index, read[i]]));
+    } finally {
+      await mu.close(key);
+    }
+  } finally {
+    await mu.close(sourceKey);
+  }
+}
+
+/**
+ * How far a hidden line's box grows on each side, as a share of its
+ * shorter side, before the moved check leaves it out: the box holds its
+ * letters' em boxes, from 0.2 em below the baseline to 0.8 above, and
+ * their ink reaches past them, as a "g" does below and an accent above.
+ */
+const INK_REACH = 0.25;
+
+/** A hidden line's box grown by INK_REACH. */
+const inkBox = ([x0, y0, x1, y1]) => {
+  const pad = INK_REACH * Math.min(x1 - x0, y1 - y0);
+  return [x0 - pad, y0 - pad, x1 + pad, y1 + pad];
+};
+
+/**
+ * The numbers of the pages in `asked`, each `{ index, exclude }`, that the
+ * file redacted by `plan`, `bytes`, draws otherwise than the same plan
+ * with no hidden text removed, outside the boxes of `exclude` (`moved`):
+ * a removal that moved visible letters. A `moved` that throws names every
+ * page asked about.
+ */
+async function movedBy(services, normalized, plan, bytes, asked) {
+  if (asked.length === 0) {
+    return [];
+  }
+  const before = await services.mu.redact(
+    normalized,
+    plan.map((page) => (page.rebuild ? page : { ...page, hidden: [] })),
+    { blackBoxes: true }
+  );
+  try {
+    return await services.mu.moved(before, bytes, asked);
+  } catch {
+    return asked.map(({ index }) => index + 1);
+  }
+}
+
+/**
+ * The file redacted by `plan` with its black boxes, confirmed on each page
+ * the plan keeps: `{ bytes, hiddenLeft }`. Each such page of the output is
+ * read for hidden text (`hiddenOf`), which finds text the boxes cover
+ * wholly, as a small line inside a name's box that its band spares
+ * (`textBand`). When all of a page's
+ * hidden glyphs have probes, they are removed in place and the page is read
+ * again. `hiddenLeft` holds the numbers of the pages still holding hidden
+ * text, and of those whose hidden removal moved visible letters (`movedBy`),
+ * outside the page's boxes and its hidden lines' ink (`inkBox`).
+ */
+async function redactConfirmed(services, analysis, plan) {
+  const redact = (by) =>
+    services.mu.redact(analysis.normalized, by, { blackBoxes: true });
+  const kept = plan.flatMap((page, index) => (page.rebuild ? [] : [index]));
+  let pages = plan;
+  let bytes = await redact(pages);
+  const read = await hiddenOf(services.mu, bytes, kept);
+  const found = new Map(
+    [...read].filter(([, seen]) => seen.probes.length > 0 && seen.stuck === 0)
+  );
+  if (found.size > 0) {
+    pages = pages.map((page, index) =>
+      found.has(index)
+        ? {
+            ...page,
+            hidden: [...(page.hidden ?? []), ...found.get(index).probes],
+          }
+        : page
+    );
+    bytes = await redact(pages);
+    for (const [index, seen] of await hiddenOf(services.mu, bytes, [
+      ...found.keys(),
+    ])) {
+      read.set(index, seen);
+    }
+  }
+  const left = kept.filter(
+    (index) => read.get(index).hidden.length > 0 || read.get(index).stuck > 0
+  );
+  const asked = kept
+    .filter((index) => pages[index].hidden?.length > 0 && !left.includes(index))
+    .map((index) => ({
+      exclude: [
+        ...(pages[index].boxes ?? []),
+        ...(pages[index].whole ?? []),
+        ...[
+          ...analysis.pages[index].hidden,
+          ...(found.get(index)?.hidden ?? []),
+        ].map((line) => inkBox(line.box)),
+      ],
+      index,
+    }));
+  const moved = await movedBy(
+    services,
+    analysis.normalized,
+    pages,
+    bytes,
+    asked
+  );
+  return {
+    bytes,
+    hiddenLeft: [...left.map((index) => index + 1), ...moved].sort(
+      (a, b) => a - b
+    ),
+  };
+}
+
+/**
  * Redacts an analyzed file by `plan`, reads the result back without black
  * boxes, and redacts again over anything still found, up to MAX_ROUNDS;
- * then draws the boxes and runs the check. Resolves to `{ bytes, hits,
- * leftovers, problems, rounds, unreachable }`: `bytes` is the redacted file
- * only when the file is clean, and null otherwise; `hits` and `problems`
- * are the check's, `leftovers` the page numbers still holding a match, or a
- * piece of one, when the rounds ran out, and `unreachable` those of
- * `unreachablePages`. `progress` follows the work: `{ done, pages,
- * round }` as each round reads pages back, then `{ checking: true }`.
+ * then draws the boxes, confirms each kept page holds no hidden text and
+ * moved no visible letter (`redactConfirmed`), and runs the check.
+ * Resolves to `{ bytes, hiddenLeft, hits, leftovers, problems, rounds,
+ * unreachable }`: `bytes` is the redacted file only when the file is
+ * clean, and null otherwise; `hiddenLeft` the page numbers
+ * `redactConfirmed` gives; `hits` and `problems` are the check's,
+ * `leftovers` the page numbers still holding a match, or a piece of one,
+ * when the rounds ran out, and `unreachable` those of `unreachablePages`.
+ * `progress` follows the work: `{ done, pages, round }` as each round reads
+ * pages back, then `{ checking: true }`.
  */
 export async function finishFile(
   services,
@@ -428,15 +561,23 @@ export async function finishFile(
       (done, count) => progress({ done, pages: count, round })
     );
     if (found.every((boxes) => boxes.length === 0)) {
-      const bytes = await services.mu.redact(analysis.normalized, pages, {
-        blackBoxes: true,
-      });
       progress({ checking: true });
+      const { bytes, hiddenLeft } = await redactConfirmed(
+        services,
+        analysis,
+        pages
+      );
       const { hits, problems } = await services.check(bytes);
       const unreachable = unreachablePages(analysis, pages);
-      const clean = hits.length + problems.length + unreachable.length === 0;
+      const clean =
+        hiddenLeft.length +
+          hits.length +
+          problems.length +
+          unreachable.length ===
+        0;
       return {
         bytes: clean ? bytes : null,
+        hiddenLeft,
         hits,
         leftovers: [],
         problems,
@@ -448,6 +589,7 @@ export async function finishFile(
   }
   return {
     bytes: null,
+    hiddenLeft: [],
     hits: [],
     leftovers: found.flatMap((boxes, index) =>
       boxes.length > 0 ? [index + 1] : []
