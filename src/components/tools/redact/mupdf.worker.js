@@ -10,7 +10,11 @@ import {
   redactPdf,
   renderPage,
 } from "../../../lib/tools/redact-pdf.mjs";
-import { hiddenText, movedPages } from "../../../lib/tools/redact-visible.mjs";
+import {
+  hiddenText,
+  movedPages,
+  shiftedPages,
+} from "../../../lib/tools/redact-visible.mjs";
 
 let mupdf = null;
 /** Open documents by the key the page gave them. */
@@ -50,6 +54,7 @@ const ops = {
   read: (key, index) => readPage(mupdf, docs.get(key), index),
   redact: (bytes, pages, options) => redactPdf(mupdf, bytes, pages, options),
   render: (key, index, dpi) => renderPage(mupdf, docs.get(key), index, dpi),
+  shifted: (before, after, pages) => shiftedPages(mupdf, before, after, pages),
 };
 
 /** The buffers in a result, moved to the page rather than copied. */

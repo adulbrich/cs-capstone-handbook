@@ -9,8 +9,8 @@ import {
   buildUnreachable,
   KEPT,
 } from "./redact-pdf.fixture.mjs";
-import { normalizePdf, openPdf, readPage } from "./redact-pdf.mjs";
-import { drawnAsOther, hiddenText } from "./redact-visible.mjs";
+import { normalizePdf, openPdf, readPage, redactPdf } from "./redact-pdf.mjs";
+import { drawnAsOther, hiddenText, movedLetters } from "./redact-visible.mjs";
 
 /** `hiddenText` on every page of `bytes`, as the tool opens a file. */
 function everyPage(bytes) {
@@ -554,4 +554,75 @@ test("hiddenText keeps the color verdict of letters of a shown call that sit on 
     )
   );
   assert.deepEqual(lines(page), [["planted on white", "color"]]);
+});
+
+/**
+ * A file of one page per show in `shows`, each in 12 pt Helvetica from
+ * (72, 700), its baseline at y 92 in page space.
+ */
+function showsFile(shows) {
+  const doc = new mupdf.PDFDocument();
+  const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  for (const show of shows) {
+    doc.insertPage(
+      -1,
+      doc.addPage(
+        [0, 0, 612, 792],
+        0,
+        { Font: { F1: helv } },
+        `BT /F1 12 Tf 72 700 Td ${show} ET\n`
+      )
+    );
+  }
+  const buffer = doc.saveToBuffer("");
+  const bytes = buffer.asUint8Array().slice();
+  buffer.destroy();
+  return bytes;
+}
+
+/** "Quill" on those lines, x 112.02 to 136.02, in page space. */
+const QUILL = [111.5, 82, 135.8, 95];
+/** "Quillfeather" on those lines, x 112.02 to 173.38. */
+const QUILLFEATHER = [111.5, 82, 173.2, 95];
+
+test("movedLetters finds the letters a name's removal moved in a TJ string, and none in a Tj", () => {
+  // MuPDF 1.28.6, taking glyphs from the middle of a TJ string, drops the
+  // first one's width, so the rest of the line moves left by the "Q". The
+  // "a" of "and" and the "h" of "Shown" are letters "Quillfeather" has too,
+  // removed with it, so a kept letter is matched by its spot as well.
+  const before = normalizePdf(
+    mupdf,
+    showsFile([
+      "[(Shown Quill Shown)] TJ",
+      "(Shown Quill Shown) Tj",
+      "(Shown Quillfeather and Shown) Tj",
+      "[(Shown Quillfeather and Shown)] TJ",
+    ])
+  );
+  const boxes = [QUILL, QUILL, QUILLFEATHER, QUILLFEATHER];
+  const source = openPdf(mupdf, before);
+  const redacted = openPdf(
+    mupdf,
+    redactPdf(
+      mupdf,
+      before,
+      boxes.map((box) => ({ boxes: [box] }))
+    )
+  );
+  assert.deepEqual(
+    boxes.map((box, index) =>
+      movedLetters(mupdf, source, redacted, index, [box])
+    ),
+    [true, false, false, true]
+  );
+  assert.equal(
+    movedLetters(mupdf, source, redacted, 1, []),
+    true,
+    "a letter lost outside every area"
+  );
+  const unchanged = openPdf(mupdf, redactPdf(mupdf, before, []));
+  assert.deepEqual(
+    boxes.map((_, index) => movedLetters(mupdf, source, unchanged, index, [])),
+    [false, false, false, false]
+  );
 });

@@ -414,6 +414,7 @@ async function redactAll() {
         hiddenLeft: [],
         hits: [],
         leftovers: [],
+        moved: [],
         problems: [],
         rebuilt: [],
         review: entry.review,

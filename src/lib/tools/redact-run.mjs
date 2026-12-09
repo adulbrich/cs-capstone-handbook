@@ -4,7 +4,7 @@
 // page runs this on its workers and node --test on MuPDF in process:
 //
 // - `mu`: `normalize`, `open`, `read`, `render`, `hidden`, `moved`,
-//   `close`, `redact`, as in the MuPDF worker
+//   `shifted`, `close`, `redact`, as in the MuPDF worker
 //   (src/components/tools/redact/mupdf-client.js)
 // - `ocr.readings(png)`: a rendered page's OCR readings, each its lines of
 //   `{ text, bbox }` words, the first the one a rebuilt page writes; and
@@ -439,8 +439,8 @@ const inkBox = ([x0, y0, x1, y1]) => {
  * The numbers of the pages in `asked`, each `{ index, exclude }`, that the
  * file redacted by `plan`, `bytes`, draws otherwise than the same plan
  * with no hidden text removed, outside the boxes of `exclude` (`moved`):
- * a removal that moved visible letters. A `moved` that throws names every
- * page asked about.
+ * a hidden removal that moved visible letters. A `moved` that throws names
+ * every page asked about.
  */
 async function movedBy(services, normalized, plan, bytes, asked) {
   if (asked.length === 0) {
@@ -459,15 +459,36 @@ async function movedBy(services, normalized, plan, bytes, asked) {
 }
 
 /**
+ * The numbers of the pages in `asked`, each `{ index, areas }`, on which
+ * `bytes`, the file `normalized` redacted, draws a letter moved, or lost
+ * outside every box of `areas` (`shifted`). A `shifted` that throws names
+ * every page asked about.
+ */
+async function shiftedBy(services, normalized, bytes, asked) {
+  if (asked.length === 0) {
+    return [];
+  }
+  try {
+    return await services.mu.shifted(normalized, bytes, asked);
+  } catch {
+    return asked.map(({ index }) => index + 1);
+  }
+}
+
+/**
  * The file redacted by `plan` with its black boxes, confirmed on each page
- * the plan keeps: `{ bytes, hiddenLeft }`. Each such page of the output is
- * read for hidden text (`hiddenOf`), which finds text the boxes cover
- * wholly, as a small line inside a name's box that its band spares
+ * the plan keeps: `{ bytes, hiddenLeft, moved }`. Each such page of the
+ * output is read for hidden text (`hiddenOf`), which finds text the boxes
+ * cover wholly, as a small line inside a name's box that its band spares
  * (`textBand`). When all of a page's
  * hidden glyphs have probes, they are removed in place and the page is read
  * again. `hiddenLeft` holds the numbers of the pages still holding hidden
- * text, and of those whose hidden removal moved visible letters (`movedBy`),
- * outside the page's boxes and its hidden lines' ink (`inkBox`).
+ * text. `moved` holds those of the pages whose hidden removal moved visible
+ * letters (`movedBy`), outside the page's boxes and its hidden lines' ink
+ * (`inkBox`), and of those on which any removal moved a letter or lost one
+ * outside the page's boxes and the probes applied (`shiftedBy`). Every kept
+ * page is compared, with or without removals, as a form two pages share
+ * carries one page's removal to the other.
  */
 async function redactConfirmed(services, analysis, plan) {
   const redact = (by) =>
@@ -518,11 +539,23 @@ async function redactConfirmed(services, analysis, plan) {
     bytes,
     asked
   );
+  const shifted = await shiftedBy(
+    services,
+    analysis.normalized,
+    bytes,
+    kept.map((index) => ({
+      areas: [
+        ...(pages[index].boxes ?? []),
+        ...(pages[index].whole ?? []),
+        ...(pages[index].hidden ?? []),
+      ],
+      index,
+    }))
+  );
   return {
     bytes,
-    hiddenLeft: [...left.map((index) => index + 1), ...moved].sort(
-      (a, b) => a - b
-    ),
+    hiddenLeft: left.map((index) => index + 1),
+    moved: [...new Set([...moved, ...shifted])].sort((a, b) => a - b),
   };
 }
 
@@ -530,13 +563,14 @@ async function redactConfirmed(services, analysis, plan) {
  * Redacts an analyzed file by `plan`, reads the result back without black
  * boxes, and redacts again over anything still found, up to MAX_ROUNDS;
  * then draws the boxes, confirms each kept page holds no hidden text and
- * moved no visible letter (`redactConfirmed`), and runs the check.
- * Resolves to `{ bytes, hiddenLeft, hits, leftovers, problems, rounds,
- * unreachable }`: `bytes` is the redacted file only when the file is
- * clean, and null otherwise; `hiddenLeft` the page numbers
- * `redactConfirmed` gives; `hits` and `problems` are the check's,
- * `leftovers` the page numbers still holding a match, or a piece of one,
- * when the rounds ran out, and `unreachable` those of `unreachablePages`.
+ * moved no letter (`redactConfirmed`), and runs the check.
+ * Resolves to `{ bytes, hiddenLeft, hits, leftovers, moved, problems,
+ * rounds, unreachable }`: `bytes` is the redacted file only when the file
+ * is clean, and null otherwise; `hiddenLeft` and `moved` the page numbers
+ * `redactConfirmed` gives, both empty when the rounds ran out; `hits` and
+ * `problems` are the check's, `leftovers` the page numbers still holding a
+ * match, or a piece of one, when the rounds ran out, and `unreachable`
+ * those of `unreachablePages`.
  * `progress` follows the work: `{ done, pages, round }` as each round reads
  * pages back, then `{ checking: true }`.
  */
@@ -562,7 +596,7 @@ export async function finishFile(
     );
     if (found.every((boxes) => boxes.length === 0)) {
       progress({ checking: true });
-      const { bytes, hiddenLeft } = await redactConfirmed(
+      const { bytes, hiddenLeft, moved } = await redactConfirmed(
         services,
         analysis,
         pages
@@ -572,6 +606,7 @@ export async function finishFile(
       const clean =
         hiddenLeft.length +
           hits.length +
+          moved.length +
           problems.length +
           unreachable.length ===
         0;
@@ -580,6 +615,7 @@ export async function finishFile(
         hiddenLeft,
         hits,
         leftovers: [],
+        moved,
         problems,
         rounds: round,
         unreachable,
@@ -594,6 +630,7 @@ export async function finishFile(
     leftovers: found.flatMap((boxes, index) =>
       boxes.length > 0 ? [index + 1] : []
     ),
+    moved: [],
     problems: [],
     rounds: MAX_ROUNDS,
     unreachable: unreachablePages(analysis, pages),

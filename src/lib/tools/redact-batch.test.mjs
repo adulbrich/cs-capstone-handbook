@@ -65,6 +65,7 @@ test("blockReasons lists the check's hits, the leftover and unreachable pages, a
     hiddenLeft: [],
     hits: [{ kind: "name", page: 2, where: "text", word: "ottoline" }],
     leftovers: [3],
+    moved: [],
     problems: [
       { page: 0, problem: "outline" },
       { page: 3, problem: "annotations" },
@@ -83,6 +84,7 @@ test("blockReasons lists the check's hits, the leftover and unreachable pages, a
       hiddenLeft: [],
       hits: [],
       leftovers: [],
+      moved: [],
       problems: [],
       unreachable: [],
     }),
@@ -96,10 +98,25 @@ test("blockReasons names each page hidden text was left on", () => {
       hiddenLeft: [2],
       hits: [],
       leftovers: [],
+      moved: [],
       problems: [],
       unreachable: [],
     }),
     [{ page: 2, reason: "hidden" }]
+  );
+});
+
+test("blockReasons names each page whose letters moved", () => {
+  assert.deepEqual(
+    blockReasons({
+      hiddenLeft: [],
+      hits: [],
+      leftovers: [],
+      moved: [3],
+      problems: [],
+      unreachable: [],
+    }),
+    [{ page: 3, reason: "moved" }]
   );
 });
 

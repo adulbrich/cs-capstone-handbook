@@ -30,7 +30,7 @@ import {
   pagesToRebuild,
   planFile,
 } from "./redact-run.mjs";
-import { hiddenText, movedPages } from "./redact-visible.mjs";
+import { hiddenText, movedPages, shiftedPages } from "./redact-visible.mjs";
 
 const terms = buildTerms(
   [
@@ -90,6 +90,9 @@ function inProcess(renders = []) {
       renders.push(dpi);
       return renderPage(mupdf, docs.get(key), index, dpi);
     }),
+    shifted: later((before, after, pages) =>
+      shiftedPages(mupdf, before, after, pages)
+    ),
   };
 }
 
@@ -460,8 +463,13 @@ test("finishFile redacts a PDF of text clean in one round, a sideways name inclu
     dictionary
   );
   assert.deepEqual(
-    { hits: result.hits, problems: result.problems, rounds: result.rounds },
-    { hits: [], problems: [], rounds: 1 }
+    {
+      hits: result.hits,
+      moved: result.moved,
+      problems: result.problems,
+      rounds: result.rounds,
+    },
+    { hits: [], moved: [], problems: [], rounds: 1 }
   );
   const text = allText(result.bytes);
   for (const secret of SECRETS) {
@@ -649,6 +657,7 @@ test("finishFile redacts again what reading the result back finds", async () => 
   const result = await finishFile(run, analysis, plan, terms, dictionary);
   assert.equal(result.rounds, 2);
   assert.deepEqual(result.problems, []);
+  assert.deepEqual(result.moved, [], "the second round's boxes are areas too");
   assert.ok(!allText(result.bytes).includes(STUDENT.first));
   const boxed = plan.filter(
     ({ boxes, whole = [] }) => boxes.length + whole.length > 0
@@ -759,6 +768,7 @@ test("finishFile blocks a kept page drawing a name the redaction cannot reach, a
       hiddenLeft: [],
       hits: [],
       leftovers: [],
+      moved: [],
       problems: [],
       rounds: undefined,
       unreachable: [1, 2],
@@ -794,16 +804,25 @@ test("finishFile blocks a kept page drawing a name the redaction cannot reach, a
 });
 
 /**
- * A result blocked by `hiddenLeft`, `hits`, `leftovers`, `unreachable`, and
- * `problems`.
+ * A result blocked by `hiddenLeft`, `hits`, `leftovers`, `moved`,
+ * `unreachable`, and `problems`.
  */
 const blocked = ({
   hiddenLeft = [],
   hits = [],
   leftovers = [],
+  moved = [],
   problems = [],
   unreachable = [],
-}) => ({ bytes: null, hiddenLeft, hits, leftovers, problems, unreachable });
+}) => ({
+  bytes: null,
+  hiddenLeft,
+  hits,
+  leftovers,
+  moved,
+  problems,
+  unreachable,
+});
 
 test("pagesToRebuild names the pages a blocked file's reasons name, when the review keeps each", () => {
   const analysis = {
@@ -839,6 +858,10 @@ test("pagesToRebuild names the pages a blocked file's reasons name, when the rev
   assert.deepEqual(
     pagesToRebuild(analysis, review, blocked({ hiddenLeft: [2, 1] })),
     [1, 2]
+  );
+  assert.deepEqual(
+    pagesToRebuild(analysis, review, blocked({ hiddenLeft: [1], moved: [1] })),
+    [1]
   );
   const second = review.map((page, i) =>
     i === 1 ? { ...page, rebuild: true } : page
@@ -1027,6 +1050,7 @@ test("finishFile removes text left wholly under a black box, and the file passes
   assert.ok(!text.includes("note"), "the note under the name's box");
   assert.ok(!text.includes(STUDENT.last), "the name");
   assert.deepEqual(result.hiddenLeft, []);
+  assert.deepEqual(result.moved, []);
 });
 
 /**
@@ -1068,7 +1092,8 @@ test("finishFile blocks a page whose hidden removal moved visible letters, and f
     terms,
     dictionary
   );
-  assert.deepEqual(result.hiddenLeft, [1]);
+  assert.deepEqual(result.moved, [1]);
+  assert.deepEqual(result.hiddenLeft, []);
   assert.equal(result.bytes, null);
   const reviewed = await finishReviewed(
     run,
@@ -1085,7 +1110,7 @@ test("finishFile blocks, and finishes, a page whose read-back throws", async () 
   const run = services();
   const analysis = await analyzeFile(run, hiddenFile, terms, dictionary);
   const plan = planFile(analysis, initialReview(analysis));
-  const { hidden } = run.mu;
+  const { hidden, moved } = run.mu;
   run.mu.hidden = later((sourceKey, key, index) => {
     if (index === 3) {
       throw new Error("unreadable");
@@ -1100,6 +1125,67 @@ test("finishFile blocks, and finishes, a page whose read-back throws", async () 
     throw new Error("unreadable");
   });
   const unmoved = await finishFile(run, analysis, plan, terms, dictionary);
-  assert.deepEqual(unmoved.hiddenLeft, [1, 4], "every page it was asked about");
+  assert.deepEqual(unmoved.moved, [1, 4], "every page it was asked about");
+  assert.deepEqual(unmoved.hiddenLeft, []);
   assert.equal(unmoved.bytes, null);
+  run.mu.moved = moved;
+  run.mu.shifted = later(() => {
+    throw new Error("unreadable");
+  });
+  const unshifted = await finishFile(run, analysis, plan, terms, dictionary);
+  assert.deepEqual(unshifted.moved, [1, 4], "every page the plan keeps");
+  assert.deepEqual(unshifted.hiddenLeft, []);
+  assert.equal(unshifted.bytes, null);
+});
+
+/** A page drawing `show` in 12 pt Helvetica from (72, 700). */
+const shown = (show) => pdfOf(`BT /F1 12 Tf 72 700 Td ${show} ET\n`);
+
+test("finishFile blocks a page whose letters moved, and finishReviewed rebuilds it", async () => {
+  // The name's boxes take each word from the middle of the string: in a TJ
+  // the rest of the line moves left by each word's first letter, in a Tj
+  // not. The TJ sets "today" 36 pt off, so it moves 18.672 pt and stays
+  // clear of the boxes; nearer, it would slide under one and read as
+  // covered text left on the page too.
+  const line = `Report by ${STUDENT.first} ${STUDENT.last}`;
+  const run = services();
+  const analysis = await analyzeFile(
+    run,
+    shown(`[(${line}) -3000 (today)] TJ`),
+    terms,
+    dictionary
+  );
+  const review = initialReview(analysis);
+  const result = await finishFile(
+    run,
+    analysis,
+    planFile(analysis, review),
+    terms,
+    dictionary
+  );
+  assert.deepEqual(result.moved, [1]);
+  assert.deepEqual(result.hiddenLeft, []);
+  assert.equal(result.bytes, null);
+  const reviewed = await finishReviewed(
+    run,
+    analysis,
+    review,
+    terms,
+    dictionary
+  );
+  assert.deepEqual(reviewed.rebuilt, [1]);
+  assert.ok(reviewed.bytes, "the rebuilt page passes");
+  const text = allText(reviewed.bytes);
+  for (const secret of SECRETS) {
+    assert.ok(!text.includes(secret), secret);
+  }
+  const tj = await analyzeFile(
+    run,
+    shown(`(${line} today) Tj`),
+    terms,
+    dictionary
+  );
+  const kept = await finishFile(run, tj, planFile(tj), terms, dictionary);
+  assert.deepEqual(kept.moved, []);
+  assert.ok(kept.bytes, "the page drawn as a Tj passes kept");
 });

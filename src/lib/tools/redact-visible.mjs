@@ -40,6 +40,11 @@ const SAME_SPOT = 0.5;
  * a glyph's origin before and after a redaction that does not reach it.
  */
 const TWIN_SPOT = 0.01;
+/**
+ * How far, in points, a letter's origin may move under a redaction before
+ * it counts as moved.
+ */
+const MOVED_SPOT = 0.1;
 /** Points per pixel of the renders. */
 const PIXEL = 72 / VISIBLE_DPI;
 /** A gap between two glyphs wider than this, in em, is a space. */
@@ -925,6 +930,78 @@ export function movedPages(mupdf, before, after, pages) {
     );
   } finally {
     for (const doc of docs) {
+      doc.destroy();
+    }
+  }
+}
+
+/**
+ * The glyphs page `index` of `doc` draws, in drawing order, less the blanks
+ * and a ligature's next letters, which share its head's glyph.
+ */
+function lettersOf(mupdf, doc, index) {
+  const page = doc.loadPage(index);
+  try {
+    return collect(mupdf, page).glyphs.filter(
+      (glyph) => !(glyph.lead || isA(BLANK, glyph.ucs))
+    );
+  } finally {
+    page.destroy();
+  }
+}
+
+/** Whether glyphs `a` and `b` are one letter at one spot, within MOVED_SPOT. */
+const sameLetter = (a, b) =>
+  a.ucs === b.ucs &&
+  a.gid === b.gid &&
+  Math.hypot(a.origin[0] - b.origin[0], a.origin[1] - b.origin[1]) <=
+    MOVED_SPOT;
+
+/**
+ * Whether a redaction moved or lost a letter on page `index`: `before` is
+ * the file it redacted and `after` its output, both open, and `areas` the
+ * boxes, in page space, it removed text under. Each glyph `after` draws, in
+ * drawing order, is matched with the next glyph of `before` of the same
+ * character and glyph ID at the same spot; each `before` glyph passed over
+ * on the way, or left over at the end, must touch an area, as a removed one
+ * does. Any other is a letter moved or lost: MuPDF, taking glyphs from the
+ * middle of a TJ string, drops the first one's width, so the rest of the
+ * line moves left by it. Blanks are not compared.
+ */
+export function movedLetters(mupdf, before, after, index, areas) {
+  const was = lettersOf(mupdf, before, index);
+  const reached = (glyph) => areas.some((box) => touches(glyph.box, box));
+  let next = 0;
+  for (const glyph of lettersOf(mupdf, after, index)) {
+    while (next < was.length && !sameLetter(was[next], glyph)) {
+      if (!reached(was[next])) {
+        return true;
+      }
+      next += 1;
+    }
+    if (next === was.length) {
+      return true;
+    }
+    next += 1;
+  }
+  return !was.slice(next).every(reached);
+}
+
+/**
+ * The page numbers, of `pages`, each `{ index, areas }`, on which the file
+ * `after`, `before` redacted, draws a letter of `before` moved or lost
+ * outside every box of `areas` (`movedLetters`).
+ */
+export function shiftedPages(mupdf, before, after, pages) {
+  const opened = [];
+  try {
+    opened.push(openPdf(mupdf, before));
+    opened.push(openPdf(mupdf, after));
+    return pages.flatMap(({ areas, index }) =>
+      movedLetters(mupdf, opened[0], opened[1], index, areas) ? [index + 1] : []
+    );
+  } finally {
+    for (const doc of opened) {
       doc.destroy();
     }
   }
