@@ -546,3 +546,12 @@ test("hiddenText names only the covered word of a call half under a later white 
   );
   assert.deepEqual(lines(page), [["Covered", "covered"]]);
 });
+
+test("hiddenText keeps the color verdict of letters of a shown call that sit on another background", () => {
+  const [page] = everyPage(
+    helveticaPage(
+      "0 g 66 694 85 20 re f 1 g BT /F1 12 Tf 72 700 Td (Shown on dark planted on white) Tj ET 0 g"
+    )
+  );
+  assert.deepEqual(lines(page), [["planted on white", "color"]]);
+});

@@ -491,14 +491,11 @@ function without(mupdf, bytes, index, probes) {
  * advance may give, counts as changed: nothing says its glyph is hidden.
  */
 function changed(full, less, box) {
-  const scale = VISIBLE_DPI / 72;
-  const x0 = Math.max(0, Math.floor(box[0] * scale) - full.x);
-  const y0 = Math.max(0, Math.floor(box[1] * scale) - full.y);
-  const x1 = Math.min(full.width, Math.ceil(box[2] * scale) - full.x);
-  const y1 = Math.min(full.height, Math.ceil(box[3] * scale) - full.y);
-  if (area(box) === 0 || x0 >= x1 || y0 >= y1) {
+  const span = pixelSpan(full, box);
+  if (!span) {
     return true;
   }
+  const [x0, y0, x1, y1] = span;
   for (let y = y0; y < y1; y += 1) {
     const row = y * full.stride;
     for (
@@ -512,6 +509,45 @@ function changed(full, less, box) {
     }
   }
   return false;
+}
+
+/**
+ * The pixels of `render` that `box` covers, as a column and row range
+ * `[x0, y0, x1, y1]` clamped to the render, or null when it holds none or
+ * `box` has no area.
+ */
+function pixelSpan(render, box) {
+  const scale = VISIBLE_DPI / 72;
+  const x0 = Math.max(0, Math.floor(box[0] * scale) - render.x);
+  const y0 = Math.max(0, Math.floor(box[1] * scale) - render.y);
+  const x1 = Math.min(render.width, Math.ceil(box[2] * scale) - render.x);
+  const y1 = Math.min(render.height, Math.ceil(box[3] * scale) - render.y);
+  return area(box) === 0 || x0 >= x1 || y0 >= y1 ? null : [x0, y0, x1, y1];
+}
+
+/**
+ * The median of each channel of the pixels of `render` that `box` covers,
+ * or null when it covers none: in a render without a glyph's run, what is
+ * behind the glyph.
+ */
+function background(render, box) {
+  const span = pixelSpan(render, box);
+  if (!span) {
+    return null;
+  }
+  const [x0, y0, x1, y1] = span;
+  return Array.from({ length: render.channels }, (_, channel) => {
+    const values = new Uint8Array((x1 - x0) * (y1 - y0));
+    let at = 0;
+    for (let y = y0; y < y1; y += 1) {
+      const row = y * render.stride + channel;
+      for (let x = x0; x < x1; x += 1) {
+        values[at] = render.pixels[row + x * render.channels];
+        at += 1;
+      }
+    }
+    return values.sort()[Math.floor(values.length / 2)];
+  });
 }
 
 /**
@@ -569,26 +605,43 @@ function pixelTier(
         verdicts.set(glyph, pixelReason(glyph, fills));
       }
     }
+    oneColorPerRun(glyphs, verdicts, less.pixels);
   }
 }
 
 /**
- * Drops each "color" verdict of a run with a glyph in `heads` that shows.
- * One device call paints in one color, so a letter that changes nothing
- * only by its color, as a thin stem of faint gray can, shows when another
- * letter of its call does. Clipped, covered, and invisible glyphs keep
- * their verdicts, glyph by glyph.
+ * Drops each "color" verdict of `glyphs`, one color's glyphs, whose run has
+ * a glyph that shows on the same background: `background` in `less`, the
+ * render without those runs, within SHOWN on every channel. One device call
+ * paints in one color, so a letter that changes nothing only by its color,
+ * as a thin stem of faint gray can, shows when another letter of its call
+ * shows over the same ground; on another ground, as white letters running
+ * off a dark box onto the page, it stays hidden. Clipped, covered, and
+ * invisible glyphs keep their verdicts, glyph by glyph.
  */
-function oneColorPerRun(heads, verdicts) {
-  const showing = new Set();
-  for (const glyph of heads) {
-    if (!verdicts.has(glyph)) {
-      showing.add(glyph.run);
-    }
+function oneColorPerRun(glyphs, verdicts, less) {
+  const byRun = new Map();
+  for (const glyph of glyphs) {
+    addTo(byRun, glyph.run, glyph);
   }
-  for (const [glyph, reason] of verdicts) {
-    if (reason === "color" && showing.has(glyph.run)) {
-      verdicts.delete(glyph);
+  for (const run of byRun.values()) {
+    const faded = run.filter((glyph) => verdicts.get(glyph) === "color");
+    const shown = run.filter((glyph) => !verdicts.has(glyph));
+    if (faded.length === 0 || shown.length === 0) {
+      continue;
+    }
+    const grounds = shown
+      .map((glyph) => background(less, glyph.box))
+      .filter(Boolean);
+    for (const glyph of faded) {
+      const ground = background(less, glyph.box);
+      const same = (other) =>
+        other.every(
+          (level, channel) => Math.abs(level - ground[channel]) < SHOWN
+        );
+      if (ground && grounds.some(same)) {
+        verdicts.delete(glyph);
+      }
     }
   }
 }
@@ -748,8 +801,8 @@ function echoesOf(verdicts) {
  * source's crop box. The rest are judged by their pixels (`pixelTier`):
  * clipped away, covered, a clip with nothing drawn through it, or the
  * color of what is behind them, which holds only when no other glyph of
- * the same call shows (`oneColorPerRun`). A glyph inside a soft mask or
- * tiling pattern counts as shown.
+ * the same call shows on the same background (`oneColorPerRun`). A glyph
+ * inside a soft mask or tiling pattern counts as shown.
  *
  * `hidden` lists the hidden text as lines, `{ text, box, reason }`, in
  * drawing order, `box` in page space (as `readPage` quads and Redact
@@ -792,7 +845,6 @@ export function hiddenText(mupdf, { source, doc, bytes }, index) {
     );
     if (tested.length > 0) {
       pixelTier(mupdf, { bytes, fills, index, page }, heads, tested, verdicts);
-      oneColorPerRun(heads, verdicts);
     }
     for (const glyph of verdicts.keys()) {
       lying.delete(glyph);
