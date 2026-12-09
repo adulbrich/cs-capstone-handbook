@@ -128,3 +128,23 @@ test("ocrLines marks each word a match touches and keeps the others", () => {
     ],
   ]);
 });
+
+test("ocrLines joins a comb field's cells across the lines OCR reads them in", () => {
+  // OCR's sparse reading puts the first cell on a line of its own. Cells
+  // 40 pixels apart, each one's ink 12 across and 17 high.
+  const at = (char, i) => word(char, i * 40, 0, i * 40 + 12, 17);
+  const lines = [
+    [at("O", 0)],
+    [..."ttoline"].map((char, i) => at(char, i + 1)),
+  ];
+  const toPage = pixelsToPage({ scale: 2, x: 0, y: 0 });
+  const { lines: marked, matches } = ocrLines(lines, terms, dictionary, toPage);
+  assert.deepEqual(
+    marked.flat().map((w) => w.redact),
+    new Array(8).fill(true)
+  );
+  assert.deepEqual(
+    matches.map((m) => [m.kind, m.word]),
+    [["name", "ottoline"]]
+  );
+});

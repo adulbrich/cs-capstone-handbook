@@ -233,3 +233,95 @@ test("holdsOnly lets a redaction remove, never keep a piece of a match", () => {
   assert.equal(holdsOnly("By Ot e, on the parser", kept), false);
   assert.equal(holdsOnly("By , on the parser line", kept), false);
 });
+
+/**
+ * One line of single characters: `chars` with a space between, each
+ * character's box `widths[i]` across and 12 high, centered at `centers[i]`,
+ * and `boxOf` giving each unit's box, a space's null.
+ */
+function cells(chars, centers, widths, top = () => 0) {
+  const text = [...chars].join(" ");
+  const boxes = [];
+  [...chars].forEach((_, i) => {
+    const half = widths[i] / 2;
+    boxes.push([centers[i] - half, top(i), centers[i] + half, top(i) + 12]);
+    boxes.push(null);
+  });
+  return { boxOf: (i) => boxes[i] ?? null, text };
+}
+
+const stepping = (n, step, from = 0) =>
+  Array.from({ length: n }, (_, i) => from + i * step);
+
+const joined = ({ text, boxOf }, ink = false) =>
+  findMatches(text, terms, dictionary, { boxOf, ink }).map(
+    ({ end, kind, start, word }) => [
+      kind,
+      word,
+      text.slice(start, end) === text,
+    ]
+  );
+
+test("findMatches reads single characters a comb's cells apart as one word, matched whole", () => {
+  // Cells three digit widths apart, as 20 pt cells hold 12 pt digits.
+  const id = cells("934000123", stepping(9, 20), new Array(9).fill(6.67));
+  assert.deepEqual(joined(id), [["id", "934000123", true]]);
+  // Glyphs of different widths centered in 11 pt cells: their centers step
+  // evenly, under twice the median width, while the gaps between them do not.
+  const name = cells("Marsh", stepping(5, 11), [10, 6.67, 4, 6, 6.67]);
+  assert.deepEqual(joined(name), [["name", "marsh", true]]);
+  const login = "quillfeo@ex.edu";
+  const email = cells(login, stepping(login.length, 18), new Array(15).fill(6));
+  assert.deepEqual(joined(email), [["email", login, true]]);
+  // Joined, the run is matched exactly: a typo is not.
+  const typo = cells("Ottolime", stepping(8, 20), new Array(8).fill(6));
+  assert.deepEqual(joined(typo), []);
+});
+
+test("findMatches keeps single characters of ordinary text apart: one space between, out of line, or with no boxes", () => {
+  // Digits a space apart step 1.5 widths, and would join to an ID.
+  const digits = cells("1234567", stepping(7, 10.01), new Array(7).fill(6.67));
+  assert.deepEqual(joined(digits), []);
+  // Letters a space apart keep the gaps even, so their centers step unevenly.
+  const widths = [10, 6.67, 4, 6, 6.67];
+  const centers = [5];
+  for (let i = 1; i < 5; i += 1) {
+    centers.push(centers[i - 1] + (widths[i - 1] + widths[i]) / 2 + 3.34);
+  }
+  assert.deepEqual(joined(cells("Marsh", centers, widths)), []);
+  // A column of digits, one a line, is not a run.
+  const column = cells(
+    "934000123",
+    stepping(9, 20),
+    new Array(9).fill(6.67),
+    (i) => i * 14
+  );
+  assert.deepEqual(joined(column), []);
+  // Monospace digits a space apart step exactly two widths.
+  const mono = cells("934000123", stepping(9, 14.4), new Array(9).fill(7.2));
+  assert.deepEqual(joined(mono), []);
+  const spaced = cells("934000123", stepping(9, 20), new Array(9).fill(6.67));
+  assert.deepEqual(findMatches(spaced.text, terms, dictionary), []);
+});
+
+test("findMatches reads OCR's boxes, around each character's ink, by their larger side: spaced letters stay apart, a comb's digits join", () => {
+  // `layout` with every box `high` tall.
+  const tall = ({ boxOf, text }, high) => ({
+    boxOf: (i) => boxOf(i) && [boxOf(i)[0], 0, boxOf(i)[2], high],
+    text,
+  });
+  // Letters a space apart, OCR's ink 0.46 of a step across, 0.68 high: as
+  // wide as their advance, they would sit at a comb's pitch.
+  const letters = tall(
+    cells("Ottoline", stepping(8, 20), new Array(8).fill(9.2)),
+    13.7
+  );
+  assert.deepEqual(joined(letters), [["name", "ottoline", true]]);
+  assert.deepEqual(joined(letters, true), []);
+  // 20 pt cells holding 12 pt digits: the ink 8.7 high, 5.6 across.
+  const digits = tall(
+    cells("934000123", stepping(9, 20), new Array(9).fill(5.6)),
+    8.7
+  );
+  assert.deepEqual(joined(digits, true), [["id", "934000123", true]]);
+});

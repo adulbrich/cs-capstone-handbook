@@ -5,6 +5,7 @@ import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { hiddenTextOf, initialReview, textSource } from "./redact-batch.mjs";
 import { checkPdf } from "./redact-check.mjs";
 import {
+  buildComb,
   buildFixture,
   buildFormAnswers,
   buildHidden,
@@ -1116,6 +1117,65 @@ test("a kept page keeps a form answer that NeedAppearances has MuPDF lay out ane
 
 test("a kept page keeps a form answer MuPDF draws as stored when NeedAppearances is false", async () => {
   assert.deepEqual(await formAnswerKept(false), KEPT_ANSWER);
+});
+
+/**
+ * A kept page of `bytes` run end to end: its matches' kinds, whether it was
+ * rebuilt, and the output's text with its spaces and line breaks taken
+ * out, or null when the check blocked the file.
+ */
+async function keptRun(bytes) {
+  const run = services();
+  const analysis = await analyzeFile(run, bytes, terms, dictionary);
+  const review = initialReview(analysis);
+  const result = await finishReviewed(run, analysis, review, terms, dictionary);
+  return {
+    kinds: analysis.pages.flatMap((page) => page.matches.map((m) => m.kind)),
+    rebuilt: result.rebuilt,
+    text: result.bytes && allText(result.bytes).replace(/\s/gu, ""),
+  };
+}
+
+test("a kept page loses a roster ID in a comb field that NeedAppearances has MuPDF lay out a cell at a time, and the check passes", async () => {
+  const kept = await keptRun(
+    buildComb(mupdf, { chars: STUDENT.id, need: true, perCell: false })
+  );
+  assert.deepEqual(kept.kinds, ["id"]);
+  assert.deepEqual(kept.rebuilt, []);
+  assert.equal(kept.text, "Student:");
+});
+
+test("a kept page loses a roster ID in a comb field whose stored appearance draws a cell at a time", async () => {
+  const kept = await keptRun(
+    buildComb(mupdf, { chars: STUDENT.id, need: false, perCell: true })
+  );
+  assert.deepEqual(kept.kinds, ["id"]);
+  assert.equal(kept.text, "Student:");
+});
+
+test("a kept page loses a name typed into a comb field", async () => {
+  const kept = await keptRun(
+    buildComb(mupdf, { chars: STUDENT.first, need: true, perCell: false })
+  );
+  assert.deepEqual(kept.kinds, ["name"]);
+  assert.equal(kept.text, "Student:");
+});
+
+test("a kept page keeps every single-character word of ordinary text, a list of seven digits included", async () => {
+  const lines = [
+    "I saw a b c and I left",
+    "Steps 1 2 3",
+    "Rate each from 1 2 3 4 5 6 7",
+  ];
+  const kept = await keptRun(
+    pdfOf(
+      lines
+        .map((line, i) => `BT /F1 12 Tf 72 ${700 - 20 * i} Td (${line}) Tj ET`)
+        .join("\n")
+    )
+  );
+  assert.deepEqual(kept.kinds, []);
+  assert.equal(kept.text, lines.join("").replace(/\s/gu, ""));
 });
 
 test("a rebuilt page leaves out a word at least half inside an undrawn hidden line, and keeps one less than half inside or under hidden text of another reason", () => {

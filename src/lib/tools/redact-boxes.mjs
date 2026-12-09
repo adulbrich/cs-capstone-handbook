@@ -23,6 +23,12 @@ const union = (a, b) => [
 ];
 
 /**
+ * The box of each unit of a page read from the PDF, as `findMatches` takes
+ * it: unit `i`'s quad's box in `page.quads`, or null.
+ */
+export const unitBoxes = (page) => (i) => quadBox(page.quads, i);
+
+/**
  * The boxes covering each match on a page read from the PDF: `page.text`
  * with `page.quads`, eight numbers per text unit, all zero for a unit with
  * no glyph (a line break). One box per line a match covers: a line break
@@ -99,36 +105,51 @@ export const pixelsToPage =
 
 /**
  * OCR's lines with each word marked: `lines` holds each line's words as
- * `{ text, bbox: { x0, y0, x1, y1 } }` in raster pixels. Each line is matched
- * as one string, so a phone number split over words still matches. Gives
- * the lines again as `{ text, box, redact }` words, `box` in page space
- * through `toPage`, `redact` true for every word a match touches; and the
- * matches.
+ * `{ text, bbox: { x0, y0, x1, y1 } }` in raster pixels. The lines are
+ * matched as one text, a line break between two and a space between two
+ * words, with each word's box around its ink, so a phone number split
+ * over words still matches and a comb field's cells join across the lines
+ * OCR puts them on.
+ * Gives the lines again as `{ text, box, redact }` words, `box` in page
+ * space through `toPage`, `redact` true for every word a match touches;
+ * and the matches.
  */
 export function ocrLines(lines, terms, dictionary, toPage) {
-  const marked = [];
-  const matches = [];
-  for (const words of lines) {
-    let text = "";
-    const spans = words.map((w) => {
-      const start = text.length + (text ? 1 : 0);
-      text = text ? `${text} ${w.text}` : w.text;
+  let text = "";
+  const boxes = [];
+  const append = (piece, box) => {
+    text += piece;
+    boxes.push(...new Array(piece.length).fill(box));
+  };
+  const spans = lines.map((words, line) => {
+    if (line > 0) {
+      append("\n", null);
+    }
+    return words.map((word, i) => {
+      if (i > 0) {
+        append(" ", null);
+      }
+      const start = text.length;
+      const { x0, y0, x1, y1 } = word.bbox;
+      append(word.text, [x0, y0, x1, y1]);
       return [start, text.length];
     });
-    const found = findMatches(text, terms, dictionary);
-    matches.push(...found);
-    marked.push(
-      words.map((word, i) => {
-        const [from, to] = spans[i];
-        const { x0, y0, x1, y1 } = word.bbox;
-        return {
-          box: toPage([x0, y0, x1, y1]),
-          redact: found.some((m) => from < m.end && to > m.start),
-          text: word.text,
-        };
-      })
-    );
-  }
+  });
+  const matches = findMatches(text, terms, dictionary, {
+    boxOf: (i) => boxes[i] ?? null,
+    ink: true,
+  });
+  const marked = lines.map((words, line) =>
+    words.map((word, i) => {
+      const [from, to] = spans[line][i];
+      const { x0, y0, x1, y1 } = word.bbox;
+      return {
+        box: toPage([x0, y0, x1, y1]),
+        redact: matches.some((m) => from < m.end && to > m.start),
+        text: word.text,
+      };
+    })
+  );
   return { lines: marked, matches };
 }
 

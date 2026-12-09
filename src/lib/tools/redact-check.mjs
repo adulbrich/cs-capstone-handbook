@@ -882,15 +882,53 @@ export function imageViews(image) {
   return [{ height, rgba, width }];
 }
 
-/** A page's text from pdf.js items, each item followed by `between`. */
-function joinItems(items, between) {
+/**
+ * The box, on the page as shown, of a pdf.js text item: the item runs
+ * `width` along its baseline from its origin and `height` up from it, in
+ * the space of its `transform`, which `view`, the page's viewport
+ * transform, takes to the page turned as its rotation shows it, as
+ * MuPDF's quads are.
+ */
+function itemBox(item, view) {
+  const [a, b, c, d, e, f] = item.transform;
+  const along = Math.hypot(a, b) || 1;
+  const up = Math.hypot(c, d) || 1;
+  const run = [(a / along) * item.width, (b / along) * item.width];
+  const rise = [(c / up) * item.height, (d / up) * item.height];
+  const corners = [
+    [e, f],
+    [e + run[0], f + run[1]],
+    [e + rise[0], f + rise[1]],
+    [e + run[0] + rise[0], f + run[1] + rise[1]],
+  ].map(([x, y]) => [
+    view[0] * x + view[2] * y + view[4],
+    view[1] * x + view[3] * y + view[5],
+  ]);
+  const xs = corners.map(([x]) => x);
+  const ys = corners.map(([, y]) => y);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+/**
+ * A page's text from pdf.js items, each item followed by `between`: `text`,
+ * and `boxOf(i)`, the box of the item unit `i` is in on the page as shown
+ * (`itemBox`, through `view`), or null for a unit between items.
+ */
+function joinItems(items, between, view = [1, 0, 0, 1, 0, 0]) {
   let text = "";
+  const boxes = [];
   for (const item of items) {
     if (typeof item.str === "string") {
-      text += item.str + (item.hasEOL ? "\n" : between);
+      const box = itemBox(item, view);
+      const after = item.hasEOL ? "\n" : between;
+      text += item.str + after;
+      boxes.push(
+        ...new Array(item.str.length).fill(box),
+        ...new Array(after.length).fill(null)
+      );
     }
   }
-  return text;
+  return { boxOf: (i) => boxes[i] ?? null, text };
 }
 
 /** An image's size and a digest of its pixels, which tell two images apart. */
@@ -1317,8 +1355,15 @@ async function checkPage(pdfjs, pdf, number, state) {
     state.problems.push({ page: number, problem: "hidden text" });
   }
   const { items } = await page.getTextContent();
-  state.record(number, "text", joinItems(items, ""));
-  state.record(number, "text", joinItems(items, " "));
+  state.record(number, "text", joinItems(items, "").text);
+  // Only the spaced join reads a comb field's cells as one word: the bare
+  // one glues the first cell to an item before it on no line end of its own.
+  const spaced = joinItems(
+    items,
+    " ",
+    page.getViewport({ scale: 1 }).transform
+  );
+  state.record(number, "text", spaced.text, spaced.boxOf);
   for (const { image, object } of await paintedImages(pdfjs, page, ops)) {
     if (!image?.data) {
       state.problems.push({ page: number, problem: "unreadable image" });
@@ -1400,8 +1445,13 @@ export async function checkPdf({
 }) {
   const hits = [];
   const seen = new Set();
-  const record = (page, where, text) => {
-    for (const { kind, word } of findMatches(text, terms, dictionary)) {
+  const record = (page, where, text, boxOf = null) => {
+    for (const { kind, word } of findMatches(
+      text,
+      terms,
+      dictionary,
+      boxOf && { boxOf }
+    )) {
       const key = `${page} ${where} ${word}`;
       if (!seen.has(key)) {
         seen.add(key);

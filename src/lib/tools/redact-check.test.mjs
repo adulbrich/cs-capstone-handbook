@@ -13,6 +13,7 @@ import {
 } from "./redact-check.mjs";
 import { findMatches } from "./redact-match.mjs";
 import {
+  buildComb,
   buildFixture,
   buildPhoto,
   buildThumbnail,
@@ -70,6 +71,68 @@ function streamPdf(dict, data) {
   const tail = new TextEncoder().encode("\nendstream\nendobj\n%%EOF\n");
   return new Uint8Array([...head, ...data, ...tail]);
 }
+
+test("checkPdf reads a comb field's cells, one a character, as one word, an ID's and a name's alike", async () => {
+  const textHits = async (chars) => {
+    const { hits } = await checkPdf({
+      bytes: normalizePdf(
+        mupdf,
+        buildComb(mupdf, { chars, need: false, perCell: true })
+      ),
+      dictionary,
+      documentOptions,
+      ocrImage: noText,
+      pdfjs,
+      terms,
+    });
+    return hits
+      .filter(({ where }) => where === "text")
+      .map(({ kind, word }) => [kind, word]);
+  };
+  assert.deepEqual(await textHits(STUDENT.id), [["id", STUDENT.id]]);
+  assert.deepEqual(await textHits(STUDENT.first), [
+    ["name", STUDENT.first.toLowerCase()],
+  ]);
+});
+
+test("checkPdf reads cells as the page shows them, turned by its rotation: a comb upright on a turned page joins, a column of line numbers does not", async () => {
+  // Shown turned a quarter clockwise, text upright on screen runs up the
+  // page's own space, and a column on screen is a row there.
+  const turned = (cells) => {
+    const pdf = new mupdf.PDFDocument();
+    const font = pdf.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+    const shows = cells.map(
+      ([x, y, char]) => `0 1 -1 0 ${x} ${y} Tm (${char}) Tj`
+    );
+    pdf.insertPage(
+      -1,
+      pdf.addPage(
+        [0, 0, 612, 792],
+        90,
+        { Font: { F1: font } },
+        `BT /F1 12 Tf ${shows.join(" ")} ET`
+      )
+    );
+    return pdf.saveToBuffer("").asUint8Array().slice();
+  };
+  const textHits = async (bytes) => {
+    const { hits } = await checkPdf({
+      bytes,
+      dictionary,
+      documentOptions,
+      ocrImage: noText,
+      pdfjs,
+      terms,
+    });
+    return hits
+      .filter(({ where }) => where === "text")
+      .map(({ kind, word }) => [kind, word]);
+  };
+  const comb = [...STUDENT.id].map((char, i) => [300, 100 + 20 * i, char]);
+  assert.deepEqual(await textHits(turned(comb)), [["id", STUDENT.id]]);
+  const numbers = [..."123456789"].map((char, i) => [100 + 14 * i, 72, char]);
+  assert.deepEqual(await textHits(turned(numbers)), []);
+});
 
 test("scanRaw decodes Flate streams and counts the images a page could paint", () => {
   const scan = scanRaw(redacted);

@@ -18,6 +18,7 @@ import {
   pixelsToPage,
   textBand,
   textBoxes,
+  unitBoxes,
 } from "./redact-boxes.mjs";
 import { findMatches, holdsOnly, unmatchedText } from "./redact-match.mjs";
 import { isScannedPage } from "./redact-pdf.mjs";
@@ -57,13 +58,16 @@ const holdsMiddle = ([x0, y0, x1, y1], b) => {
 const isTall = ([x0, y0, x1, y1]) => y1 - y0 > 2 * (x1 - x0);
 
 /**
- * A page's own text, its matches, the boxes over them (`boxes` over the
+ * A page's own text, its matches, found with each unit's box so a comb
+ * field's cells match as one word, the boxes over them (`boxes` over the
  * level matches, `sideways` over the rest, `isSideways`), and the text it
  * keeps (`unmatchedText`).
  */
 async function readText(mu, key, index, terms, dictionary) {
   const read = await mu.read(key, index);
-  const matches = findMatches(read.text, terms, dictionary);
+  const matches = findMatches(read.text, terms, dictionary, {
+    boxOf: unitBoxes(read),
+  });
   const sideways = matches.filter((match) => isSideways(read, match));
   const level = matches.filter((match) => !sideways.includes(match));
   return {

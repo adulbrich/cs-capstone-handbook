@@ -530,6 +530,72 @@ export function buildNeedAppearances(mupdf, need) {
 }
 
 /**
+ * A form with the label "Student:" and one comb field holding `chars`, a
+ * 20 pt cell a character, the font 12 pt. Its AcroForm sets
+ * NeedAppearances to `need`. The stored appearance draws `chars` as one
+ * string or, with `perCell`, each character centered in its cell, as a
+ * program filling a comb field lays it out.
+ */
+export function buildComb(mupdf, { chars, need, perCell }) {
+  const doc = new mupdf.PDFDocument();
+  const font = new mupdf.Font("Helvetica");
+  const helv = doc.addSimpleFont(font, "Latin");
+  doc.insertPage(
+    -1,
+    doc.addPage(
+      [0, 0, 612, 792],
+      0,
+      { Font: { F1: helv } },
+      text(72, 700, "Student:")
+    )
+  );
+  const cell = 20;
+  const cells = [...chars].map((char, i) => {
+    const advance =
+      font.advanceGlyph(font.encodeCharacter(char.codePointAt(0)), 0) * 12;
+    return `1 0 0 1 ${i * cell + (cell - advance) / 2} 6 Tm (${char}) Tj`;
+  });
+  const drawn = perCell
+    ? `BT /F1 12 Tf ${cells.join(" ")} ET`
+    : text(2, 6, chars);
+  const width = cell * [...chars].length;
+  const appearance = doc.addStream(`/Tx BMC ${drawn}EMC`, {
+    BBox: [0, 0, width, 20],
+    Resources: { Font: { F1: helv } },
+    Subtype: "Form",
+    Type: "XObject",
+  });
+  const field = doc.addObject({
+    AP: { N: appearance },
+    DA: "(/F1 12 Tf 0 g)",
+    F: 4,
+    FT: "Tx",
+    Ff: 16_777_216, // Comb, bit 25 of the field flags.
+    MaxLen: [...chars].length,
+    P: doc.findPage(0),
+    Rect: [72, 600, 72 + width, 620],
+    Subtype: "Widget",
+    T: "(student)",
+    Type: "Annot",
+    V: `(${chars})`,
+  });
+  doc.findPage(0).put("Annots", [field]);
+  doc
+    .getTrailer()
+    .get("Root")
+    .put("AcroForm", {
+      DA: "(/F1 12 Tf 0 g)",
+      DR: { Font: { F1: helv } },
+      Fields: [field],
+      NeedAppearances: need,
+    });
+  const buffer = doc.saveToBuffer("");
+  const bytes = buffer.asUint8Array().slice();
+  buffer.destroy();
+  return bytes;
+}
+
+/**
  * A form whose answers sit in a layer that is off when the file opens: the
  * labels "Name:" and "Date:" show, and the answers after each, the
  * student's first name and "Monday", are drawn one after the other once

@@ -158,8 +158,8 @@ function isTypo(word, terms, dictionary) {
   return cache.get(word);
 }
 
-/** How a word matches the roster: "name", "typo", or null. */
-function wordKind(word, sourceFirst, terms, dictionary) {
+/** Whether a word is a roster word as written, no typo: "name" or null. */
+function exactKind(word, sourceFirst, terms) {
   if (terms.exact.has(word)) {
     return "name";
   }
@@ -169,7 +169,15 @@ function wordKind(word, sourceFirst, terms, dictionary) {
   ) {
     return "name";
   }
-  return isTypo(word, terms, dictionary) ? "typo" : null;
+  return null;
+}
+
+/** How a word matches the roster: "name", "typo", or null. */
+function wordKind(word, sourceFirst, terms, dictionary) {
+  return (
+    exactKind(word, sourceFirst, terms) ??
+    (isTypo(word, terms, dictionary) ? "typo" : null)
+  );
 }
 
 const DIGIT = /\d/u;
@@ -302,27 +310,221 @@ function wordHits(text, folded, starts, terms, dictionary, add) {
   }
 }
 
+/** How far a step between cells may stray from the run's median, as a share of it. */
+const PITCH_SLACK = 0.1;
+/**
+ * The least step between cells' centers, for boxes as wide as each
+ * character's advance, as a page's text and pdf.js give them, in widths of
+ * the run's median cell: one space between single characters of text
+ * steps 1.45 to 1.6 widths in proportional fonts and exactly 2 in
+ * monospace ones, and the cells of the comb fields measured step 2.1
+ * widths or more.
+ */
+const CELL_STEP = 2.05;
+/**
+ * The least step between cells' centers, for boxes around each
+ * character's ink, as OCR gives them, in the larger side of the run's
+ * median cell: OCR's boxes are narrower than a character's advance by
+ * amounts that vary with the glyph, so widths cannot tell spaced text from
+ * a comb. Spaced letters of proportional fonts step 1.46 to 1.51 of it,
+ * and a comb's 20 pt cells holding 12 pt digits 2.29. Monospace text a
+ * space apart steps 1.92 to 2.49, as a comb's cells would: a scan holds
+ * nothing that tells the two apart.
+ */
+const INK_STEP = 2;
+const TOKEN = /\S+/gu;
+
+const median = (values) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const half = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? sorted[half]
+    : (sorted[half - 1] + sorted[half]) / 2;
+};
+const spread = (values) => Math.max(...values) - Math.min(...values);
+const middle = ([x0, , x1]) => (x0 + x1) / 2;
+
+/** Whether boxes `a` and `b` share half the smaller one's height: one line. */
+const level = (a, b) =>
+  Math.min(a[3], b[3]) - Math.max(a[1], b[1]) >=
+  Math.min(a[3] - a[1], b[3] - b[1]) / 2;
+
+/**
+ * Whether `cells`, single characters left to right on one line, sit at a
+ * comb field's even pitch: their centers step evenly, each step within
+ * PITCH_SLACK of the median. With `ink` boxes, OCR's, the step is INK_STEP
+ * times the median cell's larger side or more. Otherwise either the step
+ * is CELL_STEP widths of the median cell or more, or, for three cells or
+ * more, the gaps between them vary twice as much as the steps and by a
+ * tenth of a step, as glyphs of different widths centered in equal cells
+ * leave them. Text a space apart keeps its gaps even instead, so its
+ * centers step with the widths; ink boxes' gaps vary with the glyphs.
+ */
+function evenPitch(cells, ink) {
+  const steps = cells
+    .slice(1)
+    .map((cell, i) => middle(cell.box) - middle(cells[i].box));
+  const step = median(steps);
+  if (steps.some((s) => Math.abs(s - step) > PITCH_SLACK * step)) {
+    return false;
+  }
+  if (ink) {
+    const sides = cells.map(({ box }) =>
+      Math.max(box[2] - box[0], box[3] - box[1])
+    );
+    return step >= INK_STEP * median(sides);
+  }
+  if (step >= CELL_STEP * median(cells.map(({ box }) => box[2] - box[0]))) {
+    return true;
+  }
+  const gaps = cells.slice(1).map((cell, i) => cell.box[0] - cells[i].box[2]);
+  return (
+    cells.length >= 3 &&
+    spread(gaps) >= PITCH_SLACK * step &&
+    spread(gaps) >= 2 * spread(steps)
+  );
+}
+
+/** The box holding the boxes `boxOf` gives units `from` to `to` of, or null. */
+function unitsBox(boxOf, from, to) {
+  let box = null;
+  for (let i = from; i < to; i += 1) {
+    const unit = boxOf(i);
+    if (unit) {
+      box = box
+        ? [
+            Math.min(box[0], unit[0]),
+            Math.min(box[1], unit[1]),
+            Math.max(box[2], unit[2]),
+            Math.max(box[3], unit[3]),
+          ]
+        : unit;
+    }
+  }
+  return box;
+}
+
+/**
+ * The run `cell` goes on: `run` with it, when it sits level with the last
+ * cell, to its right, at the run's step; else a new run, from the last
+ * cell when only the step breaks, `close` taking the old one.
+ */
+function extended(run, cell, close) {
+  const last = run.at(-1);
+  if (!last) {
+    return [cell];
+  }
+  if (!(level(last.box, cell.box) && middle(cell.box) > middle(last.box))) {
+    close(run);
+    return [cell];
+  }
+  if (run.length >= 2) {
+    const step = middle(run[1].box) - middle(run[0].box);
+    const next = middle(cell.box) - middle(last.box);
+    if (Math.abs(next - step) > PITCH_SLACK * step) {
+      close(run);
+      return [last, cell];
+    }
+  }
+  run.push(cell);
+  return run;
+}
+
+/**
+ * The runs of single characters in folded text `folded`, each a word of its
+ * own at a comb field's even pitch (`evenPitch`), as `{ from, to, cells }`
+ * in `folded`'s offsets, `cells` holding each one's character and its first
+ * source character. `boxOf(i)` is the box of `text`'s unit `i`, or null,
+ * and `ink` says the boxes are OCR's (`evenPitch`). A run follows the
+ * boxes, not the lines: a reader may put each cell on a line of its own.
+ */
+function cellRuns(text, folded, starts, ends, { boxOf, ink }) {
+  const runs = [];
+  const close = (done) => {
+    if (done.length >= 2 && evenPitch(done, ink)) {
+      runs.push(done);
+    }
+  };
+  let run = [];
+  for (const m of folded.matchAll(TOKEN)) {
+    const from = m.index;
+    const to = from + m[0].length;
+    const box =
+      [...m[0]].length === 1
+        ? unitsBox(boxOf, starts[from], ends[to - 1])
+        : null;
+    if (box) {
+      const cell = { box, char: m[0], from, source: text[starts[from]], to };
+      run = extended(run, cell, close);
+    } else {
+      close(run);
+      run = [];
+    }
+  }
+  close(run);
+  return runs.map((cells) => ({
+    cells,
+    from: cells[0].from,
+    to: cells.at(-1).to,
+  }));
+}
+
+/**
+ * The hits of runs of single characters at a comb field's pitch
+ * (`cellRuns`), each read as one word: a run whose characters, joined,
+ * hold an email, an ID, or a phone number, a roster ID or login, or a
+ * roster word matched exactly, with no typo, is one hit over every cell.
+ */
+function cellHits(text, folded, starts, ends, layout, terms, add) {
+  for (const { cells, from, to } of cellRuns(
+    text,
+    folded,
+    starts,
+    ends,
+    layout
+  )) {
+    const word = cells.map(({ char }) => char).join("");
+    const kinds = [];
+    shapeHits(word, terms, (_from, _to, kind) => kinds.push(kind));
+    const firsts = cells.flatMap(({ char, source }) =>
+      new Array(char.length).fill(source)
+    );
+    for (const m of word.matchAll(WORD)) {
+      const kind = exactKind(m[0], firsts[m.index], terms);
+      if (kind) {
+        kinds.push(kind);
+      }
+    }
+    if (kinds.length > 0) {
+      add(from, to, kinds[0], word);
+    }
+  }
+}
+
 /**
  * Every place in `text` that names a student or looks like personal data,
  * as `{ start, end, kind, word }` in `text`'s own offsets, sorted. `terms` is
  * `buildTerms`'s result; `dictionary` a Set of lowercase English words that
- * a typo match must not be. A match inside another match is dropped.
+ * a typo match must not be. `layout`, when the reader knows where its text
+ * lies, is `{ boxOf, ink }`: `boxOf(i)` gives the box of `text`'s unit `i`
+ * or null, in any one coordinate space, and `ink` is true when the boxes
+ * are OCR's, around each character's ink, rather than its advance. It
+ * lets a comb field's cells, one character a word, match as one word
+ * (`cellHits`). A match inside another match is dropped.
  */
-export function findMatches(text, terms, dictionary) {
+export function findMatches(text, terms, dictionary, layout = null) {
   const { folded, starts, ends } = foldText(text);
   const hits = [];
-  const add = (from, to, kind) => {
+  const add = (from, to, kind, word = folded.slice(from, to)) => {
     if (to > from) {
-      hits.push({
-        end: ends[to - 1],
-        kind,
-        start: starts[from],
-        word: folded.slice(from, to),
-      });
+      hits.push({ end: ends[to - 1], kind, start: starts[from], word });
     }
   };
   shapeHits(folded, terms, add);
   wordHits(text, folded, starts, terms, dictionary, add);
+  if (layout) {
+    cellHits(text, folded, starts, ends, layout, terms, add);
+  }
   hits.sort((a, b) => a.start - b.start || b.end - a.end);
   // Sorted by start, a hit lies inside an earlier one exactly when it ends
   // no later than the furthest end so far.
