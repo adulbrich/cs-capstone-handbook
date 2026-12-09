@@ -44,8 +44,13 @@ const TWIN_SPOT = 0.01;
 const PIXEL = 72 / VISIBLE_DPI;
 /** A gap between two glyphs wider than this, in em, is a space. */
 const SPACE_GAP = 0.25;
-/** The highest character code that is a space or a control: never counted. */
-const SPACE = 0x20;
+/** A space: never counted, though it parts the words of a line. */
+const SPACE = /^\p{White_Space}$/u;
+/**
+ * A character never counted and never in a probe's way: a space, or a
+ * format character such as a zero-width space, a joiner, or a soft hyphen.
+ */
+const BLANK = /^[\p{White_Space}\p{Cf}]$/u;
 /**
  * The characters a font's map is read back over: the BMP from the space,
  * less the surrogates and the Private Use Area, where old fonts put small
@@ -60,6 +65,12 @@ const READ_BACK = [
  * character map of its own, as it encodes every character of a Type3 font.
  */
 const NO_MAP = 0xfd_d0;
+
+/** Whether character `ucs` is one of `kind`, a pattern for one character. */
+const isA = (kind, ucs) => kind.test(String.fromCodePoint(ucs));
+
+/** Whether `font` has no character map of its own, as a Type3 font has not. */
+const hasNoMap = (font) => font.encodeCharacter(NO_MAP) === NO_MAP;
 
 /** The point (`x`, `y`) through the matrix `m`. */
 const apply = (m, x, y) => [
@@ -161,7 +172,7 @@ function charactersByGlyph(font) {
  */
 export function drawnAsOther(font, gid, ucs, fonts = new Map()) {
   const own = font.encodeCharacter(ucs);
-  if (own <= 0 || own === gid || font.encodeCharacter(NO_MAP) === NO_MAP) {
+  if (own <= 0 || own === gid || hasNoMap(font)) {
     return false;
   }
   if (!fonts.has(font.pointer)) {
@@ -360,10 +371,12 @@ function asOpened(mupdf, source, index) {
  * Why the file hides `glyph`, or null: drawn invisible (render mode 3),
  * fully transparent, under FLOOR, not drawn by the file as it opens (in a
  * layer that is off), or wholly outside the source's crop box. `opened` is
- * `asOpened`'s, and `toPdf` maps the page into PDF space.
+ * `asOpened`'s, and `toPdf` maps the page into PDF space. A font with no
+ * map of its own, as Type3 is, also sends a glyph drawn as its own shape
+ * as invisible text, beside the shape, so the pixels judge those.
  */
 function fileReason(mupdf, glyph, opened, toPdf) {
-  if (glyph.kind === "ignore") {
+  if (glyph.kind === "ignore" && !hasNoMap(glyph.font)) {
     return "invisible";
   }
   if (glyph.alpha === 0) {
@@ -502,12 +515,17 @@ function changed(full, less, box) {
 }
 
 /**
- * Why no reader sees `glyph`, which the pixels show hidden: its box lies
- * outside the clips around it; a fill, image, or shading drawn later
- * covers it (`fills`, `collect`'s); it is a clip (render mode 7) with
- * nothing drawn through it; or it is the color of what is behind it.
+ * Why no reader sees `glyph`, which the pixels show hidden: it is drawn
+ * as invisible text (`fileReason` leaves a font with no map to the
+ * pixels); its box lies outside the clips around it; a fill, image, or
+ * shading drawn later covers it (`fills`, `collect`'s); it is a clip
+ * (render mode 7) with nothing drawn through it; or it is the color of
+ * what is behind it.
  */
 function pixelReason(glyph, fills) {
+  if (glyph.kind === "ignore") {
+    return "invisible";
+  }
   if (glyph.clip && !touches(glyph.box, glyph.clip)) {
     return "clipped";
   }
@@ -660,8 +678,8 @@ function hiddenLines(glyphs, verdicts, echoes) {
   let last = null;
   let spaced = false;
   for (const glyph of glyphs) {
-    if (glyph.ucs <= SPACE) {
-      spaced = true;
+    if (isA(BLANK, glyph.ucs)) {
+      spaced = spaced || isA(SPACE, glyph.ucs);
       continue;
     }
     if (echoes.has(glyph.lead ?? glyph)) {
@@ -723,7 +741,9 @@ export function hiddenText(mupdf, { source, doc, bytes }, index) {
   const page = doc.loadPage(index);
   try {
     const { fills, glyphs } = collect(mupdf, page);
-    const heads = glyphs.filter((glyph) => !glyph.lead && glyph.ucs > SPACE);
+    const heads = glyphs.filter(
+      (glyph) => !(glyph.lead || isA(BLANK, glyph.ucs))
+    );
     if (heads.length === 0) {
       return { hidden: [], lies: 0, probes: [], stuck: 0 };
     }

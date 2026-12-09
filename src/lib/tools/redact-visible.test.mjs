@@ -458,3 +458,55 @@ test("hiddenText keeps a glyph with no advance, whose box holds no pixel", () =>
   );
   assert.deepEqual(page.hidden, []);
 });
+
+test("hiddenText judges a Type3 glyph drawn as its own shape by its pixels", () => {
+  // A d0 glyph that sets no color reaches the device as ignored text, its
+  // shape drawn beside it as a path, as mode 3 text does without the path.
+  const doc = new mupdf.PDFDocument();
+  const shape = doc.addStream("1000 0 d0 0 0 600 700 re f", {});
+  const font = doc.addObject({
+    CharProcs: { a: shape },
+    Encoding: { Differences: [65, "a"], Type: "Encoding" },
+    FirstChar: 65,
+    FontBBox: [0, 0, 1000, 1000],
+    FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
+    LastChar: 65,
+    Subtype: "Type3",
+    Type: "Font",
+    Widths: [1000],
+  });
+  const [page] = everyPage(
+    onePage(
+      doc,
+      { Font: { T3: font } },
+      [
+        "BT /T3 24 Tf 72 700 Td (AAAA) Tj ET",
+        "BT /T3 24 Tf 3 Tr 72 600 Td (AA) Tj ET\n",
+      ].join("\n")
+    )
+  );
+  assert.deepEqual(lines(page), [["aa", "invisible"]]);
+});
+
+test("hiddenText never counts a no-break or zero-width space set apart from other ink", () => {
+  const doc = new mupdf.PDFDocument();
+  const nbsp = doc.addStream(
+    "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Nbsp def 1 begincodespacerange <00> <FF> endcodespacerange 2 beginbfchar <20> <00A0> <A0> <200B> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end",
+    {}
+  );
+  const font = doc.addObject({
+    BaseFont: "Helvetica",
+    Encoding: "WinAnsiEncoding",
+    Subtype: "Type1",
+    ToUnicode: nbsp,
+    Type: "Font",
+  });
+  const [page] = everyPage(
+    onePage(
+      doc,
+      { Font: { F1: font } },
+      "BT /F1 12 Tf 72 700 Td (Two) Tj 30 0 Td ( ) Tj 30 0 Td (words) Tj 40 0 Td <A0> Tj ET\n"
+    )
+  );
+  assert.deepEqual(page.hidden, []);
+});
