@@ -7,7 +7,7 @@ import {
   buildScanned,
   KEPT,
 } from "./redact-pdf.fixture.mjs";
-import { normalizePdf, openPdf } from "./redact-pdf.mjs";
+import { normalizePdf, openPdf, readPage } from "./redact-pdf.mjs";
 import { drawnAsOther, hiddenText } from "./redact-visible.mjs";
 
 /** `hiddenText` on every page of `bytes`, as the tool opens a file. */
@@ -18,6 +18,48 @@ function everyPage(bytes) {
   return Array.from({ length: doc.countPages() }, (_, index) =>
     hiddenText(mupdf, { bytes: normalized, doc, source }, index)
   );
+}
+
+/** The box of the line of `read`, a `readPage` result, that reads `words`. */
+function lineBox({ quads, text }, words) {
+  let at = 0;
+  for (const line of text.split("\n")) {
+    if (line === words) {
+      const corners = [...quads.subarray(at * 8, (at + line.length) * 8)];
+      const xs = corners.filter((_, i) => i % 2 === 0);
+      const ys = corners.filter((_, i) => i % 2 === 1);
+      return [
+        Math.min(...xs),
+        Math.min(...ys),
+        Math.max(...xs),
+        Math.max(...ys),
+      ];
+    }
+    at += line.length + 1;
+  }
+  throw new Error(`no line reads "${words}"`);
+}
+
+/** Whether boxes `a` and `b` share some area. */
+const overlap = (a, b) =>
+  a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+/** The text page `index` of `bytes` reads once `probes` are redacted. */
+function afterProbes(bytes, index, probes) {
+  const doc = openPdf(mupdf, bytes);
+  const page = doc.loadPage(index);
+  page
+    .createAnnotation("Redact")
+    .setQuadPoints(
+      probes.map(([x0, y0, x1, y1]) => [x0, y0, x1, y0, x0, y1, x1, y1])
+    );
+  page.applyRedactions(
+    false,
+    mupdf.PDFPage.REDACT_IMAGE_NONE,
+    mupdf.PDFPage.REDACT_LINE_ART_NONE,
+    mupdf.PDFPage.REDACT_TEXT_REMOVE
+  );
+  return readPage(mupdf, doc, index).text;
 }
 
 const FILE_REASONS = new Set([
@@ -54,6 +96,17 @@ test("drawnAsOther tells a glyph drawn as another letter from a form of its own"
     "a small cap the map gives no character"
   );
   assert.equal(drawnAsOther(latin, 1, 0x4f), false, "O drawn as O");
+  const smallCaps = font(
+    new Map([
+      [0x61, 6],
+      [0xf7_61, 7],
+    ])
+  );
+  assert.equal(
+    drawnAsOther(smallCaps, 7, 0x61),
+    false,
+    "a small cap the font puts in the Private Use Area"
+  );
   const arabic = font(
     new Map([
       [0x6_27, 10],
@@ -84,6 +137,17 @@ test("hiddenText finds by the file what is drawn invisible, transparent, tiny, i
     ],
     "the comment drawn into page 1 and its form field's text show"
   );
+  const drawn = readPage(
+    mupdf,
+    openPdf(mupdf, normalizePdf(mupdf, buildFixture(mupdf))),
+    0
+  );
+  for (const words of ["Reviewed with Ottoline", "Quillfeather"]) {
+    const shows = lineBox(drawn, words);
+    for (const { box, text } of fixture[0].hidden) {
+      assert.ok(!overlap(box, shows), `"${text}" on "${words}"`);
+    }
+  }
   assert.deepEqual(byFile(hidden[0]), [
     { reason: "transparent", text: "Transparent Ottoline" },
     { reason: "tiny", text: "Tiny Ottoline" },
@@ -183,4 +247,65 @@ test("hiddenText takes text filled and stroked at once as one glyph each", () =>
   assert.deepEqual(byFile(page), [{ reason: "transparent", text: "Ghost" }]);
   assert.equal(page.probes.length, 5, "one probe takes the fill and stroke");
   assert.equal(page.stuck, 0);
+});
+
+/**
+ * A page in a Type3 font whose codes "A" and "`" each draw a box, reported
+ * through its ToUnicode as "A" and a left quote, as an old bitmap font
+ * reports its quote.
+ */
+function type3Page() {
+  const doc = new mupdf.PDFDocument();
+  const box = doc.addStream("1000 0 0 0 600 700 d1 0 0 600 700 re f", {});
+  const quote = doc.addStream(
+    "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /T3 def 1 begincodespacerange <00> <FF> endcodespacerange 2 beginbfchar <41> <0041> <60> <2018> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end",
+    {}
+  );
+  const font = doc.addObject({
+    CharProcs: { a: box, q: box },
+    Encoding: { Differences: [65, "a", 96, "q"], Type: "Encoding" },
+    FirstChar: 65,
+    FontBBox: [0, 0, 1000, 1000],
+    FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
+    LastChar: 96,
+    Subtype: "Type3",
+    ToUnicode: quote,
+    Type: "Font",
+    Widths: Array.from({ length: 32 }, () => 1000),
+  });
+  return onePage(
+    doc,
+    { Font: { T3: font } },
+    "BT /T3 12 Tf 72 700 Td (A`A) Tj ET\n"
+  );
+}
+
+test("hiddenText counts no lie in a font with no character map of its own", () => {
+  const [page] = everyPage(type3Page());
+  assert.equal(page.lies, 0, "a Type3 glyph reporting a quote");
+  assert.deepEqual(page.hidden, []);
+});
+
+test("hiddenText takes hidden text drawn over hidden text, at any size", () => {
+  const doc = new mupdf.PDFDocument();
+  const helv = doc.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const bytes = onePage(
+    doc,
+    { Font: { F1: helv } },
+    [
+      "BT /F1 40 Tf 3 Tr 72 700 Td (O) Tj ET",
+      "BT /F1 12 Tf 3 Tr 72 700 Td (O) Tj ET",
+      "BT /F1 12 Tf 3 Tr 72 600 Td (Planted) Tj ET",
+      "BT /F1 12 Tf 3 Tr 73 600 Td (Planted) Tj ET\n",
+    ].join("\n")
+  );
+  const [page] = everyPage(bytes);
+  assert.deepEqual(byFile(page), [
+    { reason: "invisible", text: "O O" },
+    { reason: "invisible", text: "Planted Planted" },
+  ]);
+  assert.equal(page.stuck, 0);
+  assert.equal(page.probes.length, 16, "a probe for each hidden glyph");
+  const left = afterProbes(normalizePdf(mupdf, bytes), 0, page.probes);
+  assert.equal(left.trim(), "", "the probes take every hidden glyph");
 });

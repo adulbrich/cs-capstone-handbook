@@ -17,7 +17,10 @@ const BELOW = -0.2;
 const ABOVE = 0.8;
 /** How far above the baseline, in em, a glyph's first probe sits. */
 const MIDDLE_UP = 0.3;
-/** Where a probe goes when the middle touches another glyph, across and down its box. */
+/**
+ * Where a probe goes when the middle touches another glyph: the quarter
+ * points of its box, as shares of its advance and of its height.
+ */
 const QUARTERS = [
   [0.25, 0.5],
   [0.75, 0.5],
@@ -28,17 +31,26 @@ const QUARTERS = [
 const PROBE_HALF = 0.5;
 /** Two glyphs' origins this close, in points, are one glyph's. */
 const SAME_SPOT = 0.5;
-/** Origins this close, in points, are one show's drawn twice. */
+/** How far, in points, twins' origins, box edges, and sizes may differ. */
 const TWIN_SPOT = 0.01;
 /** A gap between two glyphs wider than this, in em, is a space. */
 const SPACE_GAP = 0.25;
 /** The highest character code that is a space or a control: never counted. */
 const SPACE = 0x20;
-/** The characters a font's map is read back over: the BMP from the space. */
-const FIRST_CHARACTER = 0x20;
-const LAST_CHARACTER = 0xff_ff;
-const SURROGATES_START = 0xd8_00;
-const SURROGATES_END = 0xdf_ff;
+/**
+ * The characters a font's map is read back over: the BMP from the space,
+ * less the surrogates and the Private Use Area, where old fonts put small
+ * caps and other forms of a letter.
+ */
+const READ_BACK = [
+  [0x20, 0xd7_ff],
+  [0xf9_00, 0xff_ff],
+];
+/**
+ * A noncharacter, which MuPDF encodes as itself for a font with no
+ * character map of its own, as it encodes every character of a Type3 font.
+ */
+const NO_MAP = 0xfd_d0;
 
 /** The point (`x`, `y`) through the matrix `m`. */
 const apply = (m, x, y) => [
@@ -81,12 +93,17 @@ function addTo(map, key, value) {
 /**
  * Whether glyphs `a` and `b` are one show drawn twice, as text filled and
  * stroked at once (render mode 2) or filled and added to the clip (modes 4
- * to 6) is: one character and glyph at one origin. One probe removes both.
+ * to 6) is: one character and glyph of one font, at one size, origin, and
+ * box. One probe removes both.
  */
 const twins = (a, b) =>
   a.ucs === b.ucs &&
   a.gid === b.gid &&
-  Math.hypot(a.origin[0] - b.origin[0], a.origin[1] - b.origin[1]) <= TWIN_SPOT;
+  a.font.pointer === b.font.pointer &&
+  Math.abs(a.size - b.size) <= TWIN_SPOT &&
+  Math.hypot(a.origin[0] - b.origin[0], a.origin[1] - b.origin[1]) <=
+    TWIN_SPOT &&
+  a.box.every((edge, i) => Math.abs(edge - b.box[i]) <= TWIN_SPOT);
 
 /** The unit vector along (`x`, `y`), or along x when that has no length. */
 function unit(x, y) {
@@ -94,17 +111,15 @@ function unit(x, y) {
   return length > 0 ? [x / length, y / length] : [1, 0];
 }
 
-/** Each glyph `font` draws, by glyph ID, with the characters its map gives it. */
+/** Each glyph of `font`, by glyph ID, with the characters its map gives it. */
 function charactersByGlyph(font) {
   const characters = new Map();
-  for (let c = FIRST_CHARACTER; c <= LAST_CHARACTER; c += 1) {
-    if (c === SURROGATES_START) {
-      c = SURROGATES_END;
-      continue;
-    }
-    const gid = font.encodeCharacter(c);
-    if (gid > 0) {
-      addTo(characters, gid, c);
+  for (const [first, last] of READ_BACK) {
+    for (let c = first; c <= last; c += 1) {
+      const gid = font.encodeCharacter(c);
+      if (gid > 0) {
+        addTo(characters, gid, c);
+      }
     }
   }
   return characters;
@@ -116,20 +131,20 @@ function charactersByGlyph(font) {
  * character that is not `ucs` once both are in NFKC, so a presentation form
  * or a ligature character counts as its letters. A glyph the map gives no
  * character, such as a small cap or a contextual form, draws a form of the
- * letter it reports. `fonts` holds each font's map read back, by font name,
- * for one page; it is read only for a glyph whose character maps elsewhere.
+ * letter it reports, and a font with no map of its own (`NO_MAP`) tells no
+ * lie. `fonts` holds each font's map read back, by the font's pointer, for
+ * one page; it is read only for a glyph whose character maps elsewhere.
  */
 export function drawnAsOther(font, gid, ucs, fonts = new Map()) {
   const own = font.encodeCharacter(ucs);
-  if (own <= 0 || own === gid) {
+  if (own <= 0 || own === gid || font.encodeCharacter(NO_MAP) === NO_MAP) {
     return false;
   }
-  const name = font.getName();
-  if (!fonts.has(name)) {
-    fonts.set(name, charactersByGlyph(font));
+  if (!fonts.has(font.pointer)) {
+    fonts.set(font.pointer, charactersByGlyph(font));
   }
   const reported = String.fromCodePoint(ucs).normalize("NFKC");
-  return (fonts.get(name).get(gid) ?? []).some(
+  return (fonts.get(font.pointer).get(gid) ?? []).some(
     (c) => String.fromCodePoint(c).normalize("NFKC") !== reported
   );
 }
@@ -139,9 +154,10 @@ export function drawnAsOther(font, gid, ucs, fonts = new Map()) {
  * the fields of `run`, the device call drawing it. A glyph's `box` is its
  * advance across, from 0.2 em below the baseline to 0.8 em above, the box
  * MuPDF's structured text and redaction use; `middle` is where its first
- * probe goes; `size` its height in points. A glyph ID below 0 is a
- * ligature's next letter: it takes the head glyph's record, with its own
- * character and `lead` naming the head, and marks the head `ligature`.
+ * probe goes; `matrix` maps its em square onto the page; `size` is its
+ * height in points. A glyph ID below 0 is a ligature's next letter: it
+ * takes the head glyph's record, with its own character and `lead` naming
+ * the head, and marks the head `ligature`.
  */
 function walkGlyphs(mupdf, text, ctm, run, glyphs) {
   const scale = Math.hypot(ctm[2], ctm[3]);
@@ -161,10 +177,12 @@ function walkGlyphs(mupdf, text, ctm, run, glyphs) {
         ...run,
         along: unit(m[0], m[1]),
         box: mupdf.Rect.transform([0, BELOW, advance, ABOVE], m),
+        advance,
         end: apply(m, advance, 0),
         font,
         gid,
         ligature: false,
+        matrix: m,
         middle: apply(m, advance / 2, MIDDLE_UP),
         origin: apply(m, 0, 0),
         size: Math.hypot(trm[2], trm[3]) * scale,
@@ -353,30 +371,54 @@ function keepShown(heads, verdicts, lying) {
 }
 
 /**
- * A box inside `glyph`'s that touches no other glyph of `heads` but its
- * twins, so a text-only redaction there removes `glyph` alone, or null. It
- * sits at the glyph's middle, else at a quarter point of its box, and is
- * 1 pt across, or less for a glyph under 2 pt so it stays inside its own box.
+ * A box inside `glyph`'s that touches no glyph of `obstacles` but `glyph`
+ * and its twins, so a text-only redaction there removes `glyph` and none
+ * of them, or null. It sits at the glyph's middle, else at a quarter point
+ * of its box, both through the glyph's matrix, and is 1 pt across, or less
+ * for a glyph under 2 pt so it stays inside its own box.
  */
-function probeFor(glyph, heads) {
+function probeFor(glyph, obstacles) {
   const [x0, y0, x1, y1] = glyph.box;
   const half = Math.min(PROBE_HALF, Math.min(x1 - x0, y1 - y0) / 4);
   const spots = [
     glyph.middle,
-    ...QUARTERS.map(([across, down]) => [
-      x0 + (x1 - x0) * across,
-      y0 + (y1 - y0) * down,
-    ]),
+    ...QUARTERS.map(([across, up]) =>
+      apply(glyph.matrix, glyph.advance * across, BELOW + (ABOVE - BELOW) * up)
+    ),
   ];
   for (const [x, y] of spots) {
     const probe = [x - half, y - half, x + half, y + half];
     const blocks = (other) =>
       other !== glyph && !twins(other, glyph) && touches(probe, other.box);
-    if (!heads.some(blocks)) {
+    if (!obstacles.some(blocks)) {
       return probe;
     }
   }
   return null;
+}
+
+/**
+ * The removal of the hidden glyphs in `verdicts`, once every verdict is in:
+ * `probes`, one per hidden glyph that a probe clear of every glyph of
+ * `heads` that shows can take, and `stuck`, how many have none. A hidden
+ * glyph never blocks another's probe, since both go. One in `echoes` goes
+ * with its twin's probe.
+ */
+function removal(heads, verdicts, echoes) {
+  const shown = heads.filter((glyph) => !verdicts.has(glyph));
+  const probes = [];
+  let stuck = 0;
+  for (const glyph of verdicts.keys()) {
+    if (!echoes.has(glyph)) {
+      const probe = probeFor(glyph, shown);
+      if (probe) {
+        probes.push(probe);
+      } else {
+        stuck += 1;
+      }
+    }
+  }
+  return { probes, stuck };
 }
 
 /** Whether glyph `b` sits on glyph `a`'s baseline, within half their height. */
@@ -386,19 +428,22 @@ function onBaseline(a, b) {
   return off <= Math.max(a.size, b.size) / 2;
 }
 
-/** Whether glyph `b` starts more than a quarter em past glyph `a`'s end. */
+/**
+ * Whether glyph `b` starts more than a quarter em from glyph `a`'s end,
+ * ahead of it or back, as a second string drawn over the first does.
+ */
 function spacedApart(a, b) {
   const [dx, dy] = [b.origin[0] - a.end[0], b.origin[1] - a.end[1]];
   const gap = a.along[0] * dx + a.along[1] * dy;
-  return gap > SPACE_GAP * Math.max(a.size, b.size);
+  return Math.abs(gap) > SPACE_GAP * Math.max(a.size, b.size);
 }
 
 /**
  * The hidden glyphs of `glyphs` as lines, in drawing order: glyphs one
  * after another with one reason, on one baseline, join one line, with a
- * space where a space glyph sat between them or the gap is wider than a
- * quarter em. A glyph that shows ends the line; one in `echoes`, a hidden
- * glyph's twin, is passed over.
+ * space where a space glyph sat between them or they are more than a
+ * quarter em apart. A glyph that shows ends the line; one in `echoes`, a
+ * hidden glyph's twin, is passed over.
  */
 function hiddenLines(glyphs, verdicts, echoes) {
   const lines = [];
@@ -449,16 +494,17 @@ function echoesOf(verdicts) {
 /**
  * The text page `index` holds that no reader sees. `source` is the file as
  * it opens and `doc` the normalized file (`normalizePdf`), both open as
- * PDFDocuments; `bytes` are the normalized file's bytes. Each glyph is
- * judged by the file: drawn invisible, fully transparent, under FLOOR, in
- * a layer that is off when the file opens, or wholly outside the source's
- * crop box. A glyph inside a soft mask or tiling pattern counts as shown.
+ * PDFDocuments. Each glyph is judged by the file: drawn invisible, fully
+ * transparent, under FLOOR, in a layer that is off when the file opens,
+ * or wholly outside the source's crop box. A glyph inside a soft mask or
+ * tiling pattern counts as shown.
  *
  * `hidden` lists the hidden text as lines, `{ text, box, reason }`, in
  * drawing order, `box` in page space (as `readPage` quads and Redact
- * annotations are); `probes` holds one box per hidden glyph that a
- * text-only redaction can take alone (`probeFor`), and `stuck` counts the
- * hidden glyphs with none. A show drawn twice (`twins`) is one glyph here. `lies` counts glyphs drawn as another letter
+ * annotations are). `probes` holds one box per hidden glyph that a
+ * text-only redaction can take with no glyph that shows (`removal`), and
+ * `stuck` counts the hidden glyphs with none; a show drawn twice (`twins`)
+ * is one glyph. `lies` counts glyphs drawn as another letter
  * (`drawnAsOther`), which a page rebuilt as text replaces.
  */
 export function hiddenText(mupdf, { source, doc }, index) {
@@ -474,8 +520,10 @@ export function hiddenText(mupdf, { source, doc }, index) {
     const verdicts = new Map();
     const lying = new Set();
     const fonts = new Map();
-    for (const glyph of heads.filter(({ masked }) => !masked)) {
-      const reason = fileReason(mupdf, glyph, opened, toPdf);
+    for (const glyph of heads) {
+      const reason = glyph.masked
+        ? null
+        : fileReason(mupdf, glyph, opened, toPdf);
       if (reason) {
         verdicts.set(glyph, reason);
       } else if (
@@ -487,24 +535,10 @@ export function hiddenText(mupdf, { source, doc }, index) {
     }
     keepShown(heads, verdicts, lying);
     const echoes = echoesOf(verdicts);
-    const probes = [];
-    let stuck = 0;
-    for (const glyph of verdicts.keys()) {
-      if (echoes.has(glyph)) {
-        continue;
-      }
-      const probe = probeFor(glyph, heads);
-      if (probe) {
-        probes.push(probe);
-      } else {
-        stuck += 1;
-      }
-    }
     return {
       hidden: hiddenLines(glyphs, verdicts, echoes),
       lies: lying.size,
-      probes,
-      stuck,
+      ...removal(heads, verdicts, echoes),
     };
   } finally {
     page.destroy();
