@@ -70,7 +70,7 @@
     "@biomejs/biome": "2.6.8",
     "hast-util-from-html": "^2.1.0",
     "hast-util-minify-whitespace": "^1.0.1",
-    "hast-util-select": "^6.0.5",
+    "hast-util-select": "^7.0.0",
     "hast-util-to-html": "^9.0.7",
     "hast-util-to-string": "^3.0.1",
     "hastscript": "^9.0.3",
