@@ -159,7 +159,7 @@ const VOCABULARY = [
   },
   {
     avoid: /\bterm gates?\b/iu,
-    use: "milestone, for what a repo checkpoint adds",
+    use: "repo checkpoint",
   },
 ];
 const VOCABULARY_PATHS = [
