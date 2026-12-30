@@ -61,7 +61,7 @@ const all = (n, value) =>
 const even = (n) =>
   Array.from({ length: n }, () => Array.from({ length: n }, () => 100 / n));
 
-// The worked example on the Peer Evaluations page, team of 4: the student's
+// A worked example, team of 4: the student's
 // three teammates rate them 4, 4, 5, 4 and give them 28 points each.
 const owls = people("Owls", 4);
 const workedExample = () =>

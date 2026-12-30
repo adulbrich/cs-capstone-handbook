@@ -1,7 +1,7 @@
 // The defense scoresheets' rules (/tools/defense-scoresheets/): the live
-// sheet read from the defense rubric, the session length and weeks read
-// from the defense page, the teams read from the roster, and the pages that print
-// for the teams picked. Pure, so node --test covers it; the wording is in
+// sheet read from the defense rubric, the teams read from the roster, and
+// the pages that print for the teams picked. Pure, so node --test covers it;
+// the wording and the session length and weeks are in
 // src/data/defense-scoresheets.mjs, and the files are read at build time by
 // src/components/tools/defense/defense-rubric.mjs.
 //

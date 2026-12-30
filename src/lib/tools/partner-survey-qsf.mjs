@@ -320,7 +320,7 @@ function concernQuestions(survey) {
  *
  * Options: `variant` (a key of VARIANTS), `rubric` (that survey's rubric,
  * from parseRubricCsv), `weights` (`{ pulse, final }`, percent of the term
- * grade, from the partner evaluation page), `pageUrl` (that page's address),
+ * grade), `pageUrl` (the partner evaluation page's address),
  * `rules` (the end-of-term surveys only: pageRules of that page),
  * `label` (course and term, put in front of the survey name), `now` (a Date,
  * for the file's timestamps), `seed` (a number, for the generated IDs).

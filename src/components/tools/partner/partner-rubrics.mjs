@@ -1,5 +1,5 @@
 // The partner rubrics and the rules both partner tools pages read, at build
-// time, from the files the handbook renders, so a page never carries a
+// time, from the rubric CSVs and the evaluation page, so a page never carries a
 // second copy of a rating name, a point value, or the A lower bound.
 //
 // It lives beside the pages, not under src/lib/tools/, because it reads the

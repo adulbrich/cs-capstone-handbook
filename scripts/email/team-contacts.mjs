@@ -46,7 +46,6 @@ if (!(args.roster && args.partners)) {
 const signature = signatureFrom(args.signature);
 const splitAt = Number(args["split-at"]);
 const ASSIGNMENT = "https://capstone.alexulbrich.com/assignments/term-startup/";
-const WEEK2_LIST = `${ASSIGNMENT}#fall-by-sunday-of-week-2`;
 
 // ---- the letter text: edit here --------------------------------------------
 
@@ -73,7 +72,7 @@ function paragraphs(t) {
   }
   p.push({ contact: true });
   p.push(
-    `If you are not already in touch, please send your introduction email to your ${role} as soon as you can. It should come from the team, not from one student: write it together and copy every teammate. The Term Startup assignment provides a template; adapt it to your team and your project rather than sending it as is. Your first meeting has to fit their calendar, so the earlier you ask, the better. By Sunday of week 2, your team needs to work through this list with your ${role}: ${WEEK2_LIST}`
+    `If you are not already in touch, please send your introduction email to your ${role} as soon as you can. It should come from the team, not from one student: write it together and copy every teammate. The Term Startup page has a template (${ASSIGNMENT}); adapt it to your team and your project rather than sending it as is. Your first meeting has to fit their calendar, so the earlier you ask, the better. By Sunday of week 2, your team needs to work through the Term Startup list on Canvas with your ${role}.`
   );
   if (t.otherTeams.length) {
     p.push(
@@ -81,12 +80,12 @@ function paragraphs(t) {
     );
     p.push({ list: t.otherTeams });
     p.push(
-      "When you meet, discuss with them whether your teams need to align, for example on a shared tech stack, shared repositories or accounts, meeting times, or, if you share a project, what each team owns (the last item on that week 2 list)."
+      "When you meet, discuss with them whether your teams need to align, for example on a shared tech stack, shared repositories or accounts, meeting times, or, if you share a project, what each team owns."
     );
   }
   if (t.size >= splitAt) {
     p.push(
-      `Your team has ${t.size} students, more than the 3-5 we aim for, so it will split into two teams. After your first meeting with your ${role}, agree with them how the work divides between the two teams, and settle what each team owns, the last item on that week 2 list.`
+      `Your team has ${t.size} students, more than the 3-5 we aim for, so it will split into two teams. After your first meeting with your ${role}, agree with them how the work divides between the two teams, and settle what each team owns.`
     );
   }
   return p;

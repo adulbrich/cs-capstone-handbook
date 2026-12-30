@@ -14,7 +14,8 @@
 //      component looks up the activity the heading names. `effort`, when
 //      present, is on the fixed scale. A hand-written audience or tier badge
 //      is reported: those are retired.
-//   2. Every workshop names a real activity, by its key and its heading. The
+//   2. Every workshop is in a real term and names a real activity, by its key
+//      and its heading, and no activity is in two workshops. The
 //      Workshop badge and the workshop page's list are rendered by
 //      components, so the build's link validator never sees them.
 //   3. An activity or guide page is standalone. It never links an assignment
@@ -56,6 +57,7 @@ import {
   workshopOf,
 } from "../src/lib/activity-links.mjs";
 import { OUTCOME_TAG } from "../src/lib/rubric-csv.mjs";
+import { TERMS } from "../src/lib/tools/term-label.mjs";
 import { parseFrontmatter } from "./lib/content.mjs";
 
 const ASSIGNMENTS_DIR = "src/content/docs/assignments";
@@ -177,9 +179,22 @@ for (const section of unlabeled) {
   );
 }
 
-// Rule 2: every workshop names a real activity.
+// Rule 2: every workshop is in a real term and names real activities, each in
+// one workshop only, since an activity's badge line shows one.
+const inWorkshops = new Set();
 for (const { activities: named, n, term } of WORKSHOPS) {
+  if (!TERMS.includes(term)) {
+    problems.push(
+      `workshop: "${term}" in src/data/workshops.mjs is no term; use ${TERMS.join(", ")}`
+    );
+  }
   for (const { key, name } of named) {
+    if (inWorkshops.has(key)) {
+      problems.push(
+        `workshop: ${key} is in two workshops in src/data/workshops.mjs`
+      );
+    }
+    inWorkshops.add(key);
     if (activities.get(key)?.heading !== name) {
       problems.push(
         `workshop: ${term} workshop ${n} in src/data/workshops.mjs names "${name}" at ${key}, which is no activity heading`
