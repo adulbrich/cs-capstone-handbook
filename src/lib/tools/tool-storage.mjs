@@ -31,15 +31,6 @@ export const PARTNER_STORE = Object.freeze({
   version: 1,
 });
 
-/**
- * The submission PDF builder's store: the project and authors a student
- * typed, kept for their next PDF. Bump `version` as PEER_VERSION.
- */
-export const SUBMISSION_STORE = Object.freeze({
-  namespace: "cs46x-tools:submission:",
-  version: 1,
-});
-
 /** The keys both pages of a tool read: the roster file and the added students. */
 export const SHARED_KEYS = Object.freeze({ added: "added", roster: "roster" });
 

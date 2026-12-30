@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   openStore,
+  PARTNER_STORE,
   PEER_NAMESPACE,
   STORAGE_PROBLEM,
-  SUBMISSION_STORE,
 } from "./tool-storage.mjs";
 
 /** A stand-in for window.localStorage; `quota` caps the stored characters. */
@@ -108,21 +108,21 @@ test("a value that is not JSON reads as the fallback", () => {
 
 test("remove drops one key, stored and in memory, and leaves the rest", () => {
   const storage = fakeStorage();
-  const store = openStore(() => storage, SUBMISSION_STORE);
-  store.write("cover", { projectId: "CS.042" });
+  const store = openStore(() => storage, PARTNER_STORE);
+  store.write("settings", { term: "fall" });
   store.write("other", 1);
-  store.remove("cover");
-  assert.equal(store.read("cover", null), null);
+  store.remove("settings");
+  assert.equal(store.read("settings", null), null);
   assert.equal(store.read("other", null), 1);
   assert.deepEqual(
     [...storage.data.keys()],
-    [`${SUBMISSION_STORE.namespace}v1:other`]
+    [`${PARTNER_STORE.namespace}v1:other`]
   );
 
   const blocked = openStore(() => {
     throw new Error("SecurityError");
-  }, SUBMISSION_STORE);
-  blocked.write("cover", { projectId: "CS.042" });
-  blocked.remove("cover");
-  assert.equal(blocked.read("cover", null), null);
+  }, PARTNER_STORE);
+  blocked.write("settings", { term: "fall" });
+  blocked.remove("settings");
+  assert.equal(blocked.read("settings", null), null);
 });

@@ -45,12 +45,7 @@ export default defineConfig({
       ],
       lastUpdated: true,
       plugins: [
-        starlightLinksValidator({
-          // A page outside the docs collection cannot be validated, so the
-          // one tool the assignment pages link is listed by hand. The query
-          // string (`?title=`) is stripped before matching.
-          exclude: ["/tools/submission-pdf/"],
-        }),
+        starlightLinksValidator(),
         starlightScrollToTop(),
         // starlightPageActions({
         //   baseUrl: "https://engr103.alexulbrich.com",
@@ -222,6 +217,8 @@ export default defineConfig({
     "/project-evaluation/project-partner-evaluation":
       "/assignments/evaluations/#project-partner-evaluation",
     "/project-evaluation/rubrics": "/assignments/introduction/",
+    "/tools/submission-pdf":
+      "https://www.alexulbrich.com/tools/markdown-pdf/?field=Project+ID*&field=Project+name*&authors=name,email%2A",
   },
   site: "https://capstone.alexulbrich.com",
 
