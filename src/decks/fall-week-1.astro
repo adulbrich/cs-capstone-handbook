@@ -15,6 +15,7 @@ import StatementSlide from "../components/deck/StatementSlide.astro";
 import TermSessions from "../components/deck/TermSessions.astro";
 import TitleSlide from "../components/deck/TitleSlide.astro";
 import TwoColumnSlide from "../components/deck/TwoColumnSlide.astro";
+import { FALL_WEEKS } from "../data/fall-decks.mjs";
 
 export const title = "Team Introductions and Charter";
 
@@ -56,7 +57,7 @@ const analyze = new URL(
 </Slide>
 
 <Slide kicker="Due next" title="Weeks 1 and 2" wide>
-  <TermSessions term="fall" from={1} to={2} rows={["Due", "In class", "Read"]} />
+  <TermSessions weeks={FALL_WEEKS} from={1} to={2} rows={["Due", "In class", "Read"]} />
 </Slide>
 
 <Slide kicker="After this session" title="Your partner, your TA, and shared projects">

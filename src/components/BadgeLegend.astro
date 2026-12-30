@@ -13,7 +13,6 @@
  *     <Fragment slot="team">Only works with everyone there.</Fragment>
  *     <Fragment slot="effort">...</Fragment>
  *     <Fragment slot="workshop">...</Fragment>
- *     <Fragment slot="prepares">...</Fragment>
  *   </BadgeLegend>
  *
  * The sample badges are not links: they stand for every badge of their kind.
@@ -40,11 +39,6 @@ const { activity } = Astro.props;
     <dd><slot name="effort" /></dd>
     <dt><ActivityBadge kind="workshop" text="Workshop 1, Fall" /></dt>
     <dd><slot name="workshop" /></dd>
-    <dt>
-      <span class="badge-legend__label">Helps with</span>
-      <ActivityBadge kind="prepares" text="Team Charter" />
-    </dt>
-    <dd><slot name="prepares" /></dd>
   </dl>
 </div>
 
@@ -82,11 +76,6 @@ const { activity } = Astro.props;
 
   .badge-legend__rows dd {
     margin: 0;
-  }
-
-  .badge-legend__label {
-    color: var(--sl-color-gray-2);
-    font-size: var(--sl-text-sm);
   }
 
   /* One column on a phone: each badge above its meaning. */

@@ -6,22 +6,17 @@
 // closing prose also use `##`, so counting headings alone silently counts
 // non-activities.
 //
-// An activity's tier is not written on its page. It is computed, here and in
-// the badge line alike, by src/lib/activity-links.mjs from the assignment
-// pages: Workshop when a `### Workshop N:` section on
-// assignments/workshop-activities.mdx names it, Recommended when an
-// assignment's "Activities That Prepare This" section links it, Library
-// otherwise. A hand-written tier badge was a second copy of that fact, and
-// two rules here existed only to catch the copies drifting.
+// Which activities run as workshops is src/data/workshops.mjs, and the badge
+// line reads it from there.
 //
 //   1. The badge line sits two lines below its heading (blank line between),
 //      once per section, and its `anchor` is the heading's slug, so the
 //      component looks up the activity the heading names. `effort`, when
 //      present, is on the fixed scale. A hand-written audience or tier badge
 //      is reported: those are retired.
-//   2. Every anchor an assignment links to must resolve to a real heading.
-//      (The Starlight link validator also catches this at build time; this
-//      check runs without a build and names the activity, not the URL.)
+//   2. Every workshop names a real activity, by its key and its heading. The
+//      Workshop badge and the workshop page's list are rendered by
+//      components, so the build's link validator never sees them.
 //   3. An activity or guide page is standalone. It never links an assignment
 //      page, never says "workshop", and never places itself in a term, a
 //      numbered week, or a "first half" or "second half" (of a class session
@@ -38,7 +33,7 @@
 //      able to use any page in either directory. Guide links and external
 //      sources stay, and the direction of travel is one way: assignments link
 //      to both. The generated badge line is the one exception: it names the
-//      course pages an activity serves, and it is computed, not prose.
+//      workshop an activity runs in, and it is computed, not prose.
 //      An activity page also never names an assignment in prose ("an RFC",
 //      "your sprint notes"), and every assignment title must be classified
 //      in ASSIGNMENT_NAMES, so a new assignment cannot slip past the list.
@@ -47,57 +42,25 @@
 //      deliverable line is the only quality signal an activity has, and it is
 //      what lets a student self-check.
 //
-//   5. The week-by-week schedule on introduction/schedule.mdx links activities
-//      directly, outside any assignment page. Every one of those links must
-//      resolve. A link on an **Optional** line must be a Workshop or
-//      Recommended activity, so the schedule never offers a student an
-//      activity no assignment page still recommends. An **In class** line may
-//      link a library activity: a class session can run something
-//      unassessed, and an icebreaker will never earn a tier because no
-//      assignment prepares from it.
-//
-//   6a. Every guide is scheduled at least once. Nothing used to fail when a
-//      guide was read in no term, and two were: accessibility and
-//      ai-project-setup, 4,843 words nobody was ever asked to read. This is
-//      the guide half of rule 5, with one deliberate exemption.
-//
-//   6. Every workshop section on assignments/workshop-activities.mdx has a
-//      week in its frontmatter, the two agree on each term's count, no two
-//      sections share a heading (the Workshop badge links it by anchor, which
-//      the build's link validator never sees), and every Workshop activity
-//      sits on an In class line, in the same term and week that page gives it. The schedule
-//      and the assignment page are two records of one fact, and before this
-//      check they disagreed about fall week 3 for weeks: the schedule prose
-//      named one activity, its link named another. Reading the page as one
-//      flat set of links could not see it.
-//
 // Run: node scripts/validate-activities.mjs
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { WORKSHOPS } from "../src/data/workshops.mjs";
 import {
-  ACTIVITY_LINK_RE,
   activityKey,
-  buildActivityIndex,
   EFFORT_SCALE,
   LEGEND_PAGE_ID,
   slugify,
-  tierOf,
-  workshopEntries,
+  workshopOf,
 } from "../src/lib/activity-links.mjs";
-import { canvasRows, TERMS } from "../src/lib/canvas-entries.mjs";
 import { OUTCOME_TAG } from "../src/lib/rubric-csv.mjs";
-import { scheduleLines } from "../src/lib/schedule-lines.mjs";
 import { parseFrontmatter } from "./lib/content.mjs";
 
 const ASSIGNMENTS_DIR = "src/content/docs/assignments";
 const ACTIVITIES_DIR = "src/content/docs/activities";
 const GUIDES_DIR = "src/content/docs/guides";
-const SCHEDULE_PAGE = "src/content/docs/introduction/schedule.mdx";
-const scheduleSource = readFileSync(SCHEDULE_PAGE, "utf8");
-const WORKSHOP_PAGE = "src/content/docs/assignments/workshop-activities.mdx";
-const GUIDE_LINK_RE = /\/guides\/(?<slug>[a-z-]+)\//gu;
 
 // The badge line belongs on the line after the blank line under the heading.
 // The scan window is wider than that only so a badge line pushed down by a
@@ -189,8 +152,7 @@ function readActivities() {
   return { activities, unlabeled };
 }
 
-// Every assignment page as the shared lib reads it: docs id, title, sidebar
-// order, and the raw MDX.
+// Every assignment page's file and title.
 function readAssignments() {
   const assignments = [];
   for (const file of readdirSync(ASSIGNMENTS_DIR)) {
@@ -199,59 +161,13 @@ function readAssignments() {
     }
     const source = readFileSync(join(ASSIGNMENTS_DIR, file), "utf8");
     const data = parse(parseFrontmatter(source)?.frontmatter ?? "") ?? {};
-    assignments.push({
-      body: source,
-      file,
-      id: `assignments/${file.slice(0, -4)}`,
-      order: data.sidebar?.order,
-      title: data.title ?? file,
-    });
+    assignments.push({ file, title: data.title ?? file });
   }
   return assignments;
 }
 
-// Collect every activity link on the schedule page with the term, week, and
-// line label it sits under. A flat set of links cannot tell an In class line from
-// an Optional one, which is how the fall week 3 contradiction survived CI.
-function readSchedulePlacements() {
-  const placements = [];
-  for (const { row, term, text, week } of scheduleLines(scheduleSource)) {
-    if (!row) {
-      continue;
-    }
-    for (const m of text.matchAll(ACTIVITY_LINK_RE)) {
-      placements.push({
-        key: activityKey(m.groups.page, m.groups.anchor),
-        row,
-        term,
-        week,
-      });
-    }
-  }
-  return placements;
-}
-
-// Every workshop entry with the week it runs: entry N's week is the Nth week
-// the workshop page's frontmatter lists for that term, or undefined when the
-// frontmatter lists fewer. `rows` is the frontmatter's entries per term.
-function readWorkshops(source) {
-  const rows = canvasRows(
-    parse(parseFrontmatter(source).frontmatter).assignment.canvas
-  );
-  const entries = workshopEntries(source).map((entry) => ({
-    ...entry,
-    week: rows.find((r) => r.term === entry.term)?.weeks[entry.n - 1],
-  }));
-  return { entries, rows };
-}
-
 const { activities, unlabeled } = readActivities();
 const assignments = readAssignments();
-const workshopSource = readFileSync(WORKSHOP_PAGE, "utf8");
-const index = buildActivityIndex({ assignments, workshopSource });
-const tier = (key) => tierOf(index.get(key));
-const placements = readSchedulePlacements();
-const workshops = readWorkshops(workshopSource);
 const problems = [];
 
 // Rule 1, the near miss: a section with a hand-written badge and no badge line.
@@ -261,15 +177,15 @@ for (const section of unlabeled) {
   );
 }
 
-// Rule 2: every prepared activity resolves.
-for (const [key, entry] of index) {
-  if (activities.has(key) || entry.prepares.length === 0) {
-    continue;
+// Rule 2: every workshop names a real activity.
+for (const { activities: named, n, term } of WORKSHOPS) {
+  for (const { key, name } of named) {
+    if (activities.get(key)?.heading !== name) {
+      problems.push(
+        `workshop: ${term} workshop ${n} in src/data/workshops.mjs names "${name}" at ${key}, which is no activity heading`
+      );
+    }
   }
-  const from = entry.prepares.map((a) => `${a.id}.mdx`).join(", ");
-  problems.push(
-    `broken anchor: /activities/${key} linked from ${from} matches no heading`
-  );
 }
 
 // Rules 1 and 4.
@@ -304,128 +220,6 @@ for (const activity of activities.values()) {
       `deliverable not last: ${activityLabel(activity)} has prose after its "A good output" line, which has to close the section`
     );
   }
-}
-
-// Rule 5: every scheduled link resolves, and every line but In class offers
-// only Workshop or Recommended activities.
-for (const placement of placements) {
-  const activity = activities.get(placement.key);
-  const where = `${placement.term} week ${placement.week}`;
-  if (!activity) {
-    problems.push(
-      `broken anchor: /activities/${placement.key} linked from the week-by-week schedule (${where}) matches no heading`
-    );
-    continue;
-  }
-  if (!(tier(placement.key) !== "Library" || placement.row === "In class")) {
-    problems.push(
-      `schedule drift: ${activityLabel(activity)} is on the ${placement.row} line of ${where} but no assignment page recommends it and it is not a workshop activity`
-    );
-  }
-}
-
-// Rule 6: the schedule and the assignment page agree on every workshop. Each
-// direction fails differently, so each is reported separately.
-const lectureWeeks = new Map(); // "page#slug" -> [{ term, week }]
-for (const placement of placements) {
-  if (placement.row !== "In class") {
-    continue;
-  }
-  if (!lectureWeeks.has(placement.key)) {
-    lectureWeeks.set(placement.key, []);
-  }
-  lectureWeeks.get(placement.key).push(placement);
-}
-
-// The page and its frontmatter agree on how many workshops each term holds,
-// so no section runs in a week nobody listed and no listed week goes without
-// its section. A section with no activity link is no entry, so the count
-// catches it too.
-for (const term of TERMS) {
-  const sections = workshops.entries.filter((e) => e.term === term).length;
-  const listed = workshops.rows.find((r) => r.term === term)?.names.length ?? 0;
-  if (sections !== listed) {
-    problems.push(
-      `workshop count: assignments/workshop-activities.mdx has ${sections} ${term} "### Workshop N:" section(s) naming an activity, but its frontmatter lists ${listed} ${term} workshop(s)`
-    );
-  }
-}
-
-// The Workshop badge links its section by anchor, outside the build's link
-// validator. github-slugger would suffix a repeated heading's anchor with
-// "-1" and the lib would not, so a repeat would send a badge to the wrong
-// section.
-const workshopSlugs = new Set();
-for (const entry of workshops.entries) {
-  if (workshopSlugs.has(entry.slug)) {
-    problems.push(
-      `duplicate workshop heading: "${entry.heading}" appears twice on assignments/workshop-activities.mdx, so its Workshop badges cannot both link it`
-    );
-  }
-  workshopSlugs.add(entry.slug);
-}
-
-for (const entry of workshops.entries) {
-  const where = `${entry.term} ${entry.heading}`;
-  if (!Number.isInteger(entry.week)) {
-    problems.push(
-      `workshop without a week: ${where} on assignments/workshop-activities.mdx has no week ${entry.n} in its frontmatter's ${entry.term} list`
-    );
-    continue;
-  }
-  const activity = activities.get(entry.key);
-  if (!activity) {
-    problems.push(
-      `broken anchor: /activities/${entry.key} listed as the ${entry.term} week ${entry.week} workshop matches no heading`
-    );
-    continue;
-  }
-  const lectures = lectureWeeks.get(entry.key) ?? [];
-  if (lectures.length === 0) {
-    problems.push(
-      `unscheduled workshop: ${activityLabel(activity)} is Workshop tier but no In class line on the week-by-week schedule links it`
-    );
-  } else if (
-    !lectures.some((l) => l.term === entry.term && l.week === entry.week)
-  ) {
-    const found = lectures.map((l) => `${l.term} week ${l.week}`).join(", ");
-    problems.push(
-      `workshop week mismatch: ${activityLabel(activity)} runs in ${entry.term} week ${entry.week} on assignments/workshop-activities.mdx, but the schedule's In class lines put it in ${found}`
-    );
-  }
-}
-
-// Rule 6a: every guide is read in some week. Only Read lines count, because a
-// guide named in passing on an In class line is not assigned reading.
-const GUIDES_NEVER_SCHEDULED = new Set([
-  // The section index, not a guide.
-  "introduction",
-  // Deliberately unscheduled: students are expected to arrive knowing git, and
-  // the guide is kept as reference. Removing it from fall week 3 is what took
-  // that week from 11,145 words to about 7,800, in the week before the RFC
-  // draft.
-  "git-and-github",
-]);
-const scheduledGuides = new Set();
-for (const { labelled, row, text } of scheduleLines(scheduleSource)) {
-  if (!labelled || row !== "Read") {
-    continue;
-  }
-  for (const m of text.matchAll(GUIDE_LINK_RE)) {
-    scheduledGuides.add(m[1]);
-  }
-}
-for (const file of readdirSync(GUIDES_DIR)) {
-  if (!file.endsWith(".mdx")) {
-    continue;
-  }
-  const guide = file.slice(0, -4);
-  if (GUIDES_NEVER_SCHEDULED.has(guide) || scheduledGuides.has(guide)) {
-    continue;
-  }
-  problems.push(
-    `unscheduled guide: guides/${file} is in no Read row on the week-by-week schedule, so nobody is ever asked to read it`
-  );
 }
 
 // --- Rule 3: activity and guide pages are standalone -------------------------
@@ -471,12 +265,12 @@ const STANDALONE_EXEMPT = new Set([
 // Guides are not read: they cite the industry names, RFC among them, as
 // industry practice.
 const ASSIGNMENT_NAMES = new Map([
-  ["Assignments Overview", null], // a page, not a piece of work
   ["Bidding Survey", /\bbidding[\s-]surveys?\b/iu],
   [
     "Career and Individual Retrospective",
     /\bindividual[\s-]retrospectives?\b/iu,
   ],
+  ["Course Policies", null], // a page, not a piece of work
   // Bare "defense" is ordinary English and opens a quoted attribution.
   ["Defense", /\b(?:design|project|technical|final)[\s-]defen[cs]es?\b/iu],
   ["Definition of Shipped", /\bdefinitions?[\s-]of[\s-]shipped\b/iu],
@@ -496,7 +290,7 @@ const ASSIGNMENT_NAMES = new Map([
     "RFC (Request for Comments)",
     /\bRFCs?\b|\brequests?[\s-]for[\s-]comments?\b/iu,
   ],
-  ["Sprint Notes and Check-Ins", /\bsprint[\s-]notes?\b/iu],
+  ["Sprint Notes", /\bsprint[\s-]notes?\b/iu],
   ["Team Charter", null],
   ["Term Retrospective", /\bterm[\s-]retrospectives?\b/iu],
   ["Term Startup", /\bterm[\s-]startups?\b/iu],
@@ -544,8 +338,8 @@ function* activityAndGuidePages() {
 
 for (const { dir, kind, file } of activityAndGuidePages()) {
   // The activities index is the page that explains what the badge line
-  // means, so it is the one page allowed to say "workshop" and to link the
-  // assignment that owns the tier. The guides index gets no such pass.
+  // means, so it is the one page allowed to say "workshop". The guides index
+  // gets no such pass.
   if (dir === ACTIVITIES_DIR && file === "introduction.mdx") {
     continue;
   }
@@ -556,8 +350,8 @@ for (const { dir, kind, file } of activityAndGuidePages()) {
     if (line.startsWith("## ")) {
       section = `${page}#${slugify(line.slice(3).trim())}`;
     }
-    // The generated badge line names course pages by design; it is markup
-    // computed from the assignment pages, not prose.
+    // The generated badge line names a workshop by design; it is markup,
+    // not prose.
     if (line.startsWith("<ActivityMeta")) {
       continue;
     }
@@ -579,9 +373,8 @@ for (const { dir, kind, file } of activityAndGuidePages()) {
 }
 
 // --- Activities and guides: no outcome tags, no grading language -------------
-// Outcome tags belong only in assignment rubric CSVs, where the outcomes
-// validator reads them; a tag anywhere else looks like coverage and counts
-// as nothing. Point values and percentages next to "grade", "rubric" or
+// Outcome tags belong only in rubric CSVs; a tag anywhere else looks like
+// coverage and counts as nothing. Point values and percentages next to "grade", "rubric" or
 // "criterion" are assignment-page content. A bare "%" or "points" is not
 // flagged, because the gen-AI and sprint guides use both legitimately.
 const OUTCOME_TAG_IN_TEXT_RE = new RegExp(
@@ -614,34 +407,21 @@ for (const { dir, file, kind } of activityAndGuidePages()) {
   }
 }
 
-const counts = { Library: 0, Recommended: 0, Workshop: 0 };
-for (const key of activities.keys()) {
-  counts[tier(key)] += 1;
-}
-
-// Two pages count the activities other than the workshops (Recommended plus
-// Library) in prose, not the Library tier alone. An exact number went stale
+// The library page counts the activities in prose. An exact number went stale
 // within a month, so the prose says "more than a hundred" and this asserts
 // both that the phrase is still there and that it is still true. If the count
-// drops below a hundred, change the phrase in both places and here, in the
-// same commit.
+// drops to a hundred, change the phrase and this in the same commit.
 const LIBRARY_CLAIM = /more than a hundred/iu;
-const LIBRARY_CLAIM_MIN = 100;
-const LIBRARY_CLAIM_PAGES = [
-  join(ACTIVITIES_DIR, "introduction.mdx"),
-  join(ASSIGNMENTS_DIR, "workshop-activities.mdx"),
-];
-const nonWorkshop = activities.size - counts.Workshop;
-for (const page of LIBRARY_CLAIM_PAGES) {
-  if (!LIBRARY_CLAIM.test(readFileSync(page, "utf8"))) {
-    problems.push(
-      `library count: ${page} no longer says "more than a hundred"; the two prose figures must agree with each other and with the ${nonWorkshop} non-workshop activities`
-    );
-  }
-}
-if (nonWorkshop < LIBRARY_CLAIM_MIN) {
+const LIBRARY_CLAIM_MIN = 101;
+const LIBRARY_PAGE = join(ACTIVITIES_DIR, "introduction.mdx");
+if (!LIBRARY_CLAIM.test(readFileSync(LIBRARY_PAGE, "utf8"))) {
   problems.push(
-    `library count: the pages claim more than a hundred non-workshop activities but there are ${nonWorkshop}`
+    `library count: ${LIBRARY_PAGE} no longer says "more than a hundred"; there are ${activities.size} activities`
+  );
+}
+if (activities.size < LIBRARY_CLAIM_MIN) {
+  problems.push(
+    `library count: ${LIBRARY_PAGE} claims more than a hundred activities but there are ${activities.size}`
   );
 }
 
@@ -685,13 +465,9 @@ if (examples.length === 1) {
   );
 }
 
-console.log("Activity tiers:");
-console.log(`  Workshop:    ${counts.Workshop}`);
-console.log(`  Recommended: ${counts.Recommended}`);
-console.log(`  Library:     ${counts.Library}`);
-console.log(`  Total:       ${activities.size}`);
+const inClass = [...activities.keys()].filter(workshopOf).length;
 console.log(
-  `Schedule:      ${new Set(placements.map((p) => p.key)).size} activities across ${placements.length} links on the week-by-week schedule`
+  `Activities: ${activities.size}, ${inClass} of them run in the ${WORKSHOPS.length} workshops`
 );
 
 if (problems.length > 0) {
@@ -700,10 +476,10 @@ if (problems.length > 0) {
     console.error(`  - ${problem}`);
   }
   console.error(
-    "\nSee .claude/skills/cs46x-activities/SKILL.md for the tier rules."
+    "\nSee .claude/skills/cs46x-activities/SKILL.md for the rules."
   );
   process.exit(1);
 }
 console.log(
-  "\nEvery badge line is placed and anchored, and every linked activity resolves."
+  "Every badge line is placed and anchored, and every workshop names an activity."
 );

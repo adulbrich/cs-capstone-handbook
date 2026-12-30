@@ -1,103 +1,50 @@
 ---
 title: Project Partner Evaluation
-description: What your project partner rates each term, written as behaviors you can practice and they can observe, and how the instructors review the scores before they stand.
+description: What your project partner rates, written as behaviors you can practice and they can observe, and how the instructors review the scores before they stand.
 sidebar:
   order: 2
-assignment:
-  level: team
-  terms: [fall, winter, spring]
-  weight: 25
-  outcomes:
-    SO1: 3
-    SO2: 7
-    SO3: 5
-    SO5: 3
-    SO6: 3
-  canvas:
-    - name: "Midterm Pulse"
-      due_label: Sent week 5, closes week 6
-      group: Project Partner Midterm
-      weeks: { fall: [6], winter: [6], spring: [6] }
-      weight: 5
-      points: 100
-      submission: survey
-      late: survey-closes
-      rubric: project-partner-evaluation/partner-pulse-rubric.csv
-    - name: "End-of-Term Survey"
-      due_label: Sent week 9, closes week 10
-      group: Project Partner Final
-      weeks: { fall: [10] }
-      weight: 20
-      points: 100
-      submission: survey
-      late: survey-closes
-      rubric: project-partner-evaluation/partner-final-fall-rubric.csv
-    - name: "End-of-Term Survey"
-      group: Project Partner Final
-      weeks: { winter: [10] }
-      weight: 20
-      points: 100
-      submission: survey
-      late: survey-closes
-      rubric: project-partner-evaluation/partner-final-winter-rubric.csv
-    - name: "End-of-Term Survey"
-      group: Project Partner Final
-      weeks: { spring: [10] }
-      weight: 20
-      points: 100
-      submission: survey
-      late: survey-closes
-      rubric: project-partner-evaluation/partner-final-spring-rubric.csv
 ---
 
-import AssignmentSummary from '/src/components/AssignmentSummary.astro';
-import { Tabs, TabItem } from '@astrojs/starlight/components';
-import RubricTable from '/src/components/RubricTable.astro';
 import RubricCriterion from '/src/components/RubricCriterion.astro';
-import pulseCsv from '/canvas/assignments/project-partner-evaluation/partner-pulse-rubric.csv?raw';
-import fallCsv from '/canvas/assignments/project-partner-evaluation/partner-final-fall-rubric.csv?raw';
-import winterCsv from '/canvas/assignments/project-partner-evaluation/partner-final-winter-rubric.csv?raw';
 import springCsv from '/canvas/assignments/project-partner-evaluation/partner-final-spring-rubric.csv?raw';
 
-<AssignmentSummary who="Completed by your project partner, not by you">
-  Team-level unless a review adjusts one student's score.
-</AssignmentSummary>
+Part of your grade every term is how your project partner rates your team. They answer a survey, you submit nothing, and the instructors [review](#instructor-review) the ratings before any score stands.
 
-25% of your grade every term is based on your interactions with your project partner, rated by them in two surveys that the instructors [review](#instructor-review) before any score stands:
+- **In fall** there are two surveys: the **Midterm Pulse**, four [statements](#the-statements) about how the team works with them, answered in about five minutes, and the **End-of-Term Survey**, on the six facets below.
+- **In winter** there is one survey. It has four [statements](#the-statements) and three facets: Requirements and Specifications; Design, Implementation, and Deployment; and Verification and Validation. Your team reads the ratings and comments, then writes back to the partner with what it will change and what it won't.
+- **In spring** the End-of-Term Survey covers the six facets, with Verification and Validation scored on the [outcome ladder](#spring). At the end of winter we confirm whether a shorter survey comes before it.
 
-1. The **Midterm Pulse** (5% of the term grade): four statements about how the team works with them, each with a comment box, answered in about five minutes.
-2. The **End-of-Term Survey** (20% of the term grade): the six facets below, each scored at 100%, 90%, 80%, 70%, or 50% of its points; spring Verification and Validation adds a 60% level.
+**If your team has no project partner**, as on a student-proposed project, your mentor (sometimes an instructor) stands in as the project partner and rates the team the same way.
 
-**If your team has no project partner**, as on a student-proposed project, your mentor (sometimes an instructor) stands in as the project partner and rates the same six facets. This 25% is always scored and never redistributed, so every student in the course is graded on the same four blocks of 25%.
-
-The facet weights move with the year, and each term's [rubric](#end-of-term-survey) gives them as points: fall is won on requirements, winter on building, spring on the shipped outcome. If a team changes projects mid-year the weights do not change.
+What counts most moves with the year: requirements in fall, building in winter, and the shipped outcome in spring.
 
 ## How the scoring works
 
 {/* The partner survey tools read the percentages in the next paragraph's "A partner scores N% or N% when the team sits between two anchors." sentence: keep its wording. */}
 
-Every facet has three written anchors in the [rubric](#end-of-term-survey), worth all of the facet's points, 80% of them, and half of them. A partner scores 90% or 70% when the team sits between two anchors. The spring Verification and Validation facet is scored on the outcome ladder, which has six levels of its own.
+Every facet has three written anchors, which the survey shows your partner, worth all of the facet's points, 80% of them, and half of them. A partner scores 90% or 70% when the team sits between two anchors. The spring Verification and Validation facet is scored on the [outcome ladder](#spring), which has six levels of its own.
 
 Under each facet is a short list headed **What it looks like**. It is the same list for both readers: for the student, it's what to do every week; for the partner, it's what to look for before choosing an anchor. In the lists, "you" is the partner. Nothing on the lists needs a rubric to be understood, and nothing on them is optional. Discuss the lists with your partner in the first meeting of every term.
 
 Under every rating the partner can leave a comment, and must leave one for any answer below the top answer, saying what would get the team there. On the spring outcome ladder the comment is optional. Your team reads these comments as written, with the score.
 
-The survey also asks the partner to flag any specific student who did not contribute; that flag starts the individual review described under [Instructor Review](#instructor-review) below. The flag, and anything else the partner writes to the instruction team, is not shared with your team.
+The survey also asks the partner, in private, about any student who did not contribute; an answer starts the individual review described under [Instructor Review](#instructor-review) below. It is not shared with your team, and neither is anything else the partner writes to the instruction team.
 
 ## If Your Partner Does Not Answer
 
-A survey your partner (or the stand-in scoring your team) does not answer by the time it closes scores exactly the lower bound of an `A` on the [grading scale](/learning-objectives/grading/), for every student on the team. This applies to the Midterm Pulse and the End-of-Term Survey separately.
+A survey your partner (or the stand-in scoring your team) does not answer by the time it closes scores exactly the lower bound of an `A` on the [grading scale](/learning-objectives/grading/), for every student on the team. When a term has two surveys, this applies to each one separately.
 
-## Midterm Pulse
+## The Statements
 
-Four statements, each answered on a five-point scale from Strongly disagree to Strongly agree, and each worth a quarter of the pulse; the [pulse rubric](#midterm-pulse-1) below turns each answer into points. Each statement is drawn from the facet lists below, so the way to score well in week 6 is the way to score well in week 10.
+Your partner answers each statement on a five-point scale, from Strongly disagree to Strongly agree. Each is drawn from the facet lists below, so practicing the lists is how to score well on both.
 
-| Item | Statement your partner rates | Drawn from |
+| Statement your partner rates | Asked in | Drawn from |
 |---|---|---|
-| Responsiveness | The team answers my messages within one working day, with an answer or a date. | Communication |
-| Professionalism | The team arrives at our meetings with a written agenda or status, and every student speaks. | Communication |
-| Delivery quality | What the team has shown me so far, from written requirements to running software, matches what we agreed. | Requirements and Specifications; Design, Implementation, and Deployment |
-| Reflection | The team asks for my feedback and acts on it, or tells me why not. | Reflection; Verification and Validation |
+| The team answers my messages within one working day, with an answer or a date. | Fall and winter | Communication |
+| The team arrives at our meetings with a written agenda or status, and every student speaks. | Fall and winter | Communication |
+| The team asks for my feedback and acts on it, or tells me why not. | Fall and winter | Reflection; Verification and Validation |
+| What the team has shown me so far, from written requirements to running software, matches what we agreed. | Fall | Requirements and Specifications; Design, Implementation, and Deployment |
+| When I ask about the project, any student on the team can answer. | Winter | Teamwork |
 
 ## Reflection
 
@@ -186,7 +133,7 @@ Whether the whole team shows up, any member can answer for the project, and the 
 - Disagreements reach you as decisions the team made together, with the options it weighed.
 - Work is visibly shared: over a term, the demos and the questions come from different people.
 
-Students also [evaluate each other](/assignments/peer-evaluations/) directly every term.
+Students also [evaluate each other](/assignments/peer-evaluations/) directly.
 
 ## Communication
 
@@ -205,47 +152,19 @@ Whether the partner always knows where the project stands without asking.
 
 ## Instructor Review
 
-An instructor reads every response, to the Midterm Pulse and to the End-of-Term Survey, before its score stands. They look closer when, for example, a facet sits at the low anchor, a comment contradicts its rating, or what the instruction team sees of the team contradicts a rating. A review can move the team's score in either direction.
+An instructor reads every response before its score stands. They look closer when, for example, a facet sits at the low anchor, a comment contradicts its rating, or what the instruction team sees of the team contradicts a rating. A review can move the team's score in either direction.
 
-On a survey your partner answered, an individual adjustment changes one student's score rather than the team's. It starts from a partner's flag or from the instructors' own review of the record: your peer evaluations, your entries and reviewer notes in the [sprint notes](/assignments/sprint-notes/#what-got-done-and-who), the repository (NDA teams: as shown at the walkthrough or the [defense](/assignments/defense/)), and your individual work. It's applied facet by facet (statement by statement on the Midterm Pulse), in either direction, as far as the record supports, down to zero. The reason you get cites the record, never a teammate's comment or your partner's private answers.
-
-If you don't contribute, you can lose points here and in the [individual contribution](/assignments/sprint-notes/#sprint-notes-n-individual-contribution-1) half of each sprint note.
+On a survey your partner answered, an individual adjustment changes one student's score rather than the team's. It starts from a partner's flag or from the instructors' own review of the record: your peer evaluations, what you showed at [TA check-ins](/assignments/introduction/#ta-check-ins), the repository (NDA teams: as shown to your TA or at the [defense](/assignments/defense/)), and your individual work. It's applied one statement or facet at a time, in either direction, as far as the record supports, down to zero. The reason you get cites the record, never a teammate's comment or your partner's private answers.
 
 ### How Students Can Protect Themselves
 
 The best protection is **visible, traceable contribution throughout the term**:
 
 - Commit code to your own branches and open or close your own issues; don't let a teammate commit your work on your behalf.
-- Write your own How we checked it sentence and reviewer notes in sprint notes, and your own individual assignments; a teammate who writes your contributions for you undermines the traceability that protects you.
+- Write your own individual assignments, and show your own work at check-ins; a teammate who writes or presents your contributions for you undermines the traceability that protects you.
 - Make every contribution measurable and attributable to you. If your work isn't easily traceable (e.g., design discussions, testing, documentation), make sure to document it in a way that can be corroborated (e.g., meeting notes, issue comments, PR reviews).
 - If you're blocked, tell your team and your project partner early. If you raise a blocker and adapt, the record shows it at review; a student who goes quiet leaves nothing in it.
-- Peer evaluations reflect your teammates' real-time view of your work. If you're having a difficult term, address it on your individual page of the term retrospective and raise it with the instructors early; waiting until grades are posted is too late.
-
-## What You Submit
-
-Nothing. Your project partner, or whoever stands in for them, completes both surveys.
-
-## Rubric
-
-### Midterm Pulse
-
-The pulse has its own scale, separate from the six facets of the End-of-Term Survey.
-
-<RubricTable csv={pulseCsv} sourceLabel="canvas/assignments/project-partner-evaluation/partner-pulse-rubric.csv" />
-
-### End-of-Term Survey
-
-<Tabs syncKey="terms">
-  <TabItem label="Fall">
-    <RubricTable csv={fallCsv} sourceLabel="canvas/assignments/project-partner-evaluation/partner-final-fall-rubric.csv" />
-  </TabItem>
-  <TabItem label="Winter">
-    <RubricTable csv={winterCsv} sourceLabel="canvas/assignments/project-partner-evaluation/partner-final-winter-rubric.csv" />
-  </TabItem>
-  <TabItem label="Spring">
-    <RubricTable csv={springCsv} sourceLabel="canvas/assignments/project-partner-evaluation/partner-final-spring-rubric.csv" />
-  </TabItem>
-</Tabs>
+- Peer evaluations reflect your teammates' view of your work. If you're having a difficult term, raise it with the instructors early; waiting until grades are posted is too late.
 
 ## Activities That Prepare This
 

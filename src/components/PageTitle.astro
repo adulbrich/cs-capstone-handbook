@@ -1,15 +1,9 @@
 ---
 /**
  * PageTitle: Starlight's page title, overridden in astro.config.mjs to add
- * one note under the title of every assignment page saying Canvas is
- * authoritative for the current term: the handbook can already hold next
- * year's changes while Canvas holds what students are graded on.
- *
- * The title renders outside `.sl-markdown-content`, the only part of a page
- * scripts/canvas-export.mjs copies, so the note never reaches a Canvas body.
- * That is why it may name Canvas when page bodies may not (AGENTS.md hard
- * rule 7). The two Canvas-owned stubs (hard rule 4) already send students to
- * Canvas and get no note.
+ * one note under the title of every page under assignments/ saying where the
+ * assignments are: Canvas, and nowhere in the handbook (#753). It is the one
+ * place that says so, so the pages don't each repeat it.
  *
  * Accessibility: the note is a paragraph after the h1, not part of it, so the
  * page title stays the bare title; the icon is decorative and colors come
@@ -18,13 +12,8 @@
 import { Icon } from "@astrojs/starlight/components";
 import Default from "@astrojs/starlight/components/PageTitle.astro";
 
-const CANVAS_OWNED = new Set([
-  "assignments/career-retrospective",
-  "assignments/resume-and-intent",
-]);
-
 const { id } = Astro.locals.starlightRoute.entry;
-const showNote = id.startsWith("assignments/") && !CANVAS_OWNED.has(id);
+const showNote = id.startsWith("assignments/");
 ---
 
 <Default />
@@ -32,10 +21,7 @@ const showNote = id.startsWith("assignments/") && !CANVAS_OWNED.has(id);
   showNote && (
     <p class="canvas-note" data-pagefind-ignore>
       <Icon name="information" class="canvas-note__icon" />
-      <span>
-        Canvas is the source of truth for this term’s assignments. This page
-        may already show changes Canvas does not have yet.
-      </span>
+      <span>Assignments, rubrics, and due dates are on Canvas.</span>
     </p>
   )
 }

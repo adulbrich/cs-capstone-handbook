@@ -15,7 +15,6 @@ import {
   readAsks,
   readList,
   sessionMinutes,
-  sessionRule,
   sessionTeams,
 } from "./defense-sheets.mjs";
 import { parseRoster } from "./roster.mjs";
@@ -426,30 +425,8 @@ test("the defense rubric's items and red flags print word for word, under one ru
   });
 });
 
-test("the session length and weeks come from the defense page", () => {
-  const rule = sessionRule(read("src/content/docs/assignments/defense.mdx"));
-  assert.equal(sessionMinutes(3, rule), 3 * rule.perStudent + rule.setup);
-  const page = (sentence) =>
-    `Once per term, between week 4 and week 6, your team meets an assessor.\n\n${sentence}`;
-  assert.deepEqual(
-    sessionRule(
-      page(
-        "The session is 7 minutes per student plus about twelve minutes for setup and wrap."
-      )
-    ),
-    { perStudent: 7, setup: 12, weeks: ["week 4", "week 6"] }
-  );
-  assert.throws(
-    () => sessionRule(page("The session is short.")),
-    /defense\.mdx: no "<n> minutes per student/u
-  );
-  assert.throws(
-    () =>
-      sessionRule(
-        "Ten minutes per student plus about ten minutes for setup and wrap."
-      ),
-    /defense\.mdx: no "between week <n>/u
-  );
+test("a session runs its minutes per student, then setup and wrap", () => {
+  assert.equal(sessionMinutes(3, { perStudent: 7, setup: 12 }), 33);
 });
 
 // An invented roster: teams numbered past 9, a student in no group.

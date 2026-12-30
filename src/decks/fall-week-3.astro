@@ -9,10 +9,7 @@
 // with nothing to stop it, whoever wrote it, audited on the same lunch app;
 // two repositories whose tests never ran; eecs-capstone, the project portal) and
 // its work time; then what's due
-// for both. Workshop 3 starts from the hard decisions Workshop 2 found. The
-// weeks on the timeline, the Read line, and the week's other Due items come
-// from the schedule, as <TermSessions> reads it, and the two workshop
-// submissions from the workshop page.
+// for both. Workshop 3 starts from the hard decisions Workshop 2 found.
 // Every slide explains itself to someone who missed the session. Each link
 // sits on the slide that uses it. Served at /decks/fall-week-3/.
 import DecisionList from "../components/deck/DecisionList.astro";
@@ -22,11 +19,7 @@ import Slide from "../components/deck/Slide.astro";
 import StatementSlide from "../components/deck/StatementSlide.astro";
 import TitleSlide from "../components/deck/TitleSlide.astro";
 import TwoColumnSlide from "../components/deck/TwoColumnSlide.astro";
-import workshops from "../content/docs/assignments/workshop-activities.mdx?raw";
-import schedule from "../content/docs/introduction/schedule.mdx?raw";
-import { LATE } from "../lib/canvas-entries.mjs";
-import { linkHrefs, plainText } from "../lib/deck-text.mjs";
-import { termWeeks, weekWhere } from "../lib/schedule-lines.mjs";
+import { WORKSHOP_LATE } from "../data/fall-decks.mjs";
 
 export const title =
   "Fall Week 3: Hard-to-Reverse Decisions and Your Safety Net";
@@ -209,38 +202,13 @@ const activitySafetyNet = handbook(
 const designTruths = handbook(
   "/guides/technical-design/#some-truths-about-technical-design"
 );
-// The fall schedule, read as <TermSessions> reads it: this deck's week, its
-// Read line, its other Due items, and every week on the timeline. A line is
-// found by where its links point, so rewording it doesn't lose it, and the
-// build fails when the schedule drops one rather than the deck going stale.
 const WEEK = 3;
-const fall = termWeeks(schedule, "fall");
-const thisWeek = fall.find(({ week }) => week === WEEK)?.rows;
-const readLine = thisWeek?.get("Read")?.text;
-if (!(thisWeek && readLine)) {
-  throw new Error(
-    `fall-week-3: week ${WEEK} on the fall schedule has no Read line.`
-  );
-}
-const WORKSHOPS_PAGE = "/assignments/workshop-activities/";
+const readLine =
+  "[Technical Design](/guides/technical-design/), [Testing Strategy](/guides/testing-strategy/), [DevOps: Continuous Integration](/guides/devops/#continuous-integration-ci), [Documentation: Repository Documentation](/guides/documentation/#repository-documentation)";
 // Due this week besides the two workshop submissions the due slide spells out.
-const alsoDue = (thisWeek.get("Due")?.items ?? []).filter(
-  (item) => !linkHrefs(item).some((href) => href.startsWith(WORKSHOPS_PAGE))
-);
+const alsoDue = ["[Demo Day](/assignments/demo-day/) registration"];
 
 const RFC_PAGE = "/assignments/rfc/";
-// A schedule line that links `href` and, when given, says `word`.
-const links = (href: string, word?: string) => (line: string) =>
-  linkHrefs(line).includes(href) && (!word || plainText(line).includes(word));
-function weekOf(label: string, test: (line: string) => boolean, what: string) {
-  const week = weekWhere(fall, label, test);
-  if (week === undefined) {
-    throw new Error(
-      `fall-week-3: no ${label} line on the fall schedule for ${what}.`
-    );
-  }
-  return week;
-}
 
 interface Feed {
   day: string;
@@ -266,14 +234,14 @@ const feedList: Feed[] = [
     detail: "Its topic: one of your hard-to-reverse decisions",
     from: 2,
     href: handbook(`${RFC_PAGE}#rfc-draft--peer-review`),
-    week: weekOf("Due", links(RFC_PAGE, "draft"), "the RFC draft"),
+    week: 4,
     what: "RFC draft",
   },
   {
     day: "Sunday",
     detail: "You review two drafts; two students review yours",
     href: handbook(`${RFC_PAGE}#the-peer-review`),
-    week: weekOf("Due", links(RFC_PAGE, "peer review"), "the RFC peer review"),
+    week: 5,
     what: "RFC peer review",
   },
   {
@@ -282,22 +250,14 @@ const feedList: Feed[] = [
       "Build health and safety net, worth zero points this time: start from today's gap",
     from: 3,
     href: handbook("/assignments/repo-checkpoints/#repo-checkpoint-1"),
-    week: weekOf(
-      "Due",
-      links("/assignments/repo-checkpoints/#repo-checkpoint-1-set-up"),
-      "Repo Checkpoint 1"
-    ),
+    week: 5,
     what: "Repo Checkpoint 1",
   },
   {
     day: "Sunday",
     detail: "Each point they raise gets a row in your revision log",
     href: handbook(`${RFC_PAGE}#instructor-comments`),
-    week: weekOf(
-      "Due",
-      links(`${RFC_PAGE}#instructor-comments`),
-      "the instructor comments"
-    ),
+    week: 6,
     what: "Instructor comments on your RFC draft",
   },
   {
@@ -305,7 +265,7 @@ const feedList: Feed[] = [
     detail: "Revised, with a log row for every point the feedback raises",
     from: 2,
     href: handbook(`${RFC_PAGE}#rfc-final-draft`),
-    week: weekOf("Due", links(RFC_PAGE, "final"), "the RFC final"),
+    week: 8,
     what: "RFC final",
   },
   {
@@ -313,65 +273,24 @@ const feedList: Feed[] = [
     detail: "Build health and safety net, now worth points",
     from: 3,
     href: handbook("/assignments/repo-checkpoints/#repo-checkpoint-2"),
-    week: weekOf(
-      "Due",
-      links(
-        "/assignments/repo-checkpoints/#repo-checkpoint-2-hello-production"
-      ),
-      "Repo Checkpoint 2"
-    ),
+    week: 10,
     what: "Repo Checkpoint 2",
   },
 ];
-// In schedule order.
+// In week order.
 const feeds = [...feedList].sort((a, b) => a.week - b.week);
 const lastWeek = feeds.at(-1)?.week;
 
-// The two complete-submission lines, as the workshop page states them under
-// its fall workshops.
-const fallWorkshops = workshops.slice(
-  workshops.indexOf("\n## Fall"),
-  workshops.indexOf("\n## Winter")
-);
-const SUBMISSION = "- **A complete submission:** ";
-function completeSubmission(workshop: number) {
-  const line = fallWorkshops
-    .split(`\n### Workshop ${workshop}:`)[1]
-    ?.split("\n")
-    .find((text) => text.startsWith(SUBMISSION));
-  if (!line) {
-    throw new Error(
-      `fall-week-3: the workshop page gives fall Workshop ${workshop} no complete submission.`
-    );
-  }
-  return plainText(line.slice(SUBMISSION.length));
-}
-// Each line split into the two things a team hands in, as the due slide
-// lists them, so the build fails when either line stops reading this way.
-const DECISIONS_PARTS_RE =
-  /^(?<decisions>.+?) with (?<marked>the few hard-to-reverse ones marked)$/u;
-const SAFETY_NET_PARTS_RE =
-  /^(?<gap>.+?) and (?<fix>the smallest change that closes it)$/u;
-function handIn(workshop: number, parts: RegExp) {
-  const match = completeSubmission(workshop).match(parts);
-  if (!match) {
-    throw new Error(
-      `fall-week-3: the workshop page's fall Workshop ${workshop} complete submission no longer reads as the two parts this deck shows.`
-    );
-  }
-  return match
-    .slice(1)
-    .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`);
-}
-const handInDecisions = handIn(2, DECISIONS_PARTS_RE);
-const handInSafetyNet = handIn(3, SAFETY_NET_PARTS_RE);
-// Who hands each in, as the workshop page states it for every workshop.
-const PER_TEAM = "One PDF per team per workshop";
-if (!workshops.includes(PER_TEAM)) {
-  throw new Error(
-    `fall-week-3: the workshop page no longer says "${PER_TEAM}".`
-  );
-}
+// The two things a team hands in for each workshop, as the due slide lists
+// them.
+const handInDecisions = [
+  "The list of upcoming decisions",
+  "The few hard-to-reverse ones marked",
+];
+const handInSafetyNet = [
+  "One specific named gap in your checks",
+  "The smallest change that closes it",
+];
 ---
 
 <TitleSlide
@@ -416,7 +335,7 @@ if (!workshops.includes(PER_TEAM)) {
 <Slide kicker="Workshops 2 and 3" title="Two submissions, each graded complete or incomplete">
   <ul>
     <li>Complete when it holds everything listed as due: there is no quality bar</li>
-    <li>{LATE["class-week"].text}</li>
+    <li>{WORKSHOP_LATE}</li>
     <li>
       A submission that is not about your own project or team, such as a
       generic output produced without your team's material, scores Incomplete

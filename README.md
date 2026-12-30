@@ -23,14 +23,13 @@ npm run dev
 you want the exact tree from `package-lock.json` and no lockfile changes,
 which is what CI runs.
 
-| Command                 | What it does                                                   |
-| ----------------------- | -------------------------------------------------------------- |
-| `npm run dev`           | Dev server with hot reload                                     |
-| `npm run build`         | `astro check`, then the static site in `dist/`                 |
-| `npm run preview`       | Serves `dist/`                                                 |
-| `npm run canvas:export` | Writes the Canvas paste kit to `canvas-export/`, after a build |
-| `npm test`              | Unit tests for the tools                                       |
-| `npm run format`        | Biome format and lint fixes for the code                       |
+| Command           | What it does                                   |
+| ----------------- | ---------------------------------------------- |
+| `npm run dev`     | Dev server with hot reload                     |
+| `npm run build`   | `astro check`, then the static site in `dist/` |
+| `npm run preview` | Serves `dist/`                                 |
+| `npm test`        | Unit tests for the tools                       |
+| `npm run format`  | Biome format and lint fixes for the code       |
 
 The command to run before a change is done is in
 [AGENTS.md](AGENTS.md#validation), and its path table lists the validators.

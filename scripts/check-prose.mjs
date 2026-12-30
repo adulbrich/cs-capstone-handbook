@@ -521,8 +521,8 @@ function proseChecksFor(path) {
  * band descriptions from the banned-word check. A phrase quoted inside a
  * field is still a citation and is still skipped. Fields are checked one at a
  * time, so a stray quote in one cannot hide text in the next. A file that
- * does not parse falls back to raw lines; `validate-outcomes` reports the
- * parse error.
+ * does not parse falls back to raw lines; the build and `npm test`, which
+ * read these files too, report the parse error.
  */
 function csvProseLines(text, path) {
   try {

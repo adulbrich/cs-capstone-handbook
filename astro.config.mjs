@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import sitemap from "@astrojs/sitemap";
 import starlight from "@astrojs/starlight";
 import svelte from "@astrojs/svelte";
@@ -41,14 +40,6 @@ export default defineConfig({
             defer: true,
             src: "/knowledge/js/script.outbound-links.js",
           },
-          tag: "script",
-        },
-        {
-          // Opens term tabs on the current term; see the file for why and how.
-          content: readFileSync(
-            new URL("./src/lib/term-tabs.js", import.meta.url),
-            "utf8"
-          ),
           tag: "script",
         },
       ],
@@ -172,6 +163,8 @@ export default defineConfig({
     "/activities/reflective": "/activities/learning-and-reflection/",
     "/activities/teamwork": "/activities/team-and-workflow/",
     "/activities/user": "/activities/working-with-users/",
+    "/introduction/schedule":
+      "/introduction/for-students/#what-you-do-each-term",
     "/practicalities/categories": "/guides/shipping/",
     "/practicalities/change":
       "/introduction/for-students/#if-the-project-or-the-team-has-to-change",

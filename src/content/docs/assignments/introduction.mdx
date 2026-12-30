@@ -1,53 +1,11 @@
 ---
-title: Assignments Overview
-description: "Every term's grade by component and assignment, and the rules that apply to every assignment: submitting, rubrics, late work, AI use, and TA check-ins."
+title: Course Policies
+description: "The rules every assignment shares: how to submit, how rubrics are applied, late work, AI use, and TA check-ins."
 sidebar:
   order: -1
 ---
 
-import GradeGrid from '/src/components/GradeGrid.astro';
-import LateWorkTable from '/src/components/LateWorkTable.astro';
-
-This page holds the rules every assignment shares: how each term's grade is built, how to submit, how rubrics score your work, late work, AI use, and TA check-ins. An assignment's own page says what is due, when, and how it is scored, and notes any exception to these rules.
-
-## Grade Architecture
-
-Each term's grade is four equal components of 25. Every number below is a percent of that term's grade, and a dot means the assignment does not run that term. Each name links to the page that says what is due, when, and how it is scored; the [Schedule](/introduction/schedule/) lays the due weeks out in time.
-
-<GradeGrid>
-
-| | Fall | Winter | Spring |
-|---|---|---|---|
-| **Project Partner Interactions** Rated by your project partner, or by your mentor where your team has no partner; reviewed by the instructors | 25 | 25 | 25 |
-| [Midterm Pulse](/assignments/project-partner-evaluation/#midterm-pulse) | 5 | 5 | 5 |
-| [End-of-Term Survey](/assignments/project-partner-evaluation/#end-of-term-survey) | 20 | 20 | 20 |
-| **Peer Evaluation** Rated by your teammates, for you alone; reviewed by the instructors | 25 | 25 | 25 |
-| [Midterm Survey](/assignments/peer-evaluations/) | 5 | 5 | 5 |
-| [End-of-Term Survey](/assignments/peer-evaluations/) | 20 | 20 | 20 |
-| **Individual Evidence** Your own work, scored by the instruction team | 25 | 25 | 25 |
-| [Bidding Survey](/assignments/bidding-survey/) | 1 | | |
-| [Resume and Intent](/assignments/resume-and-intent/) | 2 | | |
-| [RFC](/assignments/rfc/) | 14 | 15 | |
-| [Defense](/assignments/defense/) | 8 | 10 | 10 |
-| [Career and Individual Retrospective](/assignments/career-retrospective/) | | | 15 |
-| **Team Deliverables** Your team's work, scored by the instruction team; half of each sprint note is your [individual contribution](/assignments/sprint-notes/#sprint-notes-n-individual-contribution-1) | 25 | 25 | 25 |
-| [Term Startup](/assignments/term-startup/) | 1 | 1 | 1 |
-| [Team Charter](/assignments/team-charter/) | 3 | | |
-| [Workshop Activities](/assignments/workshop-activities/) | 2 | 1 | 1 |
-| [Sprint Notes](/assignments/sprint-notes/) | 8 | 10 | 6 |
-| [Repo Checkpoints](/assignments/repo-checkpoints/) | 8 | 8 | |
-| [Term Retrospective](/assignments/term-retrospective/) | 3 | | |
-| [Definition of Shipped](/assignments/definition-of-shipped/) | | 3 | |
-| [Incident Postmortem](/assignments/incident-postmortem/) | | 2 | |
-| [Landing Page](/assignments/landing-page/) | | | 3 |
-| [Release and Metrics](/assignments/release/) | | | 7 |
-| [Project Handoff](/assignments/project-handoff/) | | | 4 |
-| [Project Retrospective](/assignments/project-retrospective/) | | | 3 |
-| **Total** | 100 | 100 | 100 |
-
-Presenting at [Demo Day](/assignments/demo-day/), which your team does once during the year, earns 1% extra credit in the term you present, on top of the 100. The [Engineering Expo](/assignments/expo/) in spring week 10 carries no points.
-
-</GradeGrid>
+This page holds the rules every assignment shares. An assignment that needs an exception says so itself. Each term's syllabus has the grade categories and their weights.
 
 ## Submitting Your Work
 
@@ -61,42 +19,23 @@ CS.042 Don't Panic Incident Tracker
 Alex Ulbrich <ulbrical@oregonstate.edu>, Jane Doe <doej@oregonstate.edu>
 ```
 
-When one submission combines several files, such as the three of the [Team Charter](/assignments/team-charter/), the cover lines appear once, at the top of the first. The PDF shows the rendered document, not raw Markdown: organized under real headings, with real tables, diagrams as images rather than their source, and alt text on every image.
+When one submission combines several files, the cover lines appear once, at the top of the first. The PDF shows the rendered document, not raw Markdown: organized under real headings, with real tables, diagrams as images rather than their source, and alt text on every image.
 
-A repository link does not replace the PDF, even when the document also lives in your repository, because the PDF is the version graded and kept. Two submissions are exceptions and say so on their pages: the [Landing Page](/assignments/landing-page/) is a URL and a screenshot, and the [Release and Metrics](/assignments/release/) trailer is a video beside its PDF report.
+A repository link does not replace the PDF, even when the document also lives in your repository, because the PDF is the version graded and kept.
 
-If your project is under an NDA, [one rule covers what you submit](/introduction/ip-nda-and-licensing/#teams-under-an-nda), and each affected page adds a short note.
+If your project is under an NDA, [one rule covers what you submit](/introduction/ip-nda-and-licensing/#teams-under-an-nda), and each affected assignment adds a short note.
 
 ## Rubric Conventions
 
-Most rubrics use three bands per criterion:
+- **Work a grader can't open scores zero** on the affected criteria: a broken link, a private document, a video that does not play. So does work that is not submitted or is off-topic.
+- **Link your evidence**, such as commit hashes, CI runs, URLs, PR IDs, and measured numbers. Describing the evidence does not substitute for linking it.
+- **Check every link from a logged-out browser** before you submit.
 
-| Band | Points | The work |
-|---|---|---|
-| Exceeds | Full | Does what the criterion asks, verifiably, and shows judgment beyond the mechanical minimum. |
-| Meets | Partial | Substantially does what the criterion asks, with gaps that do not undermine it. |
-| Does Not Meet | Low | Attempts the criterion but falls short in ways that matter. |
-
-Work that is not submitted, is off-topic, or cannot be opened by a grader (broken links, private documents, videos that do not play) scores zero on the affected criteria. "Does Not Meet" is only for work you submitted that falls short. The [Defense](/assignments/defense/) is the one rubric that carries an explicit **Missing** rating at zero, for an unexcused no-show. Check every link from a logged-out browser before you submit.
-
-Criteria are written to be verifiable: commit hashes, CI runs, URLs, PR IDs, measured numbers. Describing the evidence does not substitute for linking it.
-
-The rubrics that use other bands:
-
-- Each [sprint note](/assignments/sprint-notes/) item is present and real (Pass, full points) or it is not (Fail, zero).
-- [Workshop Activities](/assignments/workshop-activities/), [Term Startup](/assignments/term-startup/), and the [Bidding Survey](/assignments/bidding-survey/) are Complete or Incomplete.
-- Each sprint's [individual contribution](/assignments/sprint-notes/#sprint-notes-n-individual-contribution-1) is Full (100), In review (70), Thin (40), or Zero (0).
-- The peer and partner surveys score on the scales their rubrics give.
-
-[Repo Checkpoint 1](/assignments/repo-checkpoints/#repo-checkpoint-1) uses the three bands, but four of its six criteria carry zero points in every band.
-
-Rubric criteria also carry learning outcome tags, `SO1` through `SO6` and `L07` through `L10`. They record where each outcome is evidenced and change nothing about how you complete the work; [grading](/learning-objectives/grading/#learning-outcome-tags) and the [outcome mapping](/learning-objectives/mapping/) explain them. How points become a letter grade is on the same [grading page](/learning-objectives/grading/).
+How points become a letter grade is on the [grading page](/learning-objectives/grading/).
 
 ## Late Work, Absence, and Makeup
 
-Submissions are due at the posted time. A submission due in a given week is due by Sunday of that week, unless its page names another day; the peer and partner evaluation surveys close on the date their invitation states. Planned conflicts (interviews, travel) need at least 48 hours' notice.
-
-<LateWorkTable>Send your TA a video of your segment within 48 hours, recorded as [the sprint check-in](/assignments/sprint-notes/#the-sprint-check-in) describes; it costs you nothing. Each sprint has its own check-in, so there is no spare slot to reschedule into.</LateWorkTable>
+Each assignment states its late rule at the top. Planned conflicts (interviews, travel) need at least 48 hours' notice.
 
 For illness and emergencies, contact the instructors as soon as you reasonably can. The instructors will always find a path for a documented emergency; the one case they cannot recover is one they were never told about.
 
@@ -112,4 +51,8 @@ The Generative AI guide explains [how to tell a hard-to-reverse decision from an
 
 ## TA Check-ins
 
-Every team has a TA, with a standing 25-to-30-minute check-in in each week the [Schedule](/introduction/schedule/) marks. The fall week 2 check-in goes through your [Term Startup](/assignments/term-startup/) list while it is still in progress. Check announcements in week 1 for your TA; your team and your TA agree the check-in time. In a sprint-note week, every student [shows a piece of their own work](/assignments/sprint-notes/#the-sprint-check-in) from the sprint there, live. The [Defense](/assignments/defense/), once per term, is a separate session, which its assessor schedules with your team. Between check-ins, your TA answers messages.
+Every team has a TA and meets with them for 40 minutes every two weeks. Check announcements in week 1 for your TA; your team and your TA agree the time.
+
+The day before, one of you posts a short list for the team: what is done, what is in progress, the top risk, the decision you need, and what your partner said. At the check-in, every student shows something they finished since the last one, code or not, and answers questions about it and about that check-in's topic.
+
+The [Defense](/assignments/defense/) is a separate session. Between check-ins, your TA answers messages.

@@ -15,11 +15,7 @@ import StatementSlide from "../components/deck/StatementSlide.astro";
 import StoryMap from "../components/deck/StoryMap.astro";
 import TitleSlide from "../components/deck/TitleSlide.astro";
 import TwoColumnSlide from "../components/deck/TwoColumnSlide.astro";
-import workshops from "../content/docs/assignments/workshop-activities.mdx?raw";
-import schedule from "../content/docs/introduction/schedule.mdx?raw";
-import { LATE } from "../lib/canvas-entries.mjs";
-import { linkHrefs } from "../lib/deck-text.mjs";
-import { termWeeks } from "../lib/schedule-lines.mjs";
+import { WORKSHOP_LATE } from "../data/fall-decks.mjs";
 
 export const title = "Fall Week 2: User Story Mapping";
 
@@ -136,32 +132,11 @@ const template = handbook("/story-map-template.xlsx");
 const activity = handbook("/activities/requirements/#user-story-mapping");
 const guide = handbook("/guides/requirements/#story-mapping");
 
-// Who hands it in, as the workshop page states it for every workshop.
-const PER_TEAM = "One PDF per team per workshop";
-if (!workshops.includes(PER_TEAM)) {
-  throw new Error(
-    `fall-week-2: the workshop page no longer says "${PER_TEAM}".`
-  );
-}
-
-// Due this week besides the workshop submission the due slide spells out,
-// read from the fall schedule's week 2 Due line. The build fails when that
-// line no longer lists the workshop, so the slide never shows a list read
-// from the wrong line or from none.
-const WEEK = 2;
-const WORKSHOPS_PAGE = "/assignments/workshop-activities/";
-const isWorkshop = (item: string) =>
-  linkHrefs(item).some((href) => href.startsWith(WORKSHOPS_PAGE));
-const dueItems =
-  termWeeks(schedule, "fall")
-    .find(({ week }) => week === WEEK)
-    ?.rows.get("Due")?.items ?? [];
-if (!dueItems.some(isWorkshop)) {
-  throw new Error(
-    `fall-week-2: the fall schedule's week ${WEEK} Due line doesn't list the workshop.`
-  );
-}
-const alsoDue = dueItems.filter((item) => !isWorkshop(item));
+// Due this week besides the workshop submission the due slide spells out.
+const alsoDue = [
+  "[Term Startup](/assignments/term-startup/)",
+  "[Team Charter](/assignments/team-charter/)",
+];
 ---
 
 <TitleSlide
@@ -183,7 +158,7 @@ const alsoDue = dueItems.filter((item) => !isWorkshop(item));
 <Slide kicker="Workshop 1" title="Graded complete or incomplete">
   <ul>
     <li>Complete when it holds everything listed as due: there is no quality bar</li>
-    <li>{LATE["class-week"].text}</li>
+    <li>{WORKSHOP_LATE}</li>
     <li>
       A submission that is not about your own project or team, such as a
       generic output produced without your team's material, scores Incomplete

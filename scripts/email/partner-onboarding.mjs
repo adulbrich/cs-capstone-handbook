@@ -50,7 +50,8 @@ if (!args.partners) {
 }
 const signature = signatureFrom(args.signature);
 const splitAt = Number(args["split-at"]);
-const SCHEDULE = "https://capstone.alexulbrich.com/introduction/schedule/";
+const YEAR =
+  "https://capstone.alexulbrich.com/introduction/for-partners/#the-year-at-a-glance";
 const EVALUATION =
   "https://capstone.alexulbrich.com/assignments/project-partner-evaluation/";
 
@@ -76,7 +77,7 @@ function teamLine(t, l) {
 // The evaluation is written for a partner; say where the mentor stands in.
 function mentorNote(l, mentored) {
   if (l.isMentor) {
-    return " As the mentor, you stand in as the project partner for both.";
+    return " As the mentor, you stand in as the project partner for them.";
   }
   if (mentored.length === 0) {
     return "";
@@ -116,10 +117,10 @@ function paragraphs(l) {
     );
   }
   p.push(
-    `Schedule: the course runs fall through spring and ends with the Engineering Expo. Details per term: ${SCHEDULE}`
+    `Schedule: the course runs fall through spring and ends with the Engineering Expo. What the team does each term, and what we ask of you: ${YEAR}`
   );
   p.push(
-    `Grading: each term you will fill out a short midterm pulse (week 6) and an end-of-term evaluation (week 10), together 25% of the team's grade.${mentorNote(l, mentored)} If you can, please look over the scoring anchors beforehand so you can guide the students: ${EVALUATION}`
+    `Grading: each term you will answer one or two short surveys about how the team is doing, and your ratings are the starting point for part of each student's grade.${mentorNote(l, mentored)} If you can, please look over what the surveys ask about beforehand so you can guide the students: ${EVALUATION}`
   );
   p.push(
     "After the course: please agree early on who maintains the project once it is done, where the code, data and accounts live, and what handoff you expect."

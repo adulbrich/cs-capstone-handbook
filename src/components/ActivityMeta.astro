@@ -1,17 +1,10 @@
 ---
-import { getCollection } from "astro:content";
 /**
- * ActivityMeta: the badge line under every activity heading, generated from
- * the assignment pages so it cannot drift from them.
- *
- * Two rows. The first says what the activity costs: `Whole team` when it
- * fails without everyone present; `Effort: <value>`, on the fixed scale in
- * `src/lib/activity-links.mjs`; and a `Workshop N, <term>` badge linking the
- * activity's `### Workshop N:` section on the workshop page. The second says
- * what it serves: a `Helps with` label, then one badge per assignment whose
- * "Activities That Prepare This" section links the activity, each linking
- * that section.
- * A row with nothing in it is left out, and an activity with nothing renders
+ * ActivityMeta: the badge line under every activity heading. It says what
+ * the activity costs: `Whole team` when it fails without everyone present;
+ * `Effort: <value>`, on the fixed scale in `src/lib/activity-links.mjs`; and
+ * `Workshop N, <term>` when it runs in class, from `src/data/workshops.mjs`,
+ * linking the list of workshops. An activity with none of these renders
  * nothing.
  *
  * Usage in MDX, on the line after the blank line under the heading:
@@ -27,11 +20,11 @@ import { getCollection } from "astro:content";
  */
 import {
   activityKey,
-  cachedActivityIndex,
   EFFORT_SCALE,
-  PREP_ANCHOR,
   WORKSHOP_PAGE_ID,
+  workshopOf,
 } from "../lib/activity-links.mjs";
+import { termName } from "../lib/tools/term-label.mjs";
 import ActivityBadge from "./ActivityBadge.astro";
 
 interface Props {
@@ -54,64 +47,20 @@ if (effort && !EFFORT_SCALE.includes(effort)) {
   );
 }
 
-const assignments = await getCollection("docs", (d) =>
-  d.id.startsWith("assignments/")
-);
-const index = cachedActivityIndex(
-  assignments.map((d) => `${d.id}:${d.digest}`).join(),
-  () => ({
-    assignments: assignments.map((d) => ({
-      body: d.body ?? "",
-      id: d.id,
-      order: d.data.sidebar?.order,
-      title: d.data.title,
-    })),
-    workshopSource:
-      assignments.find((d) => d.id === WORKSHOP_PAGE_ID)?.body ?? "",
-  })
-);
-
-interface Entry {
-  prepares: { id: string; title: string }[];
-  workshop: { n: number; slug: string; term: string } | null;
-}
-const found: Entry | undefined = index.get(activityKey(page, anchor));
-const prepares = found?.prepares ?? [];
-const workshop = found?.workshop ?? null;
-const term = workshop
-  ? workshop.term[0].toUpperCase() + workshop.term.slice(1)
-  : null;
-const hasCost = wholeTeam || effort || workshop;
+const workshop = workshopOf(activityKey(page, anchor));
 ---
 
 {
-  (hasCost || prepares.length > 0) && (
+  (wholeTeam || effort || workshop) && (
     <div class="activity-meta not-content">
-      {hasCost && (
-        <div class="activity-meta__row">
-          {wholeTeam && <ActivityBadge kind="team" text="Whole team" />}
-          {effort && <ActivityBadge kind="effort" text={`Effort: ${effort}`} />}
-          {workshop && (
-            <ActivityBadge
-              href={`/${WORKSHOP_PAGE_ID}/#${workshop.slug}`}
-              kind="workshop"
-              text={`Workshop ${workshop.n}, ${term}`}
-            />
-          )}
-        </div>
-      )}
-      {prepares.length > 0 && (
-        <div class="activity-meta__row">
-          <span class="activity-meta__label">Helps with</span>
-          {prepares.map((a) => (
-            <ActivityBadge
-              href={`/${a.id}/#${PREP_ANCHOR}`}
-              kind="prepares"
-              srPrefix="Helps with "
-              text={a.title}
-            />
-          ))}
-        </div>
+      {wholeTeam && <ActivityBadge kind="team" text="Whole team" />}
+      {effort && <ActivityBadge kind="effort" text={`Effort: ${effort}`} />}
+      {workshop && (
+        <ActivityBadge
+          href={`/${WORKSHOP_PAGE_ID}/`}
+          kind="workshop"
+          text={`Workshop ${workshop.n}, ${termName(workshop.term)}`}
+        />
       )}
     </div>
   )
@@ -120,20 +69,8 @@ const hasCost = wholeTeam || effort || workshop;
 <style>
   .activity-meta {
     display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-  }
-
-  .activity-meta__row {
-    display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.375rem;
-  }
-
-  .activity-meta__label {
-    margin-inline-end: 0.125rem;
-    color: var(--sl-color-gray-2);
-    font-size: var(--sl-text-sm);
   }
 </style>

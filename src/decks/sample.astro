@@ -1,5 +1,6 @@
 ---
-// The sample deck: every slide component once, at auditorium size. It is
+// The sample deck: each slide component once, at auditorium size, except
+// <GradeGrid> and <TermSessions>, which fall week 0 uses. It is
 // the reference for writing a deck and the page to check after a change to
 // src/styles/deck.css or src/components/deck/. Served at /decks/sample/.
 import alexUlbrich from "../assets/decks/alex-ulbrich.jpg";
@@ -7,7 +8,6 @@ import kirstenWinters from "../assets/decks/kirsten-winters.jpg";
 import sprint from "../assets/design-sprint.png";
 import DecisionList from "../components/deck/DecisionList.astro";
 import FrameSlide from "../components/deck/FrameSlide.astro";
-import GradeGrid from "../components/deck/GradeGrid.astro";
 import ImageSlide from "../components/deck/ImageSlide.astro";
 import LinkedText from "../components/deck/LinkedText.astro";
 import PeopleSlide from "../components/deck/PeopleSlide.astro";
@@ -17,7 +17,6 @@ import SeatingMap from "../components/deck/SeatingMap.astro";
 import Slide from "../components/deck/Slide.astro";
 import StatementSlide from "../components/deck/StatementSlide.astro";
 import StoryMap from "../components/deck/StoryMap.astro";
-import TermSessions from "../components/deck/TermSessions.astro";
 import TitleSlide from "../components/deck/TitleSlide.astro";
 import TwoColumnSlide from "../components/deck/TwoColumnSlide.astro";
 
@@ -196,7 +195,7 @@ const handbook = new URL("/", Astro.site).href;
     <LinkedText md="read the [Testing Strategy](/guides/testing-strategy/) guide before the [Test Plan](/activities/testing-release-and-handoff/#test-plan) workshop" />
   </p>
   <p class="deck-small">
-    The line is Markdown, as the schedule writes it: the bold goes, the first
+    The line is Markdown, as a handbook page writes it: the bold goes, the first
     letter is capitalized, and each link shows its page's name.
   </p>
 </Slide>
@@ -211,18 +210,6 @@ const handbook = new URL("/", Astro.site).href;
 >
   <p>Portraits sit beside the text, cropped square.</p>
 </PeopleSlide>
-
-<Slide kicker="Grade grid" title="One term of the grade grid" wide>
-  <GradeGrid term="winter" />
-</Slide>
-
-<Slide kicker="Term sessions" title="A term's In class lines" wide>
-  <TermSessions term="winter" />
-</Slide>
-
-<Slide kicker="Term sessions" title="A few weeks, several lines" wide>
-  <TermSessions term="spring" from={1} to={3} rows={["Due", "In class"]} />
-</Slide>
 
 <QrSlide kicker="QR code" title="A link the room scans" url={handbook}>
   <p>Generated at build time; the address is written out beside it.</p>

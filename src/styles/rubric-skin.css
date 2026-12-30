@@ -1,7 +1,6 @@
 /*
- * The table skin shared by RubricTable and RubricCriterion: both render a
- * rubric CSV as a captioned table with row headers, and a contrast or print
- * fix belongs to both. Each component keeps only its own cell layout.
+ * RubricCriterion's table skin: a rubric CSV's criterion as a captioned table
+ * with row headers.
  * Colors come from Starlight's custom properties, so both themes and their
  * contrast ratios are inherited rather than re-invented.
  */

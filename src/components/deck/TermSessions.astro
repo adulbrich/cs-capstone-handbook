@@ -1,62 +1,53 @@
 ---
-// A term's weeks from the week-by-week schedule (introduction/schedule.mdx),
-// read through termWeeks in src/lib/schedule-lines.mjs, the reader
-// scripts/validate-activities.mjs checks the schedule with. Nothing here is
-// retyped: an edit to the schedule changes the slide at the next build.
+// A term's class sessions, week by week, from the `weeks` a deck passes, such
+// as FALL_WEEKS in src/data/fall-decks.mjs.
 //
 //   <Slide kicker="Fall" title="When the class meets" wide>
-//     <TermSessions term="fall" />
+//     <TermSessions weeks={FALL_WEEKS} />
 //   </Slide>
 //
 //   <Slide title="Your first three weeks" wide>
-//     <TermSessions term="fall" from={0} to={2} rows={["Due", "In class"]} />
+//     <TermSessions weeks={FALL_WEEKS} from={0} to={2} rows={["Due", "In class"]} />
 //   </Slide>
 //
 // With the default rows, ["In class"], it lists every week of the term in
-// two columns, and a week with no In class line reads "No session", the
-// short form of NO_SESSION in src/lib/schedule-weeks.mjs, the line the
-// schedule's week cards show. With any other rows it shows one card per
-// week, so keep that to three or four weeks, and a row with one item reads
-// as a sentence, not a one-bullet list. `from` and `to` bound the weeks,
-// inclusive, and default to the whole term. Links on the schedule stay
-// links, each shown by its name, since the slides are shared with the
-// class.
-import schedule from "../../content/docs/introduction/schedule.mdx?raw";
-import { termWeeks } from "../../lib/schedule-lines.mjs";
+// two columns, and a week with no In class line reads "No session". With any
+// other rows it shows one card per week, so keep that to three or four
+// weeks, and a row with one item reads as a sentence, not a one-bullet list.
+// `from` and `to` bound the weeks, inclusive, and default to the whole term.
+// Links stay links, each shown by its name, since the slides are shared with
+// the class.
 import LinkedText from "./LinkedText.astro";
 
+type Label = "Due" | "In class" | "Optional" | "Read";
+interface Week {
+  rows: Partial<Record<Label, { items?: string[]; text?: string }>>;
+  week: number;
+}
 interface Props {
   from?: number;
-  rows?: ("Due" | "In class" | "Optional" | "Read")[];
-  term: "fall" | "winter" | "spring";
+  rows?: Label[];
   to?: number;
+  weeks: Week[];
 }
 
 const {
   from = 0,
   rows = ["In class"],
-  term,
   to = Number.POSITIVE_INFINITY,
+  weeks: all,
 } = Astro.props;
 
-const weeks = termWeeks(schedule, term)
+const weeks = all
   .filter(({ week }) => week >= from && week <= to)
   .map(({ rows: found, week }) => ({
-    rows: rows.map((label) => {
-      const row = found.get(label);
-      return {
-        items: row?.items ?? [],
-        label,
-        text: row?.text || null,
-      };
-    }),
+    rows: rows.map((label) => ({
+      items: found[label]?.items ?? [],
+      label,
+      text: found[label]?.text ?? null,
+    })),
     week,
   }));
-if (weeks.length === 0) {
-  throw new Error(
-    `<TermSessions term="${term}">: no weeks from ${from} to ${Number.isFinite(to) ? to : "the end of the term"} on the schedule.`
-  );
-}
 const sessionsOnly = rows.length === 1 && rows[0] === "In class";
 ---
 

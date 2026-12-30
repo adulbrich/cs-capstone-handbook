@@ -1,0 +1,36 @@
+---
+/**
+ * WorkshopList: the year's workshops by term, each linking its activity,
+ * from src/data/workshops.mjs. The Workshop badges link the page it is on.
+ *
+ *   import WorkshopList from '/src/components/WorkshopList.astro';
+ *
+ *   <WorkshopList />
+ */
+import { WORKSHOPS } from "../data/workshops.mjs";
+import { TERMS, termName } from "../lib/tools/term-label.mjs";
+---
+
+{
+  TERMS.map((term) => (
+    <>
+      <p>
+        <strong>{termName(term)}</strong>
+      </p>
+      <ol>
+        {WORKSHOPS.filter((workshop) => workshop.term === term).map(
+          ({ activities }) => (
+            <li>
+              {activities.map(({ key, name }, i) => (
+                <>
+                  {i > 0 && " and "}
+                  <a href={`/activities/${key.replace("#", "/#")}`}>{name}</a>
+                </>
+              ))}
+            </li>
+          )
+        )}
+      </ol>
+    </>
+  ))
+}
