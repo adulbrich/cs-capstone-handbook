@@ -47,3 +47,15 @@
 .cta > a {
   @apply rounded-lg;
 }
+
+/* For Partners, The Year at a Glance: one table per term, with the columns
+   starting at the same place in all three. */
+.term-tables table {
+  display: table;
+  width: 100%;
+  table-layout: fixed;
+}
+
+.term-tables th:first-child {
+  width: 5rem;
+}

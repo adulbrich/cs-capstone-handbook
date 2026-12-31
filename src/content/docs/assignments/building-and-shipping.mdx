@@ -9,32 +9,101 @@ These assignments follow the software, from the first check of your repository t
 
 ## Repo Checkpoints
 
-Twice a term in fall and winter, the instruction team checks your repository at a commit you name: whether its documents match the code, the build passes, and every student has work on record.
+Twice a term in fall and winter, the instruction team reviews your repository at a commit you name. The repository holds what an AI tool or a successor needs to work on the product, so its documents must match the code. If you keep them current as you work, the [handoff](#project-handoff) in spring is mostly assembly.
 
-The repository holds six documents, kept current: `README.md`, `CONTRIBUTING.md`, `docs/requirements.md`, `docs/design.md`, `docs/risks.md`, and an AI context file such as `AGENTS.md`. The guides on [documentation](/guides/documentation/), [requirements](/guides/requirements/), [technical design](/guides/technical-design/), [risks](/guides/risks/), and [DevOps](/guides/devops/) say what good looks like.
+Each checkpoint looks at three things:
 
-If your project starts from an existing codebase, your team also writes an audit of what it inherited for fall's first checkpoint. Begin with [Analyze an Existing Codebase](/activities/technical-design/#analyze-an-existing-codebase).
+- **Six living docs**, current at that commit:
+  - `README.md`: a quickstart from a clean clone to a running system.
+  - `CONTRIBUTING.md`: how to make a change, with the sections the [Team Charter](/assignments/working-as-a-team/#team-charter) lists.
+  - `docs/requirements.md`: the problem, the functional and non-functional requirements, the limits you did not choose, success metrics, non-goals, and open questions. *Guide: [Requirements](/guides/requirements/).*
+  - `docs/design.md`: the system as it exists, with its context, key diagrams, interfaces, data model, deployment, and the decisions you deferred on purpose. *Guide: [Technical design](/guides/technical-design/).*
+  - `docs/risks.md`: the one risk register, ranked, each risk with an owner, plus every approval, account, or review you wait on, with who you asked and when. *Guide: [Project Risks](/guides/risks/).*
+  - The AI context file, `AGENTS.md` or your tool's equivalent, pointing at these documents rather than copying them.
+- **Build health**: CI proves on every PR that the work builds and does what it should, and the steps to undo a bad release are written down. *Guide: [DevOps](/guides/devops/).*
+- **Everyone's work**: nothing reaches the default branch except through a reviewed PR, and each student's work can be found in the record. *Guide: [Git and GitHub](/guides/git-and-github/#a-history-a-maintainer-could-inherit).*
+
+Each checkpoint also has a milestone:
+
+1. **Set Up** (fall): CI runs, the board has an owner for every item, and you've agreed with your partner where the product will run.
+2. **Hello, Production** (fall): the [walking skeleton](https://wiki.c2.com/?WalkingSkeleton), the thinnest end-to-end slice of your system that works, runs where the real one will live, and someone outside the team can reach it.
+3. **Integration Health** (winter): a test in CI covers work your board shows as done, and a session with a real user is scheduled.
+4. **Release Candidate** (winter): someone outside the team can install or open the release using only `README.md`, and you have notes from a session with a real user.
+
+If a milestone doesn't fit your project, agree with your TA what you'll show instead. A notebook that runs top to bottom, a firmware build, or a pipeline run on sample data can stand in for a release or a test.
+
+If you start in an existing codebase (a predecessor team's, your partner's, or an open-source project you contribute to), its decisions, tests, debt, and review process are yours before you write a line. For the first checkpoint your team also writes an audit of it: what runs and what does not, the state of the tests and the dependencies, the known risks and debt, the project's contribution rules, and what you will change first. Begin with [Analyze an Existing Codebase](/activities/technical-design/#analyze-an-existing-codebase).
 
 ## Definition of Shipped
 
-In winter, you and your project partner agree what "shipped" means for your project and write it down: the level of the [outcome ladder](/assignments/evaluations/#spring) you commit to, how you'll measure it, and what you need from people outside the team. Your partner scores your spring work against it.
+In spring your partner scores the project against outcomes: is the thing in production, merged upstream, reproducible, in real use? In this assignment, in winter, you agree with your project partner what "shipped" means for this project and write it down while there's still time to act on it, so those bars aren't a surprise. Nobody assigns it to you.
+
+The document covers:
+
+1. **The expectations you agreed**: what shipped means for this project, in your own words, and which level of the [outcome ladder](/assignments/evaluations/#spring) you are committing to.
+2. **Success metrics**: a few measurable signals of "it worked" (users completing a task, benchmark result, uptime, merged PRs), and how you'll collect at least one of them.
+3. **Prerequisites and lead times**: everything the target level requires that your team does not control (accounts, reviews, approvals, recruitment), each with an owner and a start-by date.
+4. **User access plan**: who the real users or evaluators are and how you will reach them.
+5. **Partner agreement**: evidence the partner has seen and agreed to this definition.
+6. **If other teams work on this project**: what your team owns, agreed with your project partner rather than assumed.
 
 Start from the [Definition of Shipped template](/definition-of-shipped-template.md). The [Shipping guide](/guides/shipping/) shows what each level takes and what to ask for early.
 
+A partner who stops responding does not tank your grade. After two documented attempts, tell your TA: your mentor or an instructor reviews and signs the definition instead.
+
 ## Incident Postmortem
 
-A blameless postmortem says what went wrong on your project, why, and what you changed so it doesn't happen again. In winter, your week 8 [TA check-in](/assignments/introduction/#ta-check-ins) covers it, so there's no document to submit.
+At some point in the year, something real goes wrong: an outage, a bad merge that cost a weekend, a dependency or platform surprise, a security scare, a missed commitment, a partner miscommunication that burned a sprint. A **blameless postmortem** is the document engineering teams write when it happens to them.
 
-When something does go wrong, write it up for your own team from the [postmortem template](/postmortem-template.md) while you remember it. The retrospectives guide explains [the format](/guides/retrospectives/#postmortem-format).
+Blameless means the unit of analysis is the system, not the person. "Alex broke the deploy" is banned; "the deploy process allowed an untested migration to reach production because nothing checked for it" is the genre. The test of blamelessness: every person involved would happily co-sign the document.
+
+A postmortem covers:
+
+1. **Summary and impact**: what happened, when, and who and what was affected.
+2. **Timeline**: the sequence of events, decisions, and signals, including missed ones.
+3. **Root cause analysis**: why it happened, past the first answer, and what made detection slow, if it was.
+4. **What went well**: what limited the damage; credit where it's due.
+5. **Corrective actions**: specific changes with owners and dates, distinguishing "prevent recurrence" from "detect faster".
+6. **AI involvement, if any**: if AI-generated code or advice contributed to the incident or to the recovery, say so plainly; both are normal and instructive.
+
+In winter there is no document to submit: at your week 8 [TA check-in](/assignments/introduction/#ta-check-ins), your team walks through one thing that went wrong, why your checks missed it, and what you changed. If nothing went wrong, use a [near miss](https://en.wikipedia.org/wiki/Near_miss_(safety)): something that would have caused real damage and did not.
+
+When something does go wrong, write it up for your own team from the [postmortem template](/postmortem-template.md) while you remember it. The Retrospectives guide explains [the format](/guides/retrospectives/#postmortem-format).
 
 ## Release and Metrics
 
-In spring, your team releases the project and shows the result twice: a trailer, which is a short video of the software running, and a written report with the numbers you measured, set against your [Definition of Shipped](#definition-of-shipped).
+In spring, your team releases the project and shows the result in two artifacts, each doing what its medium is good at: a **trailer** that proves the software runs and that someone might actually watch, and a **report** carrying the numbers. A trailer is short enough that a recruiter, a future teammate, or your partner's boss watches to the end, and measured results belong in text, where they can be checked, quoted in a resume, and read again next year.
+
+The trailer shows the one flow that matters:
+
+- **The problem, in one sentence**: who has it and what it costs them.
+- **The software running**: one complete flow end to end from a realistic entry point. If people use it, a real user task. If it produces a result, the pipeline running on real data and producing it.
+- **What it achieved, in one line**: one real number, and where the report is.
+
+The report is the durable artifact:
+
+1. **Problem and scope**: who experiences the problem, and what your team deliberately left out.
+2. **Delivered**: the features, findings, or merged contributions that exist, with what is partial or descoped stated as such.
+3. **Metrics**: a real measured value for at least one success metric from your [Definition of Shipped](#definition-of-shipped).
+4. **Delivered versus the Definition of Shipped**: your target level, where you actually landed, and the gap.
+5. **Limitations and next step**: the most important lessons, and the first thing a successor should do.
+6. **Links**: the trailer, the repository or archive, the [Landing Page](/assignments/presenting/#landing-page), and the release.
+
+A smaller true number always beats a bigger invented one.
 
 The [Shipping guide](/guides/shipping/) covers reaching real users, a real deployment, or a real merge, and the [presentations guide](/guides/presentations/) covers the trailer. If your project is under NDA, agree with your partner on [what may be shown in public](/introduction/ip-nda-and-licensing/#teams-under-an-nda).
 
 ## Project Handoff
 
-In spring, your team hands the project to whoever runs it next: your partner, an open-source community, next year's capstone team, or yourselves. Write the handoff document so that someone who didn't build the project can run and maintain it from that document and the repository. Your partner confirms it.
+When spring ends, your team stops existing and the project keeps going: with your partner, a maintainer community, next year's capstone team, or you. The bar: someone with relevant technical background who didn't build it can run and maintain the project using only this document and the repository. If your living docs stayed current all year, this assignment is mostly assembly.
 
-The guides on [documentation](/guides/documentation/) and [shipping](/guides/shipping/) help. You [hold the IP by default](/introduction/ip-nda-and-licensing/), so you can also keep working on the project yourselves.
+The document is for your partner, and it lives where they keep project documents. It covers:
+
+1. **Overview and current status**: what the project is, whether and where it is running, what is and is not included in the handoff, and a contact for each team member.
+2. **Setup someone new can follow**: from nothing to running, with the pitfalls you know about. Have the teammate who least knows the setup, or your partner, run it from a clean machine and fix what breaks.
+3. **Known issues, limitations, and future work**: open bugs, partial or fragile features, technical debt, and every credential or access permission that must be transferred.
+4. **The living docs**: links to the repository's documents and decision records, each confirmed current.
+5. **Handoff checklist and partner confirmation**: what was transferred, and your partner's written confirmation that they can access the repository, can run the project, and understand what maintaining it will take.
+6. **Release consent and archive declaration**: whether each team member agrees that the school may share the project archive as an example of student work.
+
+The guides on [documentation](/guides/documentation/) and [shipping](/guides/shipping/) help. You [hold the IP by default](/introduction/ip-nda-and-licensing/), so the successor can be your own team. If your partner stops responding, tell your TA after two documented attempts: a mentor or an instructor confirms instead.
