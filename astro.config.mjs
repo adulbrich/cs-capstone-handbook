@@ -8,6 +8,7 @@ import starlightLinksValidator from "starlight-links-validator";
 import starlightScrollToTop from "starlight-scroll-to-top";
 import vendorAssets from "./src/integrations/vendor-assets.mjs";
 import { activitiesSidebar } from "./src/lib/activities-sidebar.mjs";
+import { assignmentsSidebar } from "./src/lib/assignments-sidebar.mjs";
 // import starlightPageActions from 'starlight-page-actions';
 // import starlightImageZoom from "starlight-image-zoom";
 
@@ -76,16 +77,7 @@ export default defineConfig({
           ],
           label: "Overview",
         },
-        {
-          items: [
-            {
-              autogenerate: {
-                directory: "assignments",
-              },
-            },
-          ],
-          label: "Assignments",
-        },
+        assignmentsSidebar,
         {
           items: [
             {

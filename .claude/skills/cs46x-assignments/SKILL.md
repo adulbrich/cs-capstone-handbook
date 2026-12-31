@@ -62,8 +62,6 @@ due, and that is all it says.
 ---
 title: <Assignment Name>
 description: <one sentence; quote it if it contains a colon>
-sidebar:
-  order: <number>
 assignment:
   level: individual | team
   terms: [fall, winter, spring]
@@ -117,6 +115,10 @@ submit of its own that follows another (the individual contribution). A new
 rule is a new key in `LATE`, with its `needs` if it fits only one
 submission, plus its row in `ORDER` in `src/components/LateWorkTable.astro`
 (the build fails without one), never a sentence on the page.
+
+There is no `sidebar.order`: the Assignments sidebar is an explicit list,
+grouped by kind of work, in `src/lib/assignments-sidebar.mjs`, and
+`validate:sidebar` fails until a new page is in it (#753).
 
 Nine rules the validators enforce, all of which have been gotten wrong before:
 
