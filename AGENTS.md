@@ -46,9 +46,10 @@ it. Content lives in `src/content/docs/**` as MDX.
 
 **Assignments, rubrics, weights, due dates, and the week-by-week schedule live
 in Canvas (#753).** The pages under `assignments/` are the course policies and
-short pages that say what each piece of work is for and what goes in it; never
-put a rubric, a weight, or a due week back on one. The two evaluation pages keep their full explanation of
-what is rated and how it scores. Rules 4, 6, and 7 below, the tables and sections naming
+short pages, each under 200 words, that say what a piece of work is for and the
+little a student needs to start it; never put a rubric, a weight, or a due week
+back on one. Only the two evaluation pages go further: they explain what is
+rated and how it scores. Rules 4, 6, and 7 below, the tables and sections naming
 the grade grid, `validate-outcomes.mjs`, `canvas-export.mjs`,
 `section-words.mjs`, or `schedule.mdx`, and the `cs46x-assignments` skill
 describe what came before and are being rewritten. Every rubric CSV stays
