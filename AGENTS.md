@@ -149,8 +149,8 @@ text determines anchor slugs, so renaming a heading breaks every inbound
 `#anchor` link. Let the build tell you rather than guessing slugs. The links
 in an activity's generated badge line are the exception: a component renders
 them, so the build never sees them. `validate-activities.mjs` checks what they
-depend on instead: the exact "Activities That Prepare This" heading and unique
-workshop heading slugs.
+depend on instead: that an assignment section is still named "Workshop
+Activities".
 
 A frontmatter `description` that contains a colon must be quoted. Unquoted,
 YAML fails the build with `bad indentation of a mapping entry`, which does not

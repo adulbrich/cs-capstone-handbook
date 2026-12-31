@@ -16,7 +16,7 @@
 //      is reported: those are retired.
 //   2. Every workshop is in a real term and names a real activity, by its key
 //      and its heading, and no activity is in two workshops. The
-//      Workshop badge and the workshop page's list are rendered by
+//      Workshop badge and the list of workshops are rendered by
 //      components, so the build's link validator never sees them.
 //   3. An activity or guide page is standalone. It never links an assignment
 //      page, never says "workshop", and never places itself in a term, a
