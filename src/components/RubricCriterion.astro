@@ -6,10 +6,10 @@ import "../styles/rubric-skin.css";
  * RubricCriterion: renders one criterion of a rubric CSV on its own, one row
  * per rating, in the CSV's order.
  *
- * It exists for the partner evaluation page, where project partners and teams
- * read the anchors and the spring outcome ladder (#334) the survey offers. The
- * survey tools read the same CSVs, so each is written once. It shows no
- * points: a rating's name says its share, and weights are on Canvas (#753). The table skin is
+ * It exists for the spring outcome ladder (#334), which project partners and
+ * teams read on the partner evaluation page. The survey tools read the same
+ * CSV, so the rungs are written once. It shows no points: a rung's name says
+ * its share, and weights are on Canvas (#753). The table skin is
  * `src/styles/rubric-skin.css`.
  *
  * Usage in MDX:
@@ -29,22 +29,13 @@ interface Props {
   criterion: string;
   /** The CSV file's contents, imported with `?raw`. */
   csv: string;
-  /** Header for the descriptions column. */
-  descriptionLabel?: string;
   /** Header for the ratings column. */
   ratingLabel: string;
   /** Repository-relative path, used in error messages. */
   sourceLabel: string;
 }
 
-const {
-  csv,
-  sourceLabel,
-  criterion,
-  caption,
-  ratingLabel,
-  descriptionLabel = "What it looks like",
-} = Astro.props;
+const { csv, sourceLabel, criterion, caption, ratingLabel } = Astro.props;
 
 const { criteria } = parseRubricCsv(csv, sourceLabel);
 const found = criteria.find((c) => c.title === criterion);
@@ -63,7 +54,7 @@ if (!found) {
     <thead>
       <tr>
         <th scope="col" class="rubric-criterion__rating-col">{ratingLabel}</th>
-        <th scope="col">{descriptionLabel}</th>
+        <th scope="col">What it looks like</th>
       </tr>
     </thead>
     <tbody>
