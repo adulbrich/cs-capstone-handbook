@@ -1,0 +1,304 @@
+---
+title: Evaluations
+description: How your project partner rates your team and your teammates rate you each term, how each score is computed, and what you write back.
+sidebar:
+  order: 1
+---
+
+import CatmeLevels from '/src/components/CatmeLevels.astro';
+import Latex from '/src/components/Latex.astro';
+import RubricCriterion from '/src/components/RubricCriterion.astro';
+import catmeCsv from '/canvas/assignments/peer-evaluation/catme-rubric.csv?raw';
+import springCsv from '/canvas/assignments/project-partner-evaluation/partner-final-spring-rubric.csv?raw';
+
+Every term, your [project partner](#project-partner-evaluation) rates your team and your [teammates](#peer-evaluations) rate you, once each. You then write about what you learned from both.
+
+## Project Partner Evaluation
+
+Part of your grade every term is based on your interactions with your project partner, rated by them in one survey, on the six facets below, that the instructors [review](#instructor-review-of-partner-ratings) before any score stands. Your team then [writes back](#what-you-write-back) to them.
+
+**If your team has no project partner**, as on a student-proposed project, your mentor (sometimes an instructor) stands in as the project partner and rates the team the same way. This part of your grade is always scored and never redistributed.
+
+The facet weights move with the year: fall is won on requirements, winter on building, spring on the shipped outcome. If a team changes projects mid-year the weights do not change.
+
+### What Your Partner Is Asked
+
+Four statements, each answered on a five-point scale from Strongly agree to Strongly disagree. Each is drawn from the facet lists below, so practicing the lists is the way to score well. Here and in the lists, "you" is the partner.
+
+| Statement your partner rates | Drawn from |
+|---|---|
+| The team answers your messages within one working day, with an answer or a date. | Communication |
+| The team arrives at meetings with a written agenda or status, and every student speaks. | Communication |
+| When you ask about the project, any student on the team can answer. | Teamwork |
+| The team asks for your feedback and acts on it, or tells you why not. | Reflection; Verification and Validation |
+
+Three facets, each rated on written anchors: Requirements and Specifications; Design, Implementation, and Deployment; and Verification and Validation.
+
+Three questions at the end:
+
+- What is the one thing the team should change first?
+- Is there a student whose contribution concerns you, or anything else you want to tell the instructors?
+- Would you like an instructor to reach out to you to set up a meeting?
+
+Your team reads the answer to the first. The other two, and anything else the partner writes to the instruction team, are not shared with your team. A concern about a student starts the individual review described under [Instructor Review](#instructor-review-of-partner-ratings) below.
+
+### How the scoring works
+
+{/* The partner survey tools read the percentages in the next paragraph's "A partner scores N% or N% when the team sits between two anchors." sentence: keep its wording. */}
+
+Each of the three facets has three written anchors in the rubric, worth all of the facet's points, 80% of them, and half of them. A partner scores 90% or 70% when the team sits between two anchors. The spring Verification and Validation facet is scored on the outcome ladder, which has six levels of its own. A statement's five answers, from Strongly agree down, are worth 100%, 90%, 80%, 70%, and 50% of its points.
+
+Under each facet is a short list headed **What it looks like**. It is the same list for both readers: for the student, it's what to do every week; for the partner, it's what to look for before choosing an anchor. Nothing on the lists needs a rubric to be understood, and nothing on them is optional. Discuss the lists with your partner in the first meeting of every term.
+
+Under every rating the partner writes a comment: at the top answer, what the team should keep doing; at any other, what would get the team there. On the spring outcome ladder, it's what kept the team from the next level. Your team reads these comments as written, with the score.
+
+### What You Write Back
+
+Your team reflects on the feedback in a short document, sends it to the partner, and submits it: what you heard, what you will change, and what you won't change and why. Each student adds a paragraph of their own, about the part of the feedback closest to their work.
+
+### If Your Partner Does Not Answer
+
+A survey your partner (or the stand-in scoring your team) does not answer by the time it closes scores exactly the lower bound of an `A` on the [grading scale](/learning-objectives/grading/), for every student on the team. Your team then writes and submits the same document, each student's paragraph included, about the feedback your TA gave you at [check-ins](/assignments/introduction/#ta-check-ins). Don't send it to the partner; send a short status instead.
+
+### Reflection
+
+Whether the team learns from each sprint and shows it.
+
+{/* The partner survey tools read this list into the End-of-Term Survey: keep this section's heading named as its rubric criterion, and indent any wrapped bullet line. */}
+
+**What it looks like**
+
+- The team can say, without being asked, what the last sprint taught them and what they changed because of it.
+- Feedback you gave appears in the next iteration, or the team tells you why not.
+- Retrospective outcomes reach you as changed behavior (a new meeting rhythm, a different demo format).
+- The team states the project's impact and its intellectual-property terms in their own words.
+
+### Requirements and Specifications
+
+Whether the team has written down what it is building, in terms the partner agreed to.
+
+{/* The partner survey tools read this list into the End-of-Term Survey: keep this section's heading named as its rubric criterion, and indent any wrapped bullet line. */}
+
+**What it looks like**
+
+- Goals are written down, stated so they can be measured, and you have agreed to them.
+- The team asks before assuming; an unclear item comes back as a question within the week, not as a surprise in a demo.
+- Priorities are explicit: the team can tell you what is in, what is out, and what is next, and you have seen the list.
+- The written requirements change as understanding changes, and you can see what changed.
+
+Goals that are not stated and measurable cannot be evaluated; that is the first conversation of fall.
+
+### Design, Implementation, and Deployment
+
+Whether working software exists, advances, and can be run by someone other than the team. In fall, get the implementation and a deployment path under way so you start winter building.
+
+{/* The partner survey tools read this list into the End-of-Term Survey: keep this section's heading named as its rubric criterion, and indent any wrapped bullet line. */}
+
+**What it looks like**
+
+- You can open the current version at any time (a link, a build, or a branch you can run), not only at demos.
+- Milestones you were told about are met, or renegotiated before they slip.
+- Design decisions that affect you (data, integrations, hosting, cost) are explained before they are made.
+- Documentation exists for whoever runs this after the team is gone.
+
+"Deployment" means whatever puts the work where it's used: a hosted service, an installable build, contributions to an open-source project that include every necessary change, documentation included, and work in its codebase without regression, or code and artifacts documented well enough to be reproduced.
+
+### Verification and Validation
+
+Whether the team tests against a written approach the partner has seen, and collects and acts on feedback from the partner or users; in spring, who outside the team ran the software.
+
+{/* The partner survey tools read this list into the End-of-Term Survey: keep this section's heading named as its rubric criterion, and indent any wrapped bullet line. */}
+
+**What it looks like**
+
+- Tests exist, and the team can show you the latest run.
+- Feedback from you or from users is collected every sprint, and you can see where it went.
+- The team states, in writing, what "verified" means for this project and against which expectations of yours.
+- In spring, the team can name the level of the ladder it is on and the evidence for it.
+
+#### Spring
+
+In spring the scale is one ladder for every project, the outcome ladder: **who ran the software**. Read it literally. Every level above the partner watching it run describes someone outside the team running your work, and the top level describes people who depend on it.
+
+<RubricCriterion
+  csv={springCsv}
+  sourceLabel="canvas/assignments/project-partner-evaluation/partner-final-spring-rubric.csv"
+  criterion="Verification and Validation"
+  caption="The outcome ladder, top level first"
+  ratingLabel="Level"
+/>
+
+The Shipping guide covers [getting to a real user, a real deployment, or a real merge](/guides/shipping/); its sections are guidance and do not change the scale.
+
+Your [Definition of Shipped](/assignments/building-and-shipping/#definition-of-shipped) does not replace the ladder. Your Definition of Shipped says what your target level means for your project: which environment, which users, which open-source project, measured how. That is what your partner scores against in spring, and it's why you write it in winter, while there is still time to act on it.
+
+If your partner's expectations differ from the ladder in kind rather than in detail, they can score on a custom scale from 50% to 100% of the facet's points. The standing example is a project whose right outcome is zero users yet, such as a tool that must not reach patients or operators until a certification that won't arrive before spring week 10; it is scored on the user activities it did run, such as supervised trials and reproduced results. Agree that in the Definition of Shipped in winter, not in spring week 10.
+
+### Teamwork
+
+Whether the whole team shows up, any member can answer for the project, and the work is visibly shared.
+
+{/* The partner survey tools read this list into the End-of-Term Survey: keep this section's heading named as its rubric criterion, and indent any wrapped bullet line. */}
+
+**What it looks like**
+
+- The same people show up; an absence is announced to you in advance.
+- Any team member can answer for the project, not only the one who did the work.
+- Disagreements reach you as decisions the team made together, with the options it weighed.
+- Work is visibly shared: over a term, the demos and the questions come from different people.
+
+Students also [evaluate each other](#peer-evaluations) directly every term.
+
+### Communication
+
+Whether the partner always knows where the project stands without asking.
+
+{/* The partner survey tools read this list into the End-of-Term Survey: keep this section's heading named as its rubric criterion, and indent any wrapped bullet line. */}
+
+**What it looks like**
+
+- Every student speaks at every meeting.
+- The team arrives with a written agenda or status, and sends notes with decisions and next steps within a day.
+- Demos show working software, not slides about it.
+- A question gets an answer or an "I will find out by X", and X holds.
+- Written updates arrive on the cadence you agreed, without being chased, and a message gets an answer within one working day.
+- Documents you receive are short, current, and answer the question they were sent for.
+
+### Instructor Review of Partner Ratings
+
+An instructor reads every response before its score stands. They look closer when, for example, a facet sits at the low anchor, a comment contradicts its rating, or what the instruction team sees of the team contradicts a rating. A review can move the team's score in either direction.
+
+On a survey your partner answered, an individual adjustment changes one student's score rather than the team's. It starts from a partner's flag or from the instructors' own review of the record: your peer evaluations, your entries and reviewer notes in fall's [sprint notes](/assignments/working-as-a-team/#sprint-notes), what you showed at [TA check-ins](/assignments/introduction/#ta-check-ins), the repository (NDA teams: as shown at the walkthrough or the [defense](/assignments/presenting/#defense)), and your individual work. It's applied one statement or facet at a time, in either direction, as far as the record supports, down to zero. The reason you get cites the record, never a teammate's comment or your partner's private answers.
+
+#### Make Your Work Visible
+
+Make your contribution visible and traceable all term:
+
+- Commit code to your own branches and open or close your own issues; don't let a teammate commit your work on your behalf.
+- Write your own individual assignments and your own part of fall's sprint notes, and show your own work at check-ins; a teammate who writes or presents your contributions for you leaves no record of what you did.
+- Make every contribution measurable and attributable to you. If your work isn't easily traceable (e.g., design discussions, testing, documentation), make sure to document it in a way that can be corroborated (e.g., meeting notes, issue comments, PR reviews).
+- If you're blocked, tell your team and your project partner early. If you raise a blocker and adapt, the record shows it at review; a student who goes quiet leaves nothing in it.
+- Peer evaluations reflect your teammates' view of your work. If you're having a difficult term, raise it with the instructors early and, in fall, address it on your individual page of the term retrospective; waiting until grades are posted is too late.
+
+### Activities for the Partner Evaluation
+
+- [Regular Stand-Up Meetings](/activities/team-and-workflow/#regular-stand-up-meetings): the Teamwork and Communication lists; every student speaking at every meeting.
+- [User Story Mapping](/activities/requirements/#user-story-mapping): the Requirements list; written, prioritized goals your partner has seen.
+- [External Feedback Session](/activities/presenting/#external-feedback-session): the Reflection and Verification lists; feedback collected and visibly acted on.
+
+Browse [Team and Workflow](/activities/team-and-workflow/) and [Presenting](/activities/presenting/) when these run out.
+
+## Peer Evaluations
+
+Every term, you rate each teammate and yourself in one survey, and they rate you. It is the same survey in fall, winter, and spring: five CATME ratings, then 100 points you divide among the team.
+
+Your score comes from your teammates' answers, and the instructors [review it](#instructor-review-of-peer-ratings) before it counts. Once you have your results, you write [a short reflection](#your-reflection) on them.
+
+:::caution[Skipping the survey halves your score]
+If you don't complete the survey, you get half of the score your teammates gave you. Completing means submitting the survey, every required question answered, before it closes.
+:::
+
+Your comments go to the instructors only. Each teammate sees only their own scores, averaged over everyone who rated them, with no rating labeled by who gave it. When only one teammate's answers count, on a team of two or when the others don't submit, the scores are that teammate's ratings (see [Teams of Two](#teams-of-two)). Questions about grades go to the instructors directly.
+
+### What the Survey Asks
+
+#### The Five Ratings
+
+CATME is a published survey of teamwork [1], [3], [4]. You rate each member of the team, yourself included, from 1 to 5 on five dimensions [1, App. B]. Each rating describes what a person does, so pick the description that fits, not a number.
+
+<CatmeLevels csv={catmeCsv} sourceLabel="canvas/assignments/peer-evaluation/catme-rubric.csv" />
+
+Rate a 4 when a teammate shows behaviors from both the 3 and the 5, and a 2 when they show behaviors from both the 1 and the 3.
+
+Rate the term, not the last week, and check before you rate. Open the repository and the team's tracker, and count the work each person owned, reviews given, and issues closed. In fall, look for each person's entries and reviewer notes in the [sprint notes](/assignments/working-as-a-team/#sprint-notes). Think back over who was at the meetings and what each person showed at [TA check-ins](/assignments/introduction/#ta-check-ins). A rating you cannot connect to something you saw is a guess, and the instructor reads the comments against the same record (NDA teams: at the walkthrough or the defense).
+
+#### The 100-Point Split
+
+You then divide 100 points among the team, yourself included, by the share of the credit each person deserves. The split and its scoring follow Gardner et al. [2].
+
+Each member can receive between 0 and 100, and the survey does not submit until the total is 100. Give yourself at least 100/N points, rounded down, where N is the number of team members; the survey shows your minimum. A self share below the minimum is raised to it, and your teammates' shares are scaled down so the total stays 100. A team of two has no minimum (see [Teams of Two](#teams-of-two)).
+
+#### Comments
+
+You can also leave comments, which help the instructors understand team dynamics:
+
+- About each member, anything about their contribution the instructors should know.
+- For particularly high or low shares of the 100 points, concrete examples. Which behaviors were particularly valuable or detrimental?
+- Overall, how effectively is your team working? Explain.
+
+#### Asking an Instructor to Reach Out
+
+The survey's last question is "Would you like an instructor to reach out to you?" If you answer yes, one will, and your team won't know.
+
+If something is wrong on your team, don't wait for the survey: the [conflict guide](/guides/conflict/) says how to raise it, and your TA and the instructors can help.
+
+### Grade Calculation
+
+Your score has six equal parts: the five ratings and the 100-point split. What you gave yourself doesn't count in either.
+
+For each of the **five ratings**:
+
+1. Average the ratings you received, excluding your self-rating.
+2. Convert the average to a score: 5 = 100, 4 = 92.5, 3 = 85, 2 = 50, 1 = 0. An average between two ratings scores between them, so a 3.5 is 88.75.
+
+For the **100-point split**:
+
+1. Verify that each rater's total is 100, which the survey enforces, and raise a self share below 100/N points, rounded down, to that minimum, scaling the rater's other shares so the total stays 100 (a team of two has no minimum; see [Teams of Two](#teams-of-two)).
+2. Average the points you received, excluding what you gave yourself.
+3. Normalize for team size: multiply the average by N, divide by 5.
+4. Clamp the result to [10, 40].
+5. Apply <Latex formula="0.65 + 0.0225\cdot x - 0.00025\cdot x^2"/>, where <Latex formula="x"/> is the clamped average.
+
+The formula's output is a multiplier bounded between 0.85 and 1.15; multiply it by 100 to get the split's score (85 to 115). An equal share scores 100. Scoring over 100 means teammates rated your contribution above an equal share, and you are rewarded for it.
+
+Your peer score is the average of the six numbers.
+
+Worked example, team of 4: your teammates' ratings average to 4, 4, 5, 4, and 3 on the five dimensions, converting to 92.5, 92.5, 100, 92.5, and 85. On the split, they gave you an average of 28 points; normalized for team size (× 4 ÷ 5) that is 22.4, within the [10, 40] clamp; the formula gives 0.65 + 0.0225(22.4) − 0.00025(22.4²) = 1.029, so the split scores 102.9. Peer score: (92.5 + 92.5 + 100 + 92.5 + 85 + 102.9) / 6 = **94.2**.
+
+### Team Sizes
+
+The survey and the score work for any team of up to 10 members, yourself included (see [how teams are formed](/introduction/for-students/#how-you-get-your-project-and-team)). The split's calculation is normalized around a team of five and explicitly corrects for team size; it is applied identically to every team size.
+
+### Teams of Two
+
+On a team of two, every score you receive comes from your one teammate, so your scores show the ratings and points they gave you, and theirs show what you gave them. There is no minimum for your own share: an even split is 50 points each.
+
+### Instructor Review of Peer Ratings
+
+The instructors review each survey's results before any score stands, checking with your TA when they need more context. They look closer at a score that stands out: for example, a score well below your teammates', a team well below the others, a score resting on one teammate's ratings, or a score well below your earlier ones.
+
+A review can raise or lower a score as far as the record supports, down to zero. The reason you get cites the record, never a rater or a comment.
+
+### Your Reflection
+
+Once the results are out, you write a short reflection on them, on your own. Only the instruction team reads it.
+
+1. **Pick one rating:** the one that surprised you, or the one you most want to move. Say what it is and what you rated yourself, so note your own ratings when you answer the survey.
+2. **Explain it** with specific moments from the term: the situation, what you did, and what it meant for your team.
+3. **Compare the two views.** Say what your teammates saw that you didn't, or what they couldn't see. If the two agree, say how you knew.
+4. **Commit to one change** your teammates would notice.
+
+A high rating works too: explain what you did to earn it. Write about what you did, not about who said what. If nobody rated you, or your results rest on one teammate, use the feedback your TA gave you at check-ins in place of the rating.
+
+### What You Submit
+
+- **The survey:** nothing to upload. You answer the [Qualtrics](https://www.qualtrics.com/) survey from the link sent by email, before it closes; it is not reopened.
+- **The reflection:** one PDF.
+
+### Activities for Peer Evaluations
+
+- [Regular Stand-Up Meetings](/activities/team-and-workflow/#regular-stand-up-meetings): Contributing to the Team's Work and Interacting with Teammates; the habit that makes contribution visible every week.
+- [Team Dysfunctions Assessment](/activities/team-and-workflow/#team-dysfunctions-assessment): Interacting with Teammates, and the comments; naming a problem before the survey does.
+- [Team Health Assessment](/activities/team-and-workflow/#team-health-assessment): the five CATME dimensions.
+
+Browse [Team and Workflow](/activities/team-and-workflow/) when these run out.
+
+### References
+
+[1] M. W. Ohland et al., "The Comprehensive Assessment of Team Member Effectiveness: Development of a Behaviorally Anchored Rating Scale for Self- and Peer Evaluation," AMLE, vol. 11, no. 4, pp. 609-630, Dec. 2012, doi: [10.5465/amle.2010.0177](https://doi.org/10.5465/amle.2010.0177).
+
+[2] "[Fairly Assessing Individual Contributions to Group Software Projects](https://www.cs.ubc.ca/wccce/Program03/papers/Gardner-Group/Gardner-Group.htm)." Accessed: Mar. 31, 2025.
+
+[3] M. L. Loughry, M. W. Ohland, and D. D. Moore, "Development of a Theory-Based Assessment of Team Member Effectiveness," Educational and Psychological Measurement, vol. 67, no. 3, pp. 505-524, 2007, doi: [10.1177/0013164406292085](https://doi.org/10.1177/0013164406292085).
+
+[4] M. L. Loughry, M. W. Ohland, and D. J. Woehr, "Assessing Teamwork Skills for Assurance of Learning Using CATME Team Tools," Journal of Marketing Education, vol. 36, no. 1, pp. 5-19, 2014, doi: [10.1177/0273475313499023](https://doi.org/10.1177/0273475313499023).

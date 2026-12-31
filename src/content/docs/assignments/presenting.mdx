@@ -1,0 +1,123 @@
+---
+title: Presenting
+description: 'Where you show and explain your work: the defense, demo day, your landing page, and the Engineering Expo.'
+sidebar:
+  order: 4
+---
+
+import { LinkCard } from '@astrojs/starlight/components';
+
+These assignments are where you show your work to people outside your team and explain it.
+
+## Defense
+
+You explain a piece of work you own and answer questions about it, live. Your docs, your repository, and your tools are open for finding things, and the answers are your own.
+
+- **In fall**, a TA or an instructor who isn't your team's own TA asks the questions. The [example sheet](/defense-live-sheet-example.pdf) shows what they score.
+- **In winter**, three students from other teams ask you about your work, you ask them about theirs, and the four of you record the session.
+
+The technical design guide's [truths about technical design](/guides/technical-design/#some-truths-about-technical-design) and the presentations guide's [design reviews](/guides/presentations/#design-reviews) help you prepare.
+
+## Demo Day
+
+Up to five times across the year, the class meets as a whole and a lineup of teams demos working software. Every team demos once per year, so the five sessions cover the class between them and you take one of them. Presenting earns every student on the team extra credit in that term.
+
+This is not your [check-in](/assignments/introduction/#ta-check-ins) with your TA every two weeks. That one is your own team, with every student showing the part they owned. Demo day is the whole class in one room, one team at the front, and one demo for the team.
+
+### Registering for a Session
+
+Your team registers for a slot in one of the five sessions early in fall. There are enough slots for every team, but each session has a fixed number, so a session can fill before the deadline. A session no team registers for does not run. Check announcements for the registration link and for the lineup, which shows the sessions that run.
+
+Each team has five minutes at the front, and the five minutes include setup. Questions come only if you finish early, so plan a demo that fills the five minutes without them.
+
+Pick whichever session suits your team. Treat it as practice at public speaking: you explain your own work to a room that has never seen it, in five minutes.
+
+### What to Show
+
+Working software, live, not slides about working software (fall week 5 is the exception, below).
+
+- **Open with what it is and who it's for**, in two sentences. Most of the room has never heard of your project.
+- **Demo the path a real user takes**, end to end, on the running product. A recorded fallback is fine when your demo depends on hardware or a network you don't control; say so when you start.
+- **Say what isn't built yet**, briefly. Every other team in the room is mid-project too.
+- **Close with what you want**, if you want anything: testers, a library recommendation, someone who has already solved the integration you're stuck on.
+
+#### If Your Session Is Fall Week 5
+
+In fall week 5 your first sprint has just ended, and you may have little that runs yet. Show what exists rather than stretching it, and let the room see where the project is going:
+
+- **Open with the problem and who has it**, in two sentences, and how your partner or their users deal with it today.
+- **Show whatever runs**: a spike, a notebook with real output, a clickable prototype, or the first slice of your walking skeleton. A mockup is fine if you say it's a mockup.
+- **Say what "hello, production" will mean for your project** by the end of fall: the first thin version that runs somewhere other than your own machines, or your first PR to an open-source project.
+- **Close with what you want**, as in any other session.
+
+Rehearse once, out loud, on the machine you will present from, and time it from plugging in to your last sentence: all of it has to fit in the five minutes. The presentations guide covers [delivering a demo](/guides/presentations/#delivering-a-demo), the same skill the [Engineering Expo](#engineering-expo) asks for in spring.
+
+:::note[If your project is under NDA]
+Demo a sanitized slice: only what your partner agrees may be shown to the whole class. If that isn't possible, contact the instruction team before you register.
+:::
+
+### What You Submit for Demo Day
+
+Proof that your team registered: a screenshot of the registration confirmation showing your team and the session you took. One submission per team.
+
+### Activities for Demo Day
+
+[Learn from TED Presentation Advice](/activities/presenting/#learn-from-ted-presentation-advice) for the opening two sentences, which are the hardest part of a short demo to a room that doesn't know your project. [Learn from Patrick Winston](/activities/presenting/#learn-from-patrick-winston) for how to structure the middle.
+
+Browse [Presenting](/activities/presenting/) when these run out.
+
+## Landing Page
+
+In spring, your team publishes one page that tells someone who has never heard of your project what it is, who it's for, and how to try it. It can be a website, a README, or a page of results, whichever your readers will find first.
+
+The [accessibility guide](/guides/accessibility/) covers what to check before you publish. If your project is under NDA, agree with your partner on [what may be shown in public](/introduction/ip-nda-and-licensing/#teams-under-an-nda).
+
+## Engineering Expo
+
+In this assignment you will register your project for the Engineering Expo, produce a poster to the College of Engineering template, and staff a booth for the whole event. It carries no points. It is a public event: your project partner or mentor, industry recruiters, other engineering majors, and high school students and their families all walk past your table, and it's the last time most of them see your work.
+
+The Expo is the College of Engineering showcase for every major's capstone projects, held at the end of spring and open to the public. Every team presents at a booth with a poster and, wherever the project allows it, the software running.
+
+<LinkCard title="Faculty and Student Capstone Information" href="https://engineering.oregonstate.edu/events/expo/capstone" target="_blank" description="Instructions, schedule, guidelines, and the poster template for the Engineering Expo." />
+
+If you can pitch the capstone program to a visiting company at the same time, do it.
+
+### Registration
+
+Registration opens in early spring and the form is on the [Expo website](https://engineering.oregonstate.edu/events/expo/capstone). Only one person, your team captain, registers the project. You will need:
+
+- **Team project name.** Whatever you want on the Expo website and in the printed program. It doesn't have to match the project name you've used all year.
+- **Capstone project ID.** The ID your team carries in this course: "CS", a period, and three digits, for example `CS.045`.
+- **Project description.** A public, non-technical paragraph, which the Expo website publishes verbatim. An updated version of your fall project abstract is the usual starting point; strip the jargon before you paste it.
+
+If you need monitors, power, or to be placed near another team, say so in the registration form rather than on the day.
+
+### The Poster
+
+Every team produces a poster, and it must follow the College of Engineering template published on the [Expo website](https://engineering.oregonstate.edu/events/expo/capstone). You get feedback on it before it's final, in peer review and from your instructor.
+
+Write it for a general audience. Visitors include recruiters who don't know your stack and high school students who don't yet have one, so avoid jargon, lead with the problem you solved, and carry the explanation in visuals rather than paragraphs. A QR code linking to your [landing page](#landing-page) or a live demo costs you nothing and gives an interested visitor somewhere to go afterwards.
+
+**Your instructor approves the poster before it goes to the printer**, and the printing deadline is not the week of the event. Both dates are on the Expo website.
+
+### At the Booth
+
+At least one team member stays at the booth for the entire event, and more than one if you have hardware or a demo that needs watching.
+
+Lead with the thing running. Have the demo up before the doors open and ready to restart, and show a visitor the one flow that matters before you explain anything; the [Release](/assignments/building-and-shipping/#release-and-metrics) trailer already made you choose that flow. Then explain, in a few sentences, what problem it solves and for whom, and answer questions. Keep a short spoken version ready for the visitor who won't stop.
+
+Take turns. Everyone on the team should get time to walk the floor, see the other projects, and talk to the companies who came to hire.
+
+### What You Submit for the Expo
+
+One short confirmation: your registered team project name, your Capstone project ID, and the date your poster was approved and sent to print. Nobody grades the writing and there is no rubric.
+
+:::note[If your project is under NDA]
+Submit a sanitized poster and description, since both are public: agree with your project partner in winter on [what may be shown](/introduction/ip-nda-and-licensing/#teams-under-an-nda). If that isn't possible, contact the instruction team.
+:::
+
+### Activities for the Expo
+
+[Learn from Jean-luc Doumont](/activities/presenting/#learn-from-jean-luc-doumont) for the poster, because structuring one message for a non-expert audience is exactly what his handouts cover. [Learn from TED Presentation Advice](/activities/presenting/#learn-from-ted-presentation-advice) for the spoken version you give the visitor who won't stop for the demo.
+
+Browse [Presenting](/activities/presenting/) when these run out.

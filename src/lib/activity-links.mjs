@@ -5,8 +5,9 @@
 
 import { WORKSHOPS } from "../data/workshops.mjs";
 
-/** The page that lists the workshops, which a Workshop badge links. */
-export const WORKSHOP_PAGE_ID = "assignments/workshop-activities";
+/** The list of the workshops, which a Workshop badge links. */
+export const WORKSHOP_LIST_HREF =
+  "/assignments/working-as-a-team/#workshop-activities";
 
 /** The page whose "Reading the Badge Line" section explains the badges. */
 export const LEGEND_PAGE_ID = "activities/introduction";

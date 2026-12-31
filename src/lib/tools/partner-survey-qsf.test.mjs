@@ -528,9 +528,7 @@ test("a labels export of the generated survey scores with the merged scorer", ()
 
 // The End-of-Term Survey of each term (#446).
 
-const PAGE = read(
-  "src/content/docs/assignments/project-partner-evaluation.mdx"
-);
+const PAGE = read("src/content/docs/assignments/evaluations.mdx");
 const rules = pageRules(PAGE);
 const finalRubrics = Object.fromEntries(
   TERMS.map((term) => [

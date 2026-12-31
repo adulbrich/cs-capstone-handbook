@@ -12,7 +12,7 @@ import fallCsv from "/canvas/assignments/project-partner-evaluation/partner-fina
 import springCsv from "/canvas/assignments/project-partner-evaluation/partner-final-spring-rubric.csv?raw";
 import winterCsv from "/canvas/assignments/project-partner-evaluation/partner-final-winter-rubric.csv?raw";
 import pulseCsv from "/canvas/assignments/project-partner-evaluation/partner-pulse-rubric.csv?raw";
-import partnerMdx from "/src/content/docs/assignments/project-partner-evaluation.mdx?raw";
+import partnerMdx from "/src/content/docs/assignments/evaluations.mdx?raw";
 import gradingMdx from "/src/content/docs/learning-objectives/grading.mdx?raw";
 import { parseRubricCsv } from "../../../lib/rubric-csv.mjs";
 import { pageRules } from "../../../lib/tools/partner-facets.mjs";
@@ -31,6 +31,6 @@ export const aBound = aLowerBound(gradingMdx);
 
 /**
  * The between-anchor shares and each facet's "What it looks like" list,
- * from the partner evaluation page.
+ * from the Evaluations page.
  */
 export const rules = pageRules(partnerMdx);

@@ -13,8 +13,10 @@ import { pages } from "../../../data/partner-tools.mjs";
 import { buildPartnerSurvey } from "../../../lib/tools/partner-survey-qsf.mjs";
 import { finalSurvey, TERMS } from "../../../lib/tools/term-label.mjs";
 
-const pageUrl = new URL("/assignments/project-partner-evaluation/", Astro.site)
-  .href;
+const pageUrl = new URL(
+  "/assignments/evaluations/#project-partner-evaluation",
+  Astro.site
+).href;
 
 // Every survey is built once here, so a rubric CSV or a page rule the
 // generator cannot use fails the build rather than the page.

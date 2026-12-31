@@ -45,7 +45,8 @@ if (!(args.roster && args.partners)) {
 }
 const signature = signatureFrom(args.signature);
 const splitAt = Number(args["split-at"]);
-const ASSIGNMENT = "https://capstone.alexulbrich.com/assignments/term-startup/";
+const ASSIGNMENT =
+  "https://capstone.alexulbrich.com/assignments/working-as-a-team/#term-startup";
 
 // ---- the letter text: edit here --------------------------------------------
 

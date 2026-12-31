@@ -1,5 +1,5 @@
 // Scores the project partner surveys (#445) against the rules on
-// src/content/docs/assignments/project-partner-evaluation.mdx. Every rating
+// src/content/docs/assignments/evaluations.mdx. Every rating
 // name and point value comes from the rubric CSVs under
 // canvas/assignments/project-partner-evaluation/, parsed by
 // src/lib/rubric-csv.mjs, except the pulse ratings flagged for review, which
@@ -671,7 +671,7 @@ export function scorePartnerSurvey({
   if (definition.term) {
     if (!Array.isArray(between)) {
       throw new Error(
-        "The between-anchor shares from the partner evaluation page are missing, so the end-of-term choices cannot be built."
+        "The between-anchor shares from the Evaluations page are missing, so the end-of-term choices cannot be built."
       );
     }
     const { blank, terms } = termValues(responses);

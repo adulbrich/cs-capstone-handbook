@@ -671,7 +671,7 @@ test("the pulse's flagged ratings are on every pulse criterion; no end-of-term s
 });
 
 const BETWEEN = betweenAnchors(
-  read("src/content/docs/assignments/project-partner-evaluation.mdx")
+  read("src/content/docs/assignments/evaluations.mdx")
 );
 
 test("every end-of-term rubric puts its Middle anchors at 80% of the points", () => {

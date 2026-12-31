@@ -8,7 +8,6 @@ import starlightLinksValidator from "starlight-links-validator";
 import starlightScrollToTop from "starlight-scroll-to-top";
 import vendorAssets from "./src/integrations/vendor-assets.mjs";
 import { activitiesSidebar } from "./src/lib/activities-sidebar.mjs";
-import { assignmentsSidebar } from "./src/lib/assignments-sidebar.mjs";
 // import starlightPageActions from 'starlight-page-actions';
 // import starlightImageZoom from "starlight-image-zoom";
 
@@ -77,7 +76,16 @@ export default defineConfig({
           ],
           label: "Overview",
         },
-        assignmentsSidebar,
+        {
+          items: [
+            {
+              autogenerate: {
+                directory: "assignments",
+              },
+            },
+          ],
+          label: "Assignments",
+        },
         {
           items: [
             {
@@ -145,6 +153,9 @@ export default defineConfig({
   // received most of its activities. AI Practice was dissolved, and its URL
   // points at the Generative AI guide, which took its framing and links its
   // activities. A redirect carries the page, not the anchor.
+  //
+  // Each assignment had its own page until #753 put them on one page per kind
+  // of work, so its old address goes to its section.
   redirects: {
     "/activities/ai": "/guides/generative-ai/",
     "/activities/communication": "/activities/presenting/",
@@ -155,12 +166,46 @@ export default defineConfig({
     "/activities/reflective": "/activities/learning-and-reflection/",
     "/activities/teamwork": "/activities/team-and-workflow/",
     "/activities/user": "/activities/working-with-users/",
+    "/assignments/bidding-survey":
+      "/assignments/working-as-a-team/#bidding-survey",
+    "/assignments/career-retrospective":
+      "/assignments/writing-and-career/#career-and-individual-retrospective",
+    "/assignments/defense": "/assignments/presenting/#defense",
+    "/assignments/definition-of-shipped":
+      "/assignments/building-and-shipping/#definition-of-shipped",
+    "/assignments/demo-day": "/assignments/presenting/#demo-day",
+    "/assignments/expo": "/assignments/presenting/#engineering-expo",
+    "/assignments/incident-postmortem":
+      "/assignments/building-and-shipping/#incident-postmortem",
+    "/assignments/landing-page": "/assignments/presenting/#landing-page",
+    "/assignments/peer-evaluations":
+      "/assignments/evaluations/#peer-evaluations",
+    "/assignments/project-handoff":
+      "/assignments/building-and-shipping/#project-handoff",
+    "/assignments/project-partner-evaluation":
+      "/assignments/evaluations/#project-partner-evaluation",
+    "/assignments/project-retrospective":
+      "/assignments/working-as-a-team/#project-retrospective",
+    "/assignments/release":
+      "/assignments/building-and-shipping/#release-and-metrics",
+    "/assignments/repo-checkpoints":
+      "/assignments/building-and-shipping/#repo-checkpoints",
+    "/assignments/resume-and-intent":
+      "/assignments/writing-and-career/#resume-and-intent",
+    "/assignments/rfc": "/assignments/writing-and-career/#rfc",
+    "/assignments/sprint-notes": "/assignments/working-as-a-team/#sprint-notes",
+    "/assignments/team-charter": "/assignments/working-as-a-team/#team-charter",
+    "/assignments/term-retrospective":
+      "/assignments/working-as-a-team/#term-retrospective",
+    "/assignments/term-startup": "/assignments/working-as-a-team/#term-startup",
+    "/assignments/workshop-activities":
+      "/assignments/working-as-a-team/#workshop-activities",
     "/introduction/schedule":
       "/introduction/for-students/#what-you-do-each-term",
     "/practicalities/categories": "/guides/shipping/",
     "/practicalities/change":
       "/introduction/for-students/#if-the-project-or-the-team-has-to-change",
-    "/practicalities/expo": "/assignments/expo/",
+    "/practicalities/expo": "/assignments/presenting/#engineering-expo",
     "/practicalities/projects-and-teams":
       "/introduction/for-students/#how-you-get-your-project-and-team",
     "/practicalities/resources": "/introduction/for-students/#resources",
@@ -172,9 +217,10 @@ export default defineConfig({
     "/project-evaluation/assignments": "/assignments/introduction/",
     "/project-evaluation/breakdown": "/assignments/introduction/",
     "/project-evaluation/conversion": "/learning-objectives/grading/",
-    "/project-evaluation/peer-evaluations": "/assignments/peer-evaluations/",
+    "/project-evaluation/peer-evaluations":
+      "/assignments/evaluations/#peer-evaluations",
     "/project-evaluation/project-partner-evaluation":
-      "/assignments/project-partner-evaluation/",
+      "/assignments/evaluations/#project-partner-evaluation",
     "/project-evaluation/rubrics": "/assignments/introduction/",
   },
   site: "https://capstone.alexulbrich.com",

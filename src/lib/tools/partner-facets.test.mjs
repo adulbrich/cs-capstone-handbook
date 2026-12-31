@@ -16,9 +16,7 @@ import { TERMS } from "./term-label.mjs";
 
 const root = new URL("../../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf8");
-const PAGE = read(
-  "src/content/docs/assignments/project-partner-evaluation.mdx"
-);
+const PAGE = read("src/content/docs/assignments/evaluations.mdx");
 const BETWEEN = betweenAnchors(PAGE);
 const rubrics = Object.fromEntries(
   TERMS.map((term) => {
@@ -203,7 +201,7 @@ test("every facet of every term has its What it looks like list on the page", ()
 
 test("facetGuidance joins indented lines to their bullet and ends the list at a paragraph after a blank line", () => {
   const text = [
-    "## Facet",
+    "### Facet",
     "",
     "Intro.",
     "",
@@ -218,7 +216,7 @@ test("facetGuidance joins indented lines to their bullet and ends the list at a 
     "",
     "- Not in the list.",
     "",
-    "## Other",
+    "### Other",
     "",
     "- No list head, so no list.",
   ].join("\n");
@@ -232,7 +230,7 @@ test("facetGuidance joins indented lines to their bullet and ends the list at a 
 
 test("facetGuidance stops on an unindented line under a bullet, so a reflow cannot cut a list short", () => {
   const reflowed = [
-    "## Facet",
+    "### Facet",
     "",
     "**What it looks like**",
     "",
@@ -244,7 +242,7 @@ test("facetGuidance stops on an unindented line under a bullet, so a reflow cann
     () => facetGuidance(reflowed),
     /Line 6 .*Facet.*"onto an unindented line\."/u
   );
-  const stray = ["## Facet", "**What it looks like**", "Text first."].join(
+  const stray = ["### Facet", "**What it looks like**", "Text first."].join(
     "\n"
   );
   assert.throws(() => facetGuidance(stray), /Line 3/u);

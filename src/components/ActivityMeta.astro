@@ -21,7 +21,7 @@
 import {
   activityKey,
   EFFORT_SCALE,
-  WORKSHOP_PAGE_ID,
+  WORKSHOP_LIST_HREF,
   workshopOf,
 } from "../lib/activity-links.mjs";
 import { termName } from "../lib/tools/term-label.mjs";
@@ -57,7 +57,7 @@ const workshop = workshopOf(activityKey(page, anchor));
       {effort && <ActivityBadge kind="effort" text={`Effort: ${effort}`} />}
       {workshop && (
         <ActivityBadge
-          href={`/${WORKSHOP_PAGE_ID}/`}
+          href={WORKSHOP_LIST_HREF}
           kind="workshop"
           text={`Workshop ${workshop.n}, ${termName(workshop.term)}`}
         />
