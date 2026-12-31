@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Prints public/defense-live-sheet-example.pdf, the example live sheet the
-// defense page links: /tools/defense-scoresheets/example/ from the built
+// scoresheets tool links: /tools/defense-scoresheets/example/ from the built
 // site, served from dist/ on a local port and printed by headless Chrome.
 // `npm run defense:example` builds first. npm test fails when the PDF was
 // printed before an edit to the defense rubric CSV or to any of

@@ -13,7 +13,7 @@ Operational companion to the course design. Staff-facing; the student-facing rul
 
 ## Resume and Intent, Career Retrospective (co-instructor)
 
-- The co-instructor runs both entirely in Canvas: the assignments, their rubrics, the grading, and the resume meetings. TAs do not grade them, and neither the handbook nor `canvas/assignments/` describes them (#197).
+- The co-instructor runs both entirely in Canvas: the assignments, their rubrics, the grading, and the resume meetings. TAs do not grade them, the handbook says only what each is for, and `canvas/assignments/` has no rubric for them (#197).
 
 ## Check-in Format (25 to 30 minutes, the same script for every TA)
 

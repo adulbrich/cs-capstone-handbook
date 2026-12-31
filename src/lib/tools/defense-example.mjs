@@ -1,4 +1,4 @@
-// The example live sheet the defense page links
+// The example live sheet the defense scoresheets tool links
 // (public/defense-live-sheet-example.pdf). Its PDF title carries a
 // fingerprint of everything that decides what the sheet prints, so a test
 // can tell a PDF printed before a change: the PDF is printed by
@@ -9,7 +9,7 @@
 
 import { createHash } from "node:crypto";
 
-/** The PDF under public/, as the defense page and the tool page link it. */
+/** The PDF under public/, as the tool page links it. */
 export const EXAMPLE_PDF = "defense-live-sheet-example.pdf";
 
 /**
