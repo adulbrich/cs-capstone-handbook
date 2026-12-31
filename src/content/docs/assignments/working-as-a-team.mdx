@@ -12,42 +12,23 @@ These assignments cover how your team forms, starts each term, agrees on how it 
 
 ## Bidding Survey
 
-In this assignment, at the start of fall, you rank the six projects you most want to work on this year. The instruction team places every student from these rankings. [How you get your project and team](/introduction/for-students/#how-you-get-your-project-and-team) covers team sizes, ranking with friends, and what a ranking can and can't guarantee.
+At the start of fall, you rank the six projects you most want to work on this year, and the instruction team places every student from these rankings. [How you get your project and team](/introduction/for-students/#how-you-get-your-project-and-team) covers team sizes, ranking with friends, and what a ranking can and can't guarantee.
 
-Watch for an email from [Qualtrics](https://www.qualtrics.com/) with your survey link. Before you rank, browse the <a href={portal.browse}>available projects</a>; the list can change until the first lecture. If you sign in to the project portal with your ONID and set your interests in your profile, the list is ordered by them.
-
-If you proposed your own project and it was accepted, you still submit the survey. Rank your own project first and note in the survey that it is pre-approved, then rank five others as usual. If you can't rank five others, ask an instructor for an override before the deadline.
+Browse the <a href={portal.browse}>available projects</a> before you rank, and watch for an email from [Qualtrics](https://www.qualtrics.com/) with your survey link. If you proposed your own project and it was accepted, you still submit the survey, with your project first.
 
 ## Term Startup
 
-In this assignment your team starts the term with your project partner or mentor: you work through a short list, then report where each item stands. Every item on the list is something your later work assumes you have started. When an item waits on an answer from your partner, asking is your part: report it as not done yet, with the date you asked.
+At the start of each term, your team works through a short list with your project partner or mentor, then reports where each item stands. Every item is something your later work assumes you have started.
 
-In fall the introduction email comes first. Start from the [introduction email template](/email-template.txt), which already carries the questions worth asking before you meet. Send it as soon as you know your team: the meeting you're asking for has to fit somebody else's calendar.
+You settle how often and where you'll talk, and who fills in the [partner evaluation](/assignments/evaluations/#project-partner-evaluation). Then each term has its own items: in fall, access to repositories, data, and accounts, and any [IP agreement or NDA](/introduction/ip-nda-and-licensing/); in winter, your partner's review of your [Definition of Shipped](/assignments/building-and-shipping/#definition-of-shipped); in spring, what ships and who receives the project at the [handoff](/assignments/building-and-shipping/#project-handoff).
 
-The list changes with the term:
-
-- **Every term**: your first meeting, how often and where you'll talk, and who fills in the [partner evaluation](/assignments/evaluations/#project-partner-evaluation). Walk that person through the facet lists on that page.
-- **In fall**: what the project is for and how ambitious the target is, where it will run, and access. Ask your partner for everything the work needs that someone outside the team has to grant: the repositories, the data, accounts on the services you'll build on, hardware, and any [IP agreement or NDA](/introduction/ip-nda-and-licensing/). Ask how long each takes, because the work stops where the first is missing. If other teams share your project, agree with your partner what your team owns.
-- **In winter**: your partner's review of your [Definition of Shipped](/assignments/building-and-shipping/#definition-of-shipped), and the times you'll meet your TA and an instructor.
-- **In spring**: what ships and when, who receives the project at the [handoff](/assignments/building-and-shipping/#project-handoff), and your partner's invitation to the [Engineering Expo](/assignments/presenting/#engineering-expo).
+In fall, send the introduction email as soon as you know your team. The [template](/email-template.txt) has the questions worth asking before you meet.
 
 ## Team Charter
 
-In this assignment you will write your team's operating agreement: who owns what, how decisions get made, what has to be true before code merges, and what happens when the team isn't working. You write it at the start of fall, before you have had the arguments it settles. The Working Agreement guide explains [why teams write one](/guides/working-agreement/#why-working-agreements-matter) and has patterns you can adopt.
+At the start of fall, your team writes its operating agreement: who owns what, how decisions get made, what has to be true before code merges, and what happens when the team isn't working. You write it before you have had the arguments it settles. The [Working Agreement guide](/guides/working-agreement/) has patterns you can adopt.
 
-You produce three things:
-
-1. **The charter**, an agreement between the people on your team, so it lives with your team's documents, not in the repository. It covers:
-   - **Roles**: one named owner each for project management, AI tools, and quality, and when the roles rotate, so that every student chairs at least one decision per term. Chairing means driving a decision to a conclusion.
-   - **Decision process**: how choices are proposed, decided, and escalated, and where decisions get recorded.
-   - **Cadence and tools**: meeting times, communication channels, and where notes live so an absent teammate can catch up without asking.
-   - **Conflict and accountability**: a stepwise path that names a problem early and talks directly first, tied to observable evidence.
-   - **Inclusion norms**: how your meetings let everyone contribute, and how a teammate requests an accommodation.
-   - **AI and confidentiality**: which data, code, and documents may enter which AI tools.
-2. **`CONTRIBUTING.md`**, in the repository, written for whoever makes the next change: development setup, local checks, branches and commits, PRs and review, your [Definition of Done](/activities/team-and-workflow/#definition-of-done), where other work lives, and getting help.
-3. **The AI context file**, in the repository (`AGENTS.md` or your tool's equivalent): the project context, conventions, and constraints your AI tools should know. The [AI project setup guide](/guides/ai-project-setup/) shows how to write one.
-
-When any of them changes (and it should, as your retrospectives teach you things), update it where it lives.
+Two files in your repository come with it: `CONTRIBUTING.md`, which tells whoever makes the next change how to set up, check their work, and get it reviewed, and the [AI context file](/guides/ai-project-setup/), with the conventions and constraints your AI tools should know. When any of the three changes, update it where it lives.
 
 ## Workshop Activities
 
@@ -57,43 +38,20 @@ In a workshop, your team runs an activity from the [practice library](/activitie
 
 ## Sprint Notes
 
-In fall, every two-week [sprint](https://scrumguides.org/scrum-guide.html) ends with a one-page sprint note, and a [TA check-in](/assignments/introduction/#ta-check-ins) where each student shows their own work. The note is evidence plus judgment, not prose: if your repository and tracker are in order, producing it takes about 15 minutes.
+In fall, every two-week [sprint](/guides/sprint/#the-sprint-cycle) ends with a one-page note and a [TA check-in](/assignments/introduction/#ta-check-ins) where each student shows their own work. The note says what works, who did what, your top risk, the decision you need next, and what the team learned. It is also the record the instructors read when they review your peer and partner scores.
 
-The note has four items:
-
-1. **Working software evidence**: a URL, tagged release, or video of the software running, plus the CI run when one exists. If nothing works yet, say so and why.
-2. **What got done, and who**: the work completed this sprint, code or not, each entry linked to its proof of completion, with its owner and who reviewed it. Each student also says how they checked their most consequential one.
-3. **Top risk and decisions**: the risk ranked first in your `docs/risks.md`, the decision you need next, and what became of the last one and who chaired it.
-4. **Judgment layer**: a few human-written lines on what the team learned this sprint and what it changes about the plan, or why the plan holds.
-
-Start from the [sprint note template](/sprint-note-template.md). The sprint guide covers [how to plan, run, and review a sprint](/guides/sprint/#the-sprint-cycle).
-
-In winter there is no sprint note. Before each [TA check-in](/assignments/introduction/#ta-check-ins), your team posts a short list instead.
+If your repository and tracker are in order, the note takes about 15 minutes. Start from the [sprint note template](/sprint-note-template.md). In winter there is no note: your team posts a short list before each check-in instead.
 
 ## Term Retrospective
 
-Ten weeks in, your team has real patterns: things you do well without noticing and things that hurt every sprint. The retrospective, at the end of fall, is where you name them while there's still time to act, because winter starts with the same people and a harder job.
+At the end of fall, your team names what worked and what hurt while there's still time to act, because winter starts with the same people and a harder job.
 
-It uses the **4Ls format**: Liked, Learned, Lacked, Longed for. Run the session as a team (the Retrospectives guide has [the four dimensions](/guides/retrospectives/#4ls) and [how to facilitate](/guides/retrospectives/#running-a-good-retrospective)), then write up what came out of it. Run it under the [retrospective prime directive](https://retrospectivewiki.org/index.php?title=The_Prime_Directive), which assumes everyone did the best they could with what they knew at the time. That's not politeness: a session where people expect blame produces a sanitized list, and a sanitized list gives you nothing to act on.
+You run a [4Ls session](/guides/retrospectives/#4ls) together: Liked, Learned, Lacked, Longed for. Then you write up two or three patterns, what the team will change, and a page from each student that ends on one commitment for winter. You follow up on that commitment in winter, in your [peer evaluation reflection](/assignments/evaluations/#your-reflection).
 
-The write-up has three parts:
-
-1. **Themes**: two or three patterns, each with a cause in how the team works and something that shows it, such as a PR or a decision thread.
-2. **Team actions**: what the team commits to for winter, each with an owner, a timeframe, and a cue that tells you it is working.
-3. **Individual pages**: each student's own wins and gaps from the term, tied to concrete examples, and one commitment for winter.
-
-Start from the [retrospective template](/team-retrospective-template.md). In spring, the [Project Retrospective](#project-retrospective) tells the story of the whole year.
+The Retrospectives guide covers [how to run the session](/guides/retrospectives/#running-a-good-retrospective), and the [retrospective template](/team-retrospective-template.md) is where the write-up starts.
 
 ## Project Retrospective
 
-In this retrospective your team writes down the shape of three terms of work: the project's arc, a few pivots, the decisions that aged well and the ones that turned into interest payments, while everyone who lived it is still in the room. You write it at the end of spring. It's also the shared raw material each of you will mine for the individual [Career and Individual Retrospective](/assignments/writing-and-career/#career-and-individual-retrospective).
+At the end of spring, your team writes the story of the year while everyone who lived it is still in the room: what you set out to build, what changed and why, which decisions held up and which didn't, and how the team worked.
 
-It has five sections:
-
-1. **Arc and pivots**: what you set out to build, the milestones that actually mattered, and each pivot with what triggered it.
-2. **Delivered versus the Definition of Shipped**: the final state next to your [Definition of Shipped](/assignments/building-and-shipping/#definition-of-shipped), with the gap named plainly and explained.
-3. **Engineering decisions and their consequences**: a few significant technical decisions, what each enabled and what debt it created, and whether you would make it again. At least one should be a decision that did not work out.
-4. **Team dynamics**: how the roles evolved, what communication patterns helped or hurt, and how conflict was handled when it came.
-5. **For whoever continues the work**: what the next owner should understand before touching anything, which risks are still live, and what you would do next. This section also goes to your partner with the [handoff document](/assignments/building-and-shipping/#project-handoff).
-
-The Retrospectives guide has [prompts for a project retrospective](/guides/retrospectives/#project-retrospective).
+It ends on what the next owner should know, and that part also goes to your partner with the [handoff](/assignments/building-and-shipping/#project-handoff). You'll use the rest in your own [Career and Individual Retrospective](/assignments/writing-and-career/#career-and-individual-retrospective). The Retrospectives guide has [prompts](/guides/retrospectives/#project-retrospective).

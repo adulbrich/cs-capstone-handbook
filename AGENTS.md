@@ -47,10 +47,10 @@ it. Content lives in `src/content/docs/**` as MDX.
 **Assignments, rubrics, weights, due dates, and the week-by-week schedule live
 in Canvas (#753).** Under `assignments/`, one page holds the course policies
 and each of the others holds one kind of work, with a `##` section per
-assignment saying what it is for and what goes in it. A new assignment is a section on one of those
-pages, not a page, and no two headings on a page share a name, since the
+assignment, under 200 words, saying what it is for and the little a student needs
+to start it. A new assignment is a section on one of those pages, not a page, and no two headings on a page share a name, since the
 second one's anchor would get a number. Never put a rubric, a weight, or a due
-week back on one. The evaluations page keeps its full explanation of what is
+week back on one. Only the evaluations page goes further: it explains what is
 rated and how it scores. Rules 4, 6, and 7 below, the tables and sections naming
 the grade grid, `validate-outcomes.mjs`, `canvas-export.mjs`,
 `section-words.mjs`, or `schedule.mdx`, and the `cs46x-assignments` skill
