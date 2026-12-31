@@ -5,6 +5,19 @@ sidebar:
   order: 15
 ---
 
-A blameless postmortem says what went wrong on your project, why, and what you changed so it doesn't happen again. In winter, your week 8 [TA check-in](/assignments/introduction/#ta-check-ins) covers it, so there's no document to submit.
+At some point in the year, something real goes wrong: an outage, a bad merge that cost a weekend, a dependency or platform surprise, a security scare, a missed commitment, a partner miscommunication that burned a sprint. A **blameless postmortem** is the document engineering teams write when it happens to them.
 
-When something does go wrong, write it up for your own team from the [postmortem template](/postmortem-template.md) while you remember it. The retrospectives guide explains [the format](/guides/retrospectives/#postmortem-format).
+Blameless means the unit of analysis is the system, not the person. "Alex broke the deploy" is banned; "the deploy process allowed an untested migration to reach production because nothing checked for it" is the genre. The test of blamelessness: every person involved would happily co-sign the document.
+
+A postmortem covers:
+
+1. **Summary and impact**: what happened, when, and who and what was affected.
+2. **Timeline**: the sequence of events, decisions, and signals, including missed ones.
+3. **Root cause analysis**: why it happened, past the first answer, and what made detection slow, if it was.
+4. **What went well**: what limited the damage; credit where it's due.
+5. **Corrective actions**: specific changes with owners and dates, distinguishing "prevent recurrence" from "detect faster".
+6. **AI involvement, if any**: if AI-generated code or advice contributed to the incident or to the recovery, say so plainly; both are normal and instructive.
+
+In winter there is no document to submit: at your week 8 [TA check-in](/assignments/introduction/#ta-check-ins), your team walks through one thing that went wrong, why your checks missed it, and what you changed. If nothing went wrong, use a [near miss](https://en.wikipedia.org/wiki/Near_miss_(safety)): something that would have caused real damage and did not.
+
+When something does go wrong, write it up for your own team from the [postmortem template](/postmortem-template.md) while you remember it. The Retrospectives guide explains [the format](/guides/retrospectives/#postmortem-format).

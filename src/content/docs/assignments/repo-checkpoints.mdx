@@ -5,8 +5,27 @@ sidebar:
   order: 12
 ---
 
-Twice a term in fall and winter, the instruction team checks your repository at a commit you name: whether its documents match the code, the build passes, and every student has work on record.
+Twice a term in fall and winter, the instruction team reviews your repository at a commit you name. The repository holds what an AI tool or a successor needs to work on the product, so its documents must match the code. If you keep them current as you work, the [handoff](/assignments/project-handoff/) in spring is mostly assembly.
 
-The repository holds six documents, kept current: `README.md`, `CONTRIBUTING.md`, `docs/requirements.md`, `docs/design.md`, `docs/risks.md`, and an AI context file such as `AGENTS.md`. The guides on [documentation](/guides/documentation/), [requirements](/guides/requirements/), [technical design](/guides/technical-design/), [risks](/guides/risks/), and [DevOps](/guides/devops/) say what good looks like.
+Each checkpoint looks at three things:
 
-If your project starts from an existing codebase, your team also writes an audit of what it inherited for fall's first checkpoint. Begin with [Analyze an Existing Codebase](/activities/technical-design/#analyze-an-existing-codebase).
+- **Six living docs**, current at that commit:
+  - `README.md`: a quickstart from a clean clone to a running system.
+  - `CONTRIBUTING.md`: how to make a change, with the sections the [Team Charter](/assignments/team-charter/) lists.
+  - `docs/requirements.md`: the problem, the functional and non-functional requirements, the limits you did not choose, success metrics, non-goals, and open questions. *Guide: [Requirements](/guides/requirements/).*
+  - `docs/design.md`: the system as it exists, with its context, key diagrams, interfaces, data model, deployment, and the decisions you deferred on purpose. *Guide: [Technical design](/guides/technical-design/).*
+  - `docs/risks.md`: the one risk register, ranked, each risk with an owner, plus every approval, account, or review you wait on, with who you asked and when. *Guide: [Project Risks](/guides/risks/).*
+  - The AI context file, `AGENTS.md` or your tool's equivalent, pointing at these documents rather than copying them.
+- **Build health**: CI proves on every PR that the work builds and does what it should, and the steps to undo a bad release are written down. *Guide: [DevOps](/guides/devops/).*
+- **Everyone's work**: nothing reaches the default branch except through a reviewed PR, and each student's work can be found in the record. *Guide: [Git and GitHub](/guides/git-and-github/#a-history-a-maintainer-could-inherit).*
+
+Each checkpoint also has a milestone:
+
+1. **Set Up** (fall): CI runs, the board has an owner for every item, and you've agreed with your partner where the product will run.
+2. **Hello, Production** (fall): the [walking skeleton](https://wiki.c2.com/?WalkingSkeleton), the thinnest end-to-end slice of your system that works, runs where the real one will live, and someone outside the team can reach it.
+3. **Integration Health** (winter): a test in CI covers work your board shows as done, and a session with a real user is scheduled.
+4. **Release Candidate** (winter): someone outside the team can install or open the release using only `README.md`, and you have notes from a session with a real user.
+
+If a milestone doesn't fit your project, agree with your TA what you'll show instead. A notebook that runs top to bottom, a firmware build, or a pipeline run on sample data can stand in for a release or a test.
+
+If you start in an existing codebase (a predecessor team's, your partner's, or an open-source project you contribute to), its decisions, tests, debt, and review process are yours before you write a line. For the first checkpoint your team also writes an audit of it: what runs and what does not, the state of the tests and the dependencies, the known risks and debt, the project's contribution rules, and what you will change first. Begin with [Analyze an Existing Codebase](/activities/technical-design/#analyze-an-existing-codebase).

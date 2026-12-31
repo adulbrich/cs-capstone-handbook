@@ -46,14 +46,14 @@ it. Content lives in `src/content/docs/**` as MDX.
 
 **Assignments, rubrics, weights, due dates, and the week-by-week schedule live
 in Canvas (#753).** The pages under `assignments/` are the course policies and
-short pages on what each piece of work is; never put a rubric, a weight, or a
-due week back on one. The two evaluation pages keep their full explanation of
+short pages that say what each piece of work is for and what goes in it; never
+put a rubric, a weight, or a due week back on one. The two evaluation pages keep their full explanation of
 what is rated and how it scores. Rules 4, 6, and 7 below, the tables and sections naming
 the grade grid, `validate-outcomes.mjs`, `canvas-export.mjs`,
 `section-words.mjs`, or `schedule.mdx`, and the `cs46x-assignments` skill
-describe what came before and are being rewritten. The seven rubric CSVs left
-under `canvas/assignments/` are the ones the tools and the two evaluation
-pages read.
+describe what came before and are being rewritten. Every rubric CSV stays
+under `canvas/assignments/`, whether or not a page or a tool reads it, so it can
+be used again; delete one only when an issue asks for it.
 
 1. **Never commit anything under `data/`.** It holds rosters, grades, and
    survey exports with student PII. A lefthook pre-commit hook and a CI step
