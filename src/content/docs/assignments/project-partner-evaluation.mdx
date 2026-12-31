@@ -5,29 +5,60 @@ description: What your project partner rates, written as behaviors you can pract
 
 import RubricCriterion from '/src/components/RubricCriterion.astro';
 import springCsv from '/canvas/assignments/project-partner-evaluation/partner-final-spring-rubric.csv?raw';
+import winterCsv from '/canvas/assignments/project-partner-evaluation/partner-final-winter-rubric.csv?raw';
 
 Part of your grade every term is how your project partner rates your team. They answer one survey each term, and the instructors [review](#instructor-review) the ratings before any score stands. Your team then reads the ratings and comments and [writes back](#what-you-write-back) to the partner.
-
-The survey has the same two parts every term:
-
-- **How the team works with the partner:** four [statements](#the-statements) they agree or disagree with, drawn mostly from three facets: Reflection, Teamwork, and Communication.
-- **What the team is building:** the other three facets, each rated against written descriptions, called anchors: Requirements and Specifications; Design, Implementation, and Deployment; and Verification and Validation. In spring, Verification and Validation is scored on the [outcome ladder](#spring) instead.
 
 **If your team has no project partner**, as on a student-proposed project, your mentor (sometimes an instructor) stands in as the project partner and rates the team the same way. This part of your grade is always scored and never redistributed.
 
 What changes from one term to the next follows your project's progress: requirements count most in fall, what you're building in winter, and what shipped and its outcome in spring.
 
+## What the Survey Asks
+
+The survey has the same parts every term. It speaks to your partner as "you"; on this page, the same questions say "the partner".
+
+### Working With the Team
+
+Your partner answers four statements on a five-point scale, from Strongly agree to Strongly disagree. They come mostly from three of the survey's six topics, called facets: Reflection, Teamwork, and Communication. Practicing the lists below is how to score well on every rating.
+
+| Statement your partner rates | Drawn from |
+|---|---|
+| The team answers the partner's messages within one working day, with an answer or a date. | [Communication](#communication) |
+| The team arrives at meetings with a written agenda or status, and every student speaks. | [Communication](#communication) |
+| When the partner asks about the project, any student on the team can answer. | [Teamwork](#teamwork) |
+| The team asks for the partner's feedback and acts on it, or tells the partner why not. | [Reflection](#reflection); [Verification and Validation](#verification-and-validation) |
+
+### What the Team Is Building
+
+Your partner rates the other three facets against written descriptions, called anchors. They pick the anchor that fits best, or the space between two:
+
+- [Requirements and Specifications](#requirements-and-specifications)
+- [Design, Implementation, and Deployment](#design-implementation-and-deployment)
+- [Verification and Validation](#verification-and-validation), scored in spring on the [outcome ladder](#spring) instead
+
+The sections below for these three say what is rated and show the anchors your partner picks from.
+
+### Comments
+
+Your partner also writes a comment under every rating, and one sentence is enough. At the top answer, it says what the team should keep doing. At any other answer, it says what would make it the top one or, on the outcome ladder, what kept the team from the next level. Your team reads the comments as written, with the score.
+
+### The Last Questions
+
+The survey ends with three questions:
+
+- What is the one thing the team should change first? Your team reads the answer.
+- Is there a student whose contribution concerns the partner, or anything else the partner wants to tell the instructors?
+- Would the partner like an instructor to reach out to set up a meeting?
+
+Only the instruction team reads the last two answers, and anything else the partner writes to it. A concern about a student starts the individual review described under [Instructor Review](#instructor-review).
+
 ## How the scoring works
 
 {/* The partner survey tools read the percentages in the next paragraph's "A partner scores N% or N% when the team sits between two anchors." sentence: keep its wording. */}
 
-Each facet rated on anchors has three of them, which the survey shows your partner, worth all of the facet's points, 80% of them, and half of them. A partner scores 90% or 70% when the team sits between two anchors. The spring outcome ladder has six levels of its own. A statement's five answers, from Strongly agree down, are worth 100%, 90%, 80%, 70%, and 50% of its points.
+Each facet rated on anchors has three of them, worth all of the facet's points, 80% of them, and half of them. A partner scores 90% or 70% when the team sits between two anchors. The spring outcome ladder has six levels of its own. A statement's five answers, from Strongly agree down, are worth 100%, 90%, 80%, 70%, and 50% of its points.
 
-Under each facet is a short list headed **What it looks like**. It is the same list for both readers: for the student, it's what to do every week; for the partner, it's what to look for before choosing an answer. In the lists, "you" is the partner. Nothing on the lists needs a rubric to be understood, and nothing on them is optional. Discuss the lists with your partner in the first meeting of every term.
-
-Under every rating the partner can leave a comment, and must leave one for any answer below the top anchor, saying what would get the team there. On the statements and the spring outcome ladder the comment is optional. The survey then asks for the one thing the team should change first. Your team reads these comments as written, with the score.
-
-The survey also asks the partner, in private, about any student who did not contribute; an answer starts the individual review described under [Instructor Review](#instructor-review) below. It is not shared with your team, and neither is anything else the partner writes to the instruction team.
+Under each facet is a short list headed **What it looks like**. For you, it's what to do every week; for your partner, it's what to look for before choosing an answer. Nothing on the lists needs a rubric to be understood, and nothing on them is optional. Discuss the lists with your partner in the first meeting of every term.
 
 ## What You Write Back
 
@@ -35,18 +66,7 @@ Your team reflects on the feedback in a short document, sends it to the partner,
 
 ## If Your Partner Does Not Answer
 
-A survey your partner (or the stand-in scoring your team) does not answer by the time it closes scores exactly the lower bound of an `A` on the [grading scale](/learning-objectives/grading/), for every student on the team. Your team then writes and submits the same document, each student's paragraph included, about the feedback your TA gave you at [check-ins](/assignments/introduction/#ta-check-ins). In place of the document, send the partner a short status.
-
-## The Statements
-
-Your partner answers each statement on a five-point scale, from Strongly disagree to Strongly agree. Each is drawn from the facet lists below, so practicing the lists is how to score well on the statements and the facets alike.
-
-| Statement your partner rates | Drawn from |
-|---|---|
-| The team answers my messages within one working day, with an answer or a date. | Communication |
-| The team arrives at our meetings with a written agenda or status, and every student speaks. | Communication |
-| The team asks for my feedback and acts on it, or tells me why not. | Reflection; Verification and Validation |
-| When I ask about the project, any student on the team can answer. | Teamwork |
+A survey your partner (or the stand-in scoring your team) does not answer by the time it closes scores exactly the lower bound of an `A` on the [grading scale](/learning-objectives/grading/), for every student on the team. Your team then writes and submits the same document, each student's paragraph included, about the feedback your TA gave you at [check-ins](/assignments/introduction/#ta-check-ins). Don't send it to the partner; send a short status instead.
 
 ## Reflection
 
@@ -57,22 +77,40 @@ Whether the team learns from each sprint and shows it.
 **What it looks like**
 
 - The team can say, without being asked, what the last sprint taught them and what they changed because of it.
-- Feedback you gave appears in the next iteration, or the team tells you why not.
-- Retrospective outcomes reach you as changed behavior (a new meeting rhythm, a different demo format).
+- Feedback the partner gave appears in the next iteration, or the team tells the partner why not.
+- Retrospective outcomes reach the partner as changed behavior (a new meeting rhythm, a different demo format).
 - The team states the project's impact and its intellectual-property terms in their own words.
 
 ## Requirements and Specifications
 
 Whether the team has written down what it is building, in terms the partner agreed to.
 
+<RubricCriterion
+  csv={winterCsv}
+  sourceLabel="canvas/assignments/project-partner-evaluation/partner-final-winter-rubric.csv"
+  criterion="Requirements and Specifications"
+  caption="In fall and winter, top anchor first"
+  ratingLabel="Anchor"
+  descriptionLabel="Description"
+/>
+
+<RubricCriterion
+  csv={springCsv}
+  sourceLabel="canvas/assignments/project-partner-evaluation/partner-final-spring-rubric.csv"
+  criterion="Requirements and Specifications"
+  caption="In spring, top anchor first"
+  ratingLabel="Anchor"
+  descriptionLabel="Description"
+/>
+
 {/* The partner survey tools read this list into the End-of-Term Survey: keep this section's heading named as its rubric criterion, and indent any wrapped bullet line. */}
 
 **What it looks like**
 
-- Goals are written down, stated so they can be measured, and you have agreed to them.
+- Goals are written down, stated so they can be measured, and the partner has agreed to them.
 - The team asks before assuming; an unclear item comes back as a question within the week, not as a surprise in a demo.
-- Priorities are explicit: the team can tell you what is in, what is out, and what is next, and you have seen the list.
-- The written requirements change as understanding changes, and you can see what changed.
+- Priorities are explicit: the team can tell the partner what is in, what is out, and what is next, and the partner has seen the list.
+- The written requirements change as understanding changes, and the partner can see what changed.
 
 Goals that are not stated and measurable cannot be evaluated; that is the first conversation of fall.
 
@@ -80,13 +118,31 @@ Goals that are not stated and measurable cannot be evaluated; that is the first 
 
 Whether working software exists, advances, and can be run by someone other than the team. In fall, get the implementation and a deployment path under way so you start winter building.
 
+<RubricCriterion
+  csv={winterCsv}
+  sourceLabel="canvas/assignments/project-partner-evaluation/partner-final-winter-rubric.csv"
+  criterion="Design, Implementation, and Deployment"
+  caption="In fall and winter, top anchor first"
+  ratingLabel="Anchor"
+  descriptionLabel="Description"
+/>
+
+<RubricCriterion
+  csv={springCsv}
+  sourceLabel="canvas/assignments/project-partner-evaluation/partner-final-spring-rubric.csv"
+  criterion="Design, Implementation, and Deployment"
+  caption="In spring, top anchor first"
+  ratingLabel="Anchor"
+  descriptionLabel="Description"
+/>
+
 {/* The partner survey tools read this list into the End-of-Term Survey: keep this section's heading named as its rubric criterion, and indent any wrapped bullet line. */}
 
 **What it looks like**
 
-- You can open the current version at any time (a link, a build, or a branch you can run), not only at demos.
-- Milestones you were told about are met, or renegotiated before they slip.
-- Design decisions that affect you (data, integrations, hosting, cost) are explained before they are made.
+- The partner can open the current version at any time (a link, a build, or a branch they can run), not only at demos.
+- Milestones the partner was told about are met, or renegotiated before they slip.
+- Design decisions that affect the partner (data, integrations, hosting, cost) are explained before they are made.
 - Documentation exists for whoever runs this after the team is gone.
 
 "Deployment" means whatever puts the work where it's used: a hosted service, an installable build, contributions to an open-source project that include every necessary change, documentation included, and work in its codebase without regression, or code and artifacts documented well enough to be reproduced.
@@ -95,18 +151,27 @@ Whether working software exists, advances, and can be run by someone other than 
 
 Whether the team tests against a written approach the partner has seen, and collects and acts on feedback from the partner or users; in spring, who outside the team ran the software.
 
+<RubricCriterion
+  csv={winterCsv}
+  sourceLabel="canvas/assignments/project-partner-evaluation/partner-final-winter-rubric.csv"
+  criterion="Verification and Validation"
+  caption="In fall and winter, top anchor first"
+  ratingLabel="Anchor"
+  descriptionLabel="Description"
+/>
+
 {/* The partner survey tools read this list into the End-of-Term Survey: keep this section's heading named as its rubric criterion, and indent any wrapped bullet line. */}
 
 **What it looks like**
 
-- Tests exist, and the team can show you the latest run.
-- Feedback from you or from users is collected every sprint, and you can see where it went.
-- The team states, in writing, what "verified" means for this project and against which expectations of yours.
+- Tests exist, and the team can show the partner the latest run.
+- Feedback from the partner or from users is collected every sprint, and the partner can see where it went.
+- The team states, in writing, what "verified" means for this project and against which of the partner's expectations.
 - In spring, the team can name the level of the ladder it is on and the evidence for it.
 
 ### Spring
 
-In spring the scale is one ladder for every project, the outcome ladder: **who ran the software**. Read it literally. Every level above the partner watching it run describes someone outside the team running your work, and the top level describes people who depend on it.
+In spring the scale is one ladder for every project, the outcome ladder: **who ran the software**. Read it literally: your partner picks the highest level that is true today. Every level above the partner watching it run describes someone outside the team running your work, and the top level describes people who depend on it.
 
 <RubricCriterion
   csv={springCsv}
@@ -130,9 +195,9 @@ Whether the whole team shows up, any member can answer for the project, and the 
 
 **What it looks like**
 
-- The same people show up; an absence is announced to you in advance.
+- The same people show up; an absence is announced to the partner in advance.
 - Any team member can answer for the project, not only the one who did the work.
-- Disagreements reach you as decisions the team made together, with the options it weighed.
+- Disagreements reach the partner as decisions the team made together, with the options it weighed.
 - Work is visibly shared: over a term, the demos and the questions come from different people.
 
 Students also [evaluate each other](/assignments/peer-evaluations/) directly.
@@ -149,8 +214,8 @@ Whether the partner always knows where the project stands without asking.
 - The team arrives with a written agenda or status, and sends notes with decisions and next steps within a day.
 - Demos show working software, not slides about it.
 - A question gets an answer or an "I will find out by X", and X holds.
-- Written updates arrive on the cadence you agreed, without being chased, and a message gets an answer within one working day.
-- Documents you receive are short, current, and answer the question they were sent for.
+- Written updates arrive on the cadence the partner agreed to, without being chased, and a message gets an answer within one working day.
+- Documents the partner receives are short, current, and answer the question they were sent for.
 
 ## Instructor Review
 
