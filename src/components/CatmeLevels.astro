@@ -1,0 +1,72 @@
+---
+import { catmeTags } from "../data/peer-evaluation.mjs";
+import { parseRubricCsv } from "../lib/rubric-csv.mjs";
+
+/**
+ * CatmeLevels: what a 5, a 3, and a 1 look like on each CATME dimension, on
+ * the Peer Evaluations page. The words come from the rubric CSV the survey
+ * generator reads, so the page shows the published wording and the two cannot
+ * drift (AGENTS.md, hard rule 8). It shows no points: the page's
+ * Grade Calculation gives the score of each rating. A 2 and a 4 mix the
+ * levels beside them, which the page says.
+ *
+ * Usage in MDX:
+ *
+ *   <CatmeLevels csv={catmeCsv} sourceLabel="canvas/assignments/peer-evaluation/catme-rubric.csv" />
+ */
+interface Props {
+  /** The CSV file's contents, imported with `?raw`. */
+  csv: string;
+  /** Repository-relative path, used in error messages. */
+  sourceLabel: string;
+}
+
+const LEVELS = [5, 3, 1];
+
+const { csv, sourceLabel } = Astro.props;
+const { criteria } = parseRubricCsv(csv, sourceLabel);
+
+// The CSV may also hold the point split, which has no levels to describe.
+const rows = criteria
+  .filter((c) => Object.hasOwn(catmeTags, c.title))
+  .map((c) => ({
+    levels: LEVELS.map((n) => {
+      const rating = c.ratings.find((r) => r.name === `Average of ${n}`);
+      if (!rating?.description) {
+        throw new Error(
+          `CatmeLevels: ${sourceLabel} does not describe an average of ${n} for "${c.title}".`
+        );
+      }
+      return rating.description;
+    }),
+    title: c.title,
+  }));
+
+if (rows.length !== Object.keys(catmeTags).length) {
+  throw new Error(
+    `CatmeLevels: ${sourceLabel} has ${rows.length} CATME dimensions, and catmeTags in src/data/peer-evaluation.mjs has ${Object.keys(catmeTags).length}.`
+  );
+}
+---
+
+<table>
+  <caption>What each rating describes, in CATME's own words</caption>
+  <thead>
+    <tr>
+      <th scope="col">Dimension</th>
+      {LEVELS.map((n) => <th scope="col">A {n}</th>)}
+    </tr>
+  </thead>
+  <tbody>
+    {
+      rows.map((row) => (
+        <tr>
+          <th scope="row">{row.title}</th>
+          {row.levels.map((text) => (
+            <td>{text}</td>
+          ))}
+        </tr>
+      ))
+    }
+  </tbody>
+</table>

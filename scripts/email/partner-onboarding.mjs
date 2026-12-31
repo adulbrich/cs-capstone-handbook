@@ -120,7 +120,7 @@ function paragraphs(l) {
     `Schedule: the course runs fall through spring and ends with the Engineering Expo. What the team does each term, and what we ask of you: ${YEAR}`
   );
   p.push(
-    `Grading: each term you will answer one or two short surveys about how the team is doing, and your ratings are the starting point for part of each student's grade.${mentorNote(l, mentored)} If you can, please look over what the surveys ask about beforehand so you can guide the students: ${EVALUATION}`
+    `Grading: each term you will answer one short survey about how the team is doing, and your ratings are the starting point for part of each student's grade.${mentorNote(l, mentored)} If you can, please look over what the surveys ask about beforehand so you can guide the students: ${EVALUATION}`
   );
   p.push(
     "After the course: please agree early on who maintains the project once it is done, where the code, data and accounts live, and what handoff you expect."
