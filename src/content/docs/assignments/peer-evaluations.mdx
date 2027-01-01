@@ -1,126 +1,86 @@
 ---
 title: Peer Evaluations
-description: How you rate your teammates each term, what each rating looks like in practice, how the score is computed, and the CATME survey that closes spring.
+description: How you and your teammates rate each other each term, what each rating looks like, how the score is computed, and the reflection you write on your results.
 sidebar:
   order: 3
-assignment:
-  level: individual
-  terms: [fall, winter, spring]
-  weight: 25
-  outcomes:
-    SO5: 4
-  canvas:
-    - name: "Midterm Survey"
-      due_label: Sent week 5, closes week 6
-      group: Peer Review Midterm
-      weeks: { fall: [6], winter: [6], spring: [6] }
-      weight: 5
-      points: 100
-      submission: survey
-      late: survey-closes
-      rubric: peer-evaluation/peer-evaluation-rubric.csv
-    - name: "End-of-Term Survey"
-      due_label: Sent week 9, closes week 10
-      group: Peer Review Final
-      weeks: { fall: [10], winter: [10] }
-      weight: 20
-      points: 100
-      submission: survey
-      late: survey-closes
-      rubric: peer-evaluation/peer-evaluation-rubric.csv
-    - name: "End-of-Term Survey (CATME)"
-      due_label: Sent week 9, closes week 10
-      group: Peer Review Final
-      weeks: { spring: [10] }
-      weight: 20
-      points: 100
-      submission: survey
-      late: survey-closes
-      rubric: peer-evaluation/catme-rubric.csv
 ---
 
-import AssignmentSummary from '/src/components/AssignmentSummary.astro';
-import Latex from '../../../components/Latex.astro';
-import PeerCriteria from '/src/components/PeerCriteria.astro';
-import RubricTable from '/src/components/RubricTable.astro';
-import rubricCsv from '/canvas/assignments/peer-evaluation/peer-evaluation-rubric.csv?raw';
+import CatmeLevels from '/src/components/CatmeLevels.astro';
+import Latex from '/src/components/Latex.astro';
 import catmeCsv from '/canvas/assignments/peer-evaluation/catme-rubric.csv?raw';
 
-<AssignmentSummary who="Individual, one survey with one page per team member">
-  Teammates see only their own scores, never your comments.
-</AssignmentSummary>
+Every term, you rate each teammate and yourself in one survey, and they rate you. It is the same survey in fall, winter, and spring: five CATME ratings, then 100 points you divide among the team.
 
-Peer evaluations are how you evaluate the contributions of your teammates, and they evaluate yours.
+Your score comes from your teammates' answers, and the instructors [review it](#instructor-review) before it counts. Once you have your results, you write [a short reflection](#your-reflection) on them.
 
-Each survey computes your score from your teammates' ratings, and the instructors [review the results](#instructor-review) before any score stands. The midterm survey every term and the end-of-term survey in fall and winter use [four criteria and a 100-point distribution](#the-per-term-instrument); the end-of-term survey in spring is the [CATME survey](#the-catme-survey), with a rubric of its own.
-
-:::caution[Skipping a survey scores a flat 50]
-If you don't complete a survey, you score a flat 50 out of 100 on that survey's entry, whatever ratings your teammates gave you. Completing means submitting the survey, every required question answered, before it closes.
+:::caution[Skipping the survey halves your score]
+If you don't complete the survey, you get half of the score your teammates gave you. Completing means submitting the survey, every required question answered, before it closes.
 :::
 
 Your comments go to the instructors only. Each teammate sees only their own scores, averaged over everyone who rated them, with no rating labeled by who gave it. When only one teammate's answers count, on a team of two or when the others don't submit, the scores are that teammate's ratings (see [Teams of Two](#teams-of-two)). Questions about grades go to the instructors directly.
 
-## The Per-Term Instrument
+## What the Survey Asks
 
-In every midterm survey, and in the end-of-term survey in fall and winter, you assess yourself and your teammates on four criteria, then allocate 100 points across all team members including yourself, and finally give qualitative feedback. The instrument, its scale, and the scoring below follow Gardner et al. [2].
+### The Five Ratings
 
-### Quantitative Questions
+CATME is a published survey of teamwork [1], [3], [4]. You rate each member of the team, yourself included, from 1 to 5 on five dimensions [1, App. B]. Each rating describes what a person does, so pick the description that fits, not a number.
 
-The **first task** is to rate each member of the team, including yourself, one page per member, on these criteria:
+<CatmeLevels csv={catmeCsv} sourceLabel="canvas/assignments/peer-evaluation/catme-rubric.csv" />
 
-<PeerCriteria csv={rubricCsv} sourceLabel="canvas/assignments/peer-evaluation/peer-evaluation-rubric.csv" part="criteria" />
+Rate a 4 when a teammate shows behaviors from both the 3 and the 5, and a 2 when they show behaviors from both the 1 and the 3.
 
-Each rating uses a 1 to 5 scale, the same for every criterion:
+Rate the term, not the last week, and check before you rate. Open the repository and the team's tracker, and count the work each person owned, reviews given, and issues closed. In fall, look for each person's entries and reviewer notes in the [sprint notes](/assignments/sprint-notes/). Think back over who was at the meetings and what each person showed at [TA check-ins](/assignments/introduction/#ta-check-ins). A rating you cannot connect to something you saw is a guess, and the instructor reads the comments against the same record (NDA teams: at the walkthrough or the defense).
 
-<PeerCriteria csv={rubricCsv} sourceLabel="canvas/assignments/peer-evaluation/peer-evaluation-rubric.csv" part="scale" />
+### The 100-Point Split
 
-The numbers only compare across teams if everyone means the same thing by them. This is what each rating looks like; rate the term, not the last week.
+You then divide 100 points among the team, yourself included, by the share of the credit each person deserves. The split and its scoring follow Gardner et al. [2].
 
-| Criterion | A 5 looks like | A 3 looks like | A 1 looks like |
-|---|---|---|---|
-| Quantity | Took a fair share every sprint and picked up slack when someone was blocked; every [sprint note](/assignments/sprint-notes/#what-got-done-and-who) lists a Done entry they owned. | Did what was assigned, on time, most sprints; nothing beyond it. | Owning no Done entry, or their How we checked it sentences written by a teammate, as a pattern. |
-| Quality | Their work is accepted after few review rounds, code arrives with tests, and nothing is reopened as a bug. | Work passes review after the normal back-and-forth. | Work is redone by others, or ships without tests and breaks things. |
-| Attitude as a team player | At every meeting they did not excuse in advance, on time; answers messages within one working day; volunteers for unowned work; says early when blocked. | Attends, responds within two working days, does what is asked when asked. | Misses meetings without notice, goes quiet for days, and teammates have stopped assigning them work. |
-| Technical value | Owns a part of the system others depend on, and the team asks them when it breaks. | Contributes working pieces that fit; nothing of theirs is called or imported by others' work. | No technical contribution the team can point to. |
+Each member can receive between 0 and 100, and the survey does not submit until the total is 100. Give yourself at least 100/N points, rounded down, where N is the number of team members; the survey shows your minimum. A self share below the minimum is raised to it, and your teammates' shares are scaled down so the total stays 100. A team of two has no minimum (see [Teams of Two](#teams-of-two)).
 
-Check before you rate. Open the sprint notes and look for each person's entries and reviewer notes each sprint; open the repository and the team's tracker and count the work each person owned, reviews given, and issues closed; think back over who was at the meetings. A rating you cannot connect to something you saw is a guess, and the instructor reads the comments against the same record (NDA teams: at the walkthrough or the defense).
+### Comments
 
-For the **second task**, you distribute 100 points among team members, including yourself. Each member can receive between 0 and 100, and the survey does not submit until the total is 100. Give yourself at least 100/N points, rounded down, where N is the number of team members; the survey shows your minimum. A self share below the minimum is raised to it, and your teammates' shares are scaled down so the total stays 100. A team of two has no minimum (see [Teams of Two](#teams-of-two)).
+You can also leave comments, which help the instructors understand team dynamics:
 
-### Qualitative Feedback
-
-You're also asked for comments, which help the instructors understand team dynamics:
-
-- On each member's page, anything about that member's contribution the instructors should know.
-- For particularly high or low allocations, provide concrete examples. Which behaviors were particularly valuable or detrimental?
+- About each member, anything about their contribution the instructors should know.
+- For particularly high or low shares of the 100 points, concrete examples. Which behaviors were particularly valuable or detrimental?
 - Overall, how effectively is your team working? Explain.
-- To close the midterm survey: Propose one concrete team experiment or activity to try in the next sprint.
-- To close the end-of-term survey in fall and winter: What did you learn about working in a team that you will carry into the next term?
 
-## Team Sizes
+### Asking an Instructor to Reach Out
 
-The survey and the score work for any team of up to 10 members, yourself included (see [how teams are formed](/introduction/for-students/#how-you-get-your-project-and-team)). The score calculation below is normalized around a team of five and explicitly corrects for team size; it is applied identically to every team size.
+The survey's last question is "Would you like an instructor to reach out to you?" If you answer yes, one will, and your team won't know.
+
+If something is wrong on your team, don't wait for the survey: the [conflict guide](/guides/conflict/) says how to raise it, and your TA and the instructors can help.
 
 ## Grade Calculation
 
-For the **four criteria**:
+Your score has six equal parts: the five ratings and the 100-point split. What you gave yourself doesn't count in either.
 
-1. Convert ratings to a 50-100 scale: 1 = 50, 2 = 62.5, 3 = 75, 4 = 87.5, 5 = 100.
-2. Average the ratings each member received, excluding self-ratings.
+For each of the **five ratings**:
 
-For the **100-point distribution**:
+1. Average the ratings you received, excluding your self-rating.
+2. Convert the average to a score: 5 = 100, 4 = 92.5, 3 = 85, 2 = 50, 1 = 0. An average between two ratings scores between them, so a 3.5 is 88.75.
 
-1. Verify that each rater's total is 100, which the survey enforces, and raise a self-allocation below 100/N points, rounded down, to that minimum, scaling the rater's other allocations so the total stays 100 (a team of two has no minimum; see [Teams of Two](#teams-of-two)).
-2. Average the points each member received, excluding self-allocation.
+For the **100-point split**:
+
+1. Verify that each rater's total is 100, which the survey enforces, and raise a self share below 100/N points, rounded down, to that minimum, scaling the rater's other shares so the total stays 100 (a team of two has no minimum; see [Teams of Two](#teams-of-two)).
+2. Average the points you received, excluding what you gave yourself.
 3. Normalize for team size: multiply the average by N, divide by 5.
 4. Clamp the result to [10, 40].
 5. Apply <Latex formula="0.65 + 0.0225\cdot x - 0.00025\cdot x^2"/>, where <Latex formula="x"/> is the clamped average.
 
-The formula's output is a multiplier bounded between 0.85 and 1.15; multiply it by 100 to get the distribution score (85 to 115). Scoring over 100 means teammates rated your contribution above an equal share, and you are rewarded for it.
+The formula's output is a multiplier bounded between 0.85 and 1.15; multiply it by 100 to get the split's score (85 to 115). An equal share scores 100. Scoring over 100 means teammates rated your contribution above an equal share, and you are rewarded for it.
 
-The final peer score is the average of five numbers: the four criteria scores and the distribution score.
+Your peer score is the average of the six numbers.
 
-Worked example, team of 4: teammates' ratings average to 4, 4, 5, 4 on the four criteria, converting to 87.5, 87.5, 100, 87.5. On the distribution, your teammates gave you an average of 28 points; normalized for team size (× 4 ÷ 5) that is 22.4, within the [10, 40] clamp; the formula gives 0.65 + 0.0225(22.4) − 0.00025(22.4²) = 1.03, so the distribution score is 103. Final peer score: (87.5 + 87.5 + 100 + 87.5 + 103) / 5 = **93.1**.
+Worked example, team of 4: your teammates' ratings average to 4, 4, 5, 4, and 3 on the five dimensions, converting to 92.5, 92.5, 100, 92.5, and 85. On the split, they gave you an average of 28 points; normalized for team size (× 4 ÷ 5) that is 22.4, within the [10, 40] clamp; the formula gives 0.65 + 0.0225(22.4) − 0.00025(22.4²) = 1.029, so the split scores 102.9. Peer score: (92.5 + 92.5 + 100 + 92.5 + 85 + 102.9) / 6 = **94.2**.
+
+## Team Sizes
+
+The survey and the score work for any team of up to 10 members, yourself included (see [how teams are formed](/introduction/for-students/#how-you-get-your-project-and-team)). The split's calculation is normalized around a team of five and explicitly corrects for team size; it is applied identically to every team size.
+
+## Teams of Two
+
+On a team of two, every score you receive comes from your one teammate, so your scores show the ratings and points they gave you, and theirs show what you gave them. There is no minimum for your own share: an even split is 50 points each.
 
 ## Instructor Review
 
@@ -128,45 +88,28 @@ The instructors review each survey's results before any score stands, checking w
 
 A review can raise or lower a score as far as the record supports, down to zero. The reason you get cites the record, never a rater or a comment.
 
-## Teams of Two
+## Your Reflection
 
-On a team of two, every score you receive comes from your one teammate, so your scores show the ratings and points they gave you, and theirs show what you gave them. On the four-criteria survey, there is no self-allocation minimum: an even split is 50 points each.
+Once your ratings are out, you write a short reflection on your own. The instruction team reads all of it; your teammates get only the last part, which you send them.
 
-## The CATME Survey
+1. **Your last commitment** (winter and spring, not fall): what you committed to last term, whether you did it, what shows it or why you didn't, and what this term's ratings say about it. In winter, start from a commitment you made in fall, in your [Term Retrospective](/assignments/term-retrospective/) or your last reply.
+2. **One moment, two views**: pick one event from this term that your team would remember. Tell it as you saw it, then as a teammate probably saw it, and say what you would do differently.
+3. **Your reply to your team**: a short message to your teammates with what you heard in your ratings, what you'll change, and what you need from them. Make the change something they would notice, because you follow up on it next term. In spring, make it something your next team would notice.
 
-The end-of-term survey in spring replaces the four criteria and the 100-point distribution with CATME [1], [3], [4]. You rate yourself and each teammate on five dimensions: Contributing to the Team's Work, Interacting with Teammates, Keeping the Team on Track, Expecting Quality, and Having Relevant Knowledge, Skills, and Abilities.
+Write about what you did, not about who rated you, and don't ask who gave which rating. Your reply doesn't have to give your ratings. If sending it would make a [conflict](/guides/conflict/) worse, submit it unsent and say why.
 
-Each dimension describes the behaviors of a 5, a 3, and a 1 [1, App. B]. Rate a 4 when a teammate shows behaviors from both the 3 and the 5, and a 2 when they show behaviors from both the 1 and the 3. The descriptions are in the [rubric](#end-of-term-survey-catme); read them before you rate, and connect each rating to something in the record: the sprint notes, the repository, the tracker, and the meetings. The survey also asks for a comment on each teammate and on how the team is working.
-
-The score comes from the ratings alone:
-
-1. For each dimension, average the ratings you received, excluding your self-rating.
-2. Convert each average to the 50-100 scale, which differs from the four criteria's: 1 = 50, 2 = 67.5, 3 = 85, 4 = 92.5, 5 = 100, with an average between two ratings scoring between them.
-3. Your score is the mean of the five converted averages. With no distribution, the maximum is 100.
-
-The completion penalty and the [instructor review](#instructor-review) apply as they do to every other survey.
+If you received no ratings, or your team has two members, use the feedback your TA gave you at check-ins in place of the ratings.
 
 ## What You Submit
 
-Nothing to upload: you answer each [Qualtrics](https://www.qualtrics.com/) survey from the link sent by email, before it closes; it is not reopened.
-
-## Rubric
-
-The rubric is the calculation above in points for the midterm survey every term and the end-of-term survey in fall and winter: each of the five numbers is worth 20 points, a fifth of its value. If you didn't complete the survey, you score 50 in place of the rubric score.
-
-<RubricTable csv={rubricCsv} sourceLabel="canvas/assignments/peer-evaluation/peer-evaluation-rubric.csv" />
-
-### End-of-Term Survey (CATME)
-
-Each of the five dimension scores is worth 20 points, a fifth of its value. If you didn't complete the survey, you score 50 in place of the rubric score.
-
-<RubricTable csv={catmeCsv} sourceLabel="canvas/assignments/peer-evaluation/catme-rubric.csv" />
+- **The survey:** nothing to upload. You answer the [Qualtrics](https://www.qualtrics.com/) survey from the link sent by email, before it closes; it is not reopened.
+- **The reflection:** one PDF, with your reply to your team in it.
 
 ## Activities That Prepare This
 
-- [Regular Stand-Up Meetings](/activities/team-and-workflow/#regular-stand-up-meetings): Quantity and Attitude as a team player, or Contributing to the Team's Work and Interacting with Teammates in CATME; the habit that makes contribution visible every week.
-- [Team Dysfunctions Assessment](/activities/team-and-workflow/#team-dysfunctions-assessment): Attitude as a team player, or Interacting with Teammates in CATME, and the midterm comments; naming a problem before the survey does.
-- [Team Health Assessment](/activities/team-and-workflow/#team-health-assessment): the four criteria in the spring midterm survey, and the CATME dimensions in the spring end-of-term survey.
+- [Regular Stand-Up Meetings](/activities/team-and-workflow/#regular-stand-up-meetings): Contributing to the Team's Work and Interacting with Teammates; the habit that makes contribution visible every week.
+- [Team Dysfunctions Assessment](/activities/team-and-workflow/#team-dysfunctions-assessment): Interacting with Teammates, and the comments; naming a problem before the survey does.
+- [Team Health Assessment](/activities/team-and-workflow/#team-health-assessment): the five CATME dimensions.
 
 Browse [Team and Workflow](/activities/team-and-workflow/) when these run out.
 

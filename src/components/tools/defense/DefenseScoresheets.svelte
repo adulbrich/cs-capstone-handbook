@@ -7,8 +7,8 @@
 // print copy under <body> that sheets.css prints alone. Each live sheet is
 // fitted to its own page, as the example page fits its one (fitSheet in
 // fit.js): the preview's as it changes, and every printed sheet before it
-// prints. `sheet` and `session` are read from the rubric and the
-// defense page at build time (defense-rubric.mjs).
+// prints. `sheet` is read from the rubric at build time
+// (defense-rubric.mjs); `session` is data (defense-scoresheets.mjs).
 import {
   previewText,
   printText,

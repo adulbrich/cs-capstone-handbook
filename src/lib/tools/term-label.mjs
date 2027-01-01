@@ -1,6 +1,6 @@
 // The default course-and-term label for a generated survey, such as
-// CS_461_001_F<year>, from the month alone, as src/lib/term-tabs.js picks
-// the current term: no date is written down (AGENTS.md, hard rule 5).
+// CS_461_001_F<year>, from the month alone: no date is written down
+// (AGENTS.md, hard rule 5).
 
 /** The terms of a course year, in order. */
 export const TERMS = ["fall", "winter", "spring"];
@@ -39,3 +39,6 @@ export function labelFor(term, date = new Date()) {
 
 /** The label for `date`'s own term. */
 export const defaultLabel = (date = new Date()) => labelFor(termOf(date), date);
+
+/** A term's name for display: "Fall". */
+export const termName = (term) => term[0].toUpperCase() + term.slice(1);

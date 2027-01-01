@@ -6,16 +6,11 @@ import "../styles/rubric-skin.css";
  * RubricCriterion: renders one criterion of a rubric CSV on its own, one row
  * per rating, in the CSV's order.
  *
- * It exists for the spring outcome ladder (#334): six rungs that
- * `RubricTable` shows as one row of the spring rubric, in a tab, at the
- * bottom of the page. This is a second view of the same CSV, not a second
- * source, so the rungs are still written once (AGENTS.md hard rule 4).
- *
- * The Canvas export keeps it: the class is `rubric-criterion`, not `rubric`,
- * which the export strips. The table skin is `src/styles/rubric-skin.css`,
- * shared with RubricTable. `scripts/validate-outcomes.mjs` checks its import
- * and sourceLabel like a `RubricTable`'s, requires a `RubricTable` on the
- * same page to render the whole CSV, and counts its outcome tags only there.
+ * It exists for the spring outcome ladder (#334), which project partners and
+ * teams read on the partner evaluation page. The survey tools read the same
+ * CSV, so the rungs are written once. It shows no points: a rung's name says
+ * its share, and weights are on Canvas (#753). The table skin is
+ * `src/styles/rubric-skin.css`.
  *
  * Usage in MDX:
  *
@@ -36,7 +31,7 @@ interface Props {
   csv: string;
   /** Header for the ratings column. */
   ratingLabel: string;
-  /** Repository-relative path, used in error messages and checked by the validator. */
+  /** Repository-relative path, used in error messages. */
   sourceLabel: string;
 }
 
@@ -67,12 +62,7 @@ if (!found) {
         found.ratings.map((r) => (
           <tr>
             <th scope="row">
-              {/* A break, not block spans: the Canvas export drops classes. */}
               <strong class="rubric-criterion__name">{r.name}</strong>
-              <br />
-              <span class="rubric-criterion__points">
-                {r.points} of {found.maxPoints} points
-              </span>
             </th>
             <td>{r.description && <p>{r.description}</p>}</td>
           </tr>
@@ -93,17 +83,7 @@ if (!found) {
     color: var(--sl-color-white);
   }
 
-  .rubric-criterion__points {
-    color: var(--sl-color-gray-2);
-  }
-
   .rubric-criterion td p {
     margin: 0;
-  }
-
-  @media (prefers-contrast: more) {
-    .rubric-criterion__points {
-      color: var(--sl-color-white);
-    }
   }
 </style>

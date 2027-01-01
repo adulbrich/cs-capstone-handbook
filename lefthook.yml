@@ -22,14 +22,9 @@ pre-commit:
           echo "$files"
           exit 1
         fi
-    validate-outcomes:
-      # The script also reconciles the Canvas rubric CSVs against the pages,
-      # so a CSV-only commit must run it too.
-      glob: "{src/content/docs/assignments/*.mdx,canvas/assignments/*/*-rubric.csv}"
-      run: node scripts/validate-outcomes.mjs
     validate-activities:
-      # The script also reconciles the week-by-week schedule's activity links.
-      glob: "{src/content/docs/{assignments,activities,guides}/*.mdx,src/content/docs/introduction/schedule.mdx,src/lib/activity-links.mjs}"
+      # The script also checks that every workshop names a real activity.
+      glob: "{src/content/docs/{assignments,activities,guides}/*.mdx,src/data/workshops.mjs,src/lib/activity-links.mjs}"
       run: node scripts/validate-activities.mjs
     validate-downloads:
       glob: "{public/*,src/content/docs/**/*.mdx}"
@@ -77,8 +72,6 @@ pre-push:
       run: npm run check:prose
     biome:
       run: npm run check
-    validate-outcomes:
-      run: node scripts/validate-outcomes.mjs
     validate-activities:
       run: node scripts/validate-activities.mjs
     validate-downloads:
@@ -97,5 +90,4 @@ pre-push:
       run: npm test
     build:
       # astro check + astro build; fails on a broken internal link or anchor.
-      # The paste kit reads the built pages, so it runs in the same command.
-      run: npm run build && npm run canvas:export -- --strict
+      run: npm run build

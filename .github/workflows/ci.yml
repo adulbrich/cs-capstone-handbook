@@ -44,9 +44,7 @@ jobs:
         run: npm run check:prose
       - name: Lint and format check (Biome via Ultracite)
         run: npm run check
-      - name: Validate ABET outcome coverage
-        run: node scripts/validate-outcomes.mjs
-      - name: Validate activity tiers
+      - name: Validate activities and workshops
         run: node scripts/validate-activities.mjs
       - name: Validate downloads have an owning page
         run: node scripts/validate-downloads.mjs
@@ -68,11 +66,6 @@ jobs:
         run: npm test
       - name: Build (includes astro check)
         run: npm run build
-      # The paste kit reads the built pages, so it runs after the build.
-      # --strict fails on any warning: an OVERRIDES entry that no longer
-      # matches its page, or a page element the transform does not handle.
-      - name: Build the Canvas paste kit
-        run: npm run canvas:export -- --strict
       - name: Guard against student data
         run: |
           if git ls-files | grep -E '^data/'; then

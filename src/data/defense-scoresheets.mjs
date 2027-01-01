@@ -88,6 +88,17 @@ export const previewText = {
     `Showing ${n} of ${plural(of, "page")} for this team. The speaking order is never printed: it is drawn at the start of the session.`,
 };
 
+/**
+ * How long a session runs, in minutes per student plus setup and wrap, and
+ * the first and last week sessions run in. Change them here when the defense
+ * changes on Canvas.
+ */
+export const session = {
+  perStudent: 10,
+  setup: 10,
+  weeks: ["week 8", "finals week"],
+};
+
 /** What the cover's table and the live sheet both record of a student's turn. */
 const DISCUSSED = "Artifact or topic discussed";
 

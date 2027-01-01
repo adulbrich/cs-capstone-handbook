@@ -1,76 +1,12 @@
 ---
 title: Landing Page
-description: A public, findable entry point to your project, written for a real audience, submitted as a URL and screenshot.
+description: A public page that tells someone who has never heard of your project what it is and how to try it.
 sidebar:
   order: 16
-assignment:
-  level: team
-  terms: [spring]
-  weight: 3
-  outcomes:
-    SO2: 1
-    SO3: 2
-    SO4: 1
-  canvas:
-    - name: "Landing Page"
-      group: Landing Page
-      weeks: { spring: [7] }
-      weight: 3
-      points: 100
-      submission: [url, image]
-      late: standard
-      rubric: project-landing-page/project-landing-page-rubric.csv
 ---
 
-import AssignmentSummary from '/src/components/AssignmentSummary.astro';
-import RubricTable from '/src/components/RubricTable.astro';
-import rubricCsv from '/canvas/assignments/project-landing-page/project-landing-page-rubric.csv?raw';
+Your project needs a front door: the page a recruiter, a future user, or your project partner's boss lands on and understands in thirty seconds what this is and why it matters. Your team builds one in spring, and it gives every team member a link that belongs on a resume.
 
-<AssignmentSummary>
-  One page per team, not per student.
-</AssignmentSummary>
+It can be a product page, a polished README, or a results page, whichever fits your project. It says what the project is and who it's for, shows it with a real screenshot, figure, or clip, tells a visitor how to try it, and credits the team. Talk to your partner first: they may have an existing page to update.
 
-Your project needs a front door: the page a recruiter, a future user, or your project partner's boss lands on and understands in thirty seconds what this is and why it matters. Building one gives every team member a link that belongs on a resume and in the [Career and Individual Retrospective](/assignments/career-retrospective/).
-
-This is a **team submission**. One page, built together, crediting everyone. Individual portfolio pages are encouraged but are not this assignment.
-
-## What You Produce
-
-Pick the format that fits your project:
-
-- A dedicated landing or product page (GitHub Pages, Vercel, Netlify, itch.io)
-- A polished repository README with structure, visuals, and a user-facing description
-- When what you produced is a result: a results page, preprint link, or published paper page, or a repository README that someone who didn't build it can actually run. That means what the work shows, a figure or result table, and a worked example with the exact commands and the output to expect. For a result, the README usually is the front door, because the people who find your work arrive at the repository, and a README nobody can run is the research equivalent of a demo that crashes. [Make Your Artifact Reproducible](/activities/research-methods/#make-your-artifact-reproducible) is the activity that gets you there.
-
-Talk to your partner first: they may have an existing page to update rather than replace. If a predecessor team worked on the project, credit them as past contributors; you may build on their page.
-
-**AI use:** AI may write copy and code for the page. Every claim about features, capabilities, and results must be accurate; a landing page that oversells what exists is graded as inaccurate, not ambitious.
-
-### Required Content
-
-Whatever the format, the page carries these four parts:
-
-1. **Description and value proposition**: one sentence saying what it is and who it is for; the problem it solves and why that matters; the "so what" that makes it notable. Written for the audience, not the grader.
-2. **Highlights**: 3 to 5 features, findings, or capabilities from the audience's perspective, with at least one real screenshot, figure, or demo clip showing the project in action.
-3. **How to try it**: a call to action that says what it does (Download, Play, Try it, View on GitHub, Read the paper) with brief prerequisites or platform notes.
-4. **Credits and contact**: all current team members, past contributors from any predecessor team, and a feedback channel (issues, email, or a form).
-
-## What You Submit
-
-A public URL plus a full-page screenshot (the screenshot is the graded snapshot; the URL proves it's live).
-
-:::note[If your project is under NDA or cannot publish]
-Publish a sanitized page: the problem domain, approach, and lessons in terms your partner approves. If that isn't possible, or your project cannot publish, contact the instruction team.
-:::
-
-## Rubric
-
-<RubricTable csv={rubricCsv} sourceLabel="canvas/assignments/project-landing-page/project-landing-page-rubric.csv" />
-
-For the **accessibility and nothing broken** criterion, the standard being graded is the [Web Content Accessibility Guidelines (WCAG) 2.2](https://www.w3.org/TR/WCAG22/) at level AA: [text alternatives](https://www.w3.org/WAI/tutorials/images/) on meaningful images, 4.5:1 contrast on body text, and link text whose purpose is clear from the link and its surrounding text. Run [Lighthouse](https://developer.chrome.com/docs/lighthouse/) or [axe](https://github.com/dequelabs/axe-core) first, then do a manual pass, because automation covers only part of it: the accessibility guide has [the coverage figures and the manual checks](/guides/accessibility/#manual-accessibility-testing), and no tool will tell you that your alt text describes the wrong thing.
-
-## Activities That Prepare This
-
-[Designing for Accessibility](/activities/interaction-design/#designing-for-accessibility) for the accessibility-and-nothing-broken criterion, which is 20 of the 100 points here, and [The Mom Test](/activities/working-with-users/#the-mom-test) for the value proposition. [Wire an Accessibility Audit Into CI](/activities/interaction-design/#wire-an-accessibility-audit-into-ci) automates the mechanical half of the accessibility check.
-
-Browse [Interaction Design and Accessibility](/activities/interaction-design/) and [Working with Users](/activities/working-with-users/) when these run out.
+The [accessibility guide](/guides/accessibility/) covers what to check before you publish. If your project is under NDA, agree with your partner on [what may be shown in public](/introduction/ip-nda-and-licensing/#teams-under-an-nda).

@@ -42,7 +42,7 @@ export const pages = {
     description:
       "Score the peer evaluation export and fill the Canvas rubric assessment.",
     intro:
-      "Six steps from the Qualtrics export to the grades. It scores the regular survey (midterm, and the fall and winter end-of-term) and CATME (spring end-of-term), as the Peer Evaluations page's Grade Calculation and The CATME Survey state.",
+      "Six steps from the Qualtrics export to the grades. It scores the regular survey (midterm, and the fall and winter end-of-term) and CATME (spring end-of-term).",
     title: "Score the Peer Evaluation",
   },
 };
@@ -261,7 +261,7 @@ export const scoreText = {
       `${plural(students, "student")} scored, ${plural(lines, "report line")}.`,
     title: "Results",
     what: ({ notCompleted, score }) =>
-      `Each student scored from what their teammates gave them, as the Peer Evaluations page's Grade Calculation states. A student with no finished response scores ${score} (${notCompleted} this time). Flags for teams of two and rescaled splits never change a score.`,
+      `Each student scored from what their teammates gave them. A student with no finished response scores ${score} (${notCompleted} this time). Flags for teams of two and rescaled splits never change a score.`,
   },
   roster: {
     summary: ({ added, file, students }) =>

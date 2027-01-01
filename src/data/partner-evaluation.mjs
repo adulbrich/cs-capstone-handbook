@@ -6,6 +6,12 @@
 
 import { finalSurvey, TERMS } from "../lib/tools/term-label.mjs";
 
+/**
+ * The two surveys' percent of the term grade, which each survey's opening
+ * page states. Change them here when they change on Canvas.
+ */
+export const weights = { final: 20, pulse: 5 };
+
 /** The lines every partner survey's opening page starts with. */
 const introHead = [
   "Thank you for partnering with the OSU Computer Science Capstone.",

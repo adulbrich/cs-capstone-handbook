@@ -1,6 +1,6 @@
 # Sprint Note: Sprint [N], [Team Name]
 
-<!-- One page maximum. Graded pass/fail per rubric criterion (20 points each); two criteria grade section 2.
+<!-- One page maximum. Graded pass/fail per rubric criterion; two criteria grade section 2.
      The evidence may be AI-generated from your repo history and board, the entries included.
      Two things must be human-written: section 4, and each student's "How we checked it"
      sentence. Those are the parts anyone reads. -->

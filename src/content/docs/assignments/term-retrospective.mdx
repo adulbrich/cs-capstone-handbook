@@ -1,87 +1,14 @@
 ---
 title: Term Retrospective
-description: A fall 4Ls retrospective with evidence-backed themes, three owned team actions, and one short individual page per student.
+description: Your team looks back on how it worked, at the end of fall and winter, and picks what to change.
 sidebar:
   order: 13
-assignment:
-  level: team
-  terms: [fall]
-  weight: 3
-  outcomes:
-    SO2: 1
-    SO3: 3
-    SO5: 1
-  canvas:
-    - name: "Term Retrospective"
-      due_label: Week 9, Wednesday before Thanksgiving
-      group: Term Retrospective
-      weeks: { fall: [9] }
-      weight: 3
-      points: 100
-      submission: pdf
-      late: standard
-      rubric: term-retrospective/term-retrospective-rubric.csv
 ---
 
-import AssignmentSummary from '/src/components/AssignmentSummary.astro';
-import RubricTable from '/src/components/RubricTable.astro';
-import rubricCsv from '/canvas/assignments/term-retrospective/term-retrospective-rubric.csv?raw';
+At the end of fall and winter, your team names what worked and what hurt while there's still time to act, because the next term starts with the same people.
 
-<AssignmentSummary who="Team, with one individual page per student">
-  Week 9 is a three-day week, and the sprint this reflects on closed with Sprint Note 3 in week 8, so Monday to Wednesday is enough for a 60-to-90-minute session and a short write-up.
-</AssignmentSummary>
+**In fall**, you run a [4Ls session](/guides/retrospectives/#4ls) together: Liked, Learned, Lacked, Longed for. Then you write up two or three patterns, three actions for winter, and a page from each student that ends on one commitment. You follow up on that commitment in winter, in your [peer evaluation reflection](/assignments/peer-evaluations/#your-reflection).
 
-Ten weeks in, your team has real patterns: things you do well without noticing and things that hurt every sprint. The retrospective is where you name them while there's still time to act, because winter starts with the same people and a harder job.
+**In winter**, you go back to those three actions and say what happened with each. Then you name one habit that helped and one that got in the way, look closely at one of the two, and choose two actions for spring. Leave out your partner's feedback; you [answer it separately](/assignments/project-partner-evaluation/#what-you-write-back).
 
-Fall uses the **4Ls format**: Liked, Learned, Lacked, Longed for. Run the session as a team (the Retrospectives guide has [the four dimensions](/guides/retrospectives/#4ls) and [how to facilitate](/guides/retrospectives/#running-a-good-retrospective)), then write up what came out of it. Run it under the [retrospective prime directive](https://retrospectivewiki.org/index.php?title=The_Prime_Directive), which assumes everyone did the best they could with what they knew at the time. That's not politeness: a session where people expect blame produces a sanitized list, and a sanitized list gives you nothing to act on.
-
-:::note[If you're looking for winter's or spring's retrospective]
-Winter's retrospective is the [Incident Postmortem](/assignments/incident-postmortem/), one concrete failure analyzed. Spring's is the [Project Retrospective](/assignments/project-retrospective/), the cross-year story.
-:::
-
-## What You Produce
-
-One document (2 pages of team content plus individual pages), kept with [your team's documents](/assignments/repo-checkpoints/#what-you-produce), not in the repository. NDA teams reference work by title or ID only.
-
-Start from the [retrospective template](/team-retrospective-template.md).
-
-**AI use:** AI may help you structure and phrase the write-up. It cannot attend your retrospective, and it must not invent artifacts or soften findings.
-
-### 1. Themes (from the 4Ls)
-
-Distill the session into **2 or 3 themes**: patterns, each seen in more than one event during the term, not a list of events. For each theme, give a cause in how the team works (communication, decision-making, workload, review habits), and back it with 1 to 3 lightweight artifacts: a PR link with a one-line caption, a board snapshot, a legible screenshot of a decision thread. If a link is private, include a snippet so graders can evaluate it.
-
-### 2. Team Actions
-
-**Three actions** the team commits to for winter. Each has:
-
-- A single **owner** (a name, not "the team")
-- A **timeframe** ("by winter week 3", "starting sprint 1")
-- A plain-language **recognition cue** for how you will know it is working ("review turnaround usually same day", "stand-up under ten minutes")
-
-Actions should trace back to your themes. An action that changes how work merges lands in `CONTRIBUTING.md`, which every [repo checkpoint](/assignments/repo-checkpoints/#docs-current-and-consistent-with-the-code) reads.
-
-### 3. Individual Pages
-
-One short page per student, labeled with their name:
-
-- **1 or 2 wins** and **1 or 2 gaps** from your own term, each tied to a concrete example (a PR, a review, a decision you drove or dodged)
-- **One commitment** for winter that is realistic and checkable: what you will do differently, how progress will be visible, and by when
-
-The individual page is graded on wins and gaps tied to concrete examples and one checkable commitment, not on how flattering it is. "I let review requests sit for days; I will clear my review queue before starting new work, visible in review timestamps" beats a paragraph of humble generalities.
-
-## What You Submit
-
-The retrospective as one PDF, with the cover [Submitting Your Work](/assignments/introduction/#submitting-your-work) describes.
-
-## Rubric
-
-<RubricTable csv={rubricCsv} sourceLabel="canvas/assignments/term-retrospective/term-retrospective-rubric.csv" />
-
-The individual-pages criterion is scored per student; a missing individual page, or one whose wins and gaps name no example, costs that student, not the team.
-
-## Activities That Prepare This
-
-[Learning Journal](/activities/learning-and-reflection/#learning-journal) for the individual pages, and [External Feedback Session](/activities/presenting/#external-feedback-session) for the evidence criterion. Your term's [teamwork assessment](/activities/team-and-workflow/) feeds the themes.
-
-Browse [Learning and Reflection](/activities/learning-and-reflection/) and [Presenting](/activities/presenting/) when these run out.
+The Retrospectives guide covers [how to run the session](/guides/retrospectives/#running-a-good-retrospective), and the [retrospective template](/team-retrospective-template.md) is where fall's write-up starts.

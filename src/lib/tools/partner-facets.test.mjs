@@ -29,8 +29,6 @@ const rubrics = Object.fromEntries(
 const criteria = TERMS.flatMap((term) =>
   rubrics[term].criteria.map((criterion) => ({ criterion, term }))
 );
-const PERCENT = /(?<percent>\d+)%/gu;
-const numbers = (text) => [...text.matchAll(PERCENT)].map((m) => Number(m[1]));
 const choicesOf = (criterion) => facetChoices(criterion, BETWEEN);
 
 test("the between-anchor shares are read from the page's sentence, and a page without it stops the build", () => {
@@ -43,13 +41,9 @@ test("the between-anchor shares are read from the page's sentence, and a page wi
   assert.deepEqual(pageRules(PAGE).between, BETWEEN);
 });
 
-test("every anchored facet offers the page's five shares, and the ladder adds its own rung", () => {
-  const sentence = PAGE.match(
-    /each scored at (?<shares>[^;]*) of its points; spring Verification and Validation adds a (?<rung>\d+)% level/u
-  );
-  assert.ok(sentence, "the page lists the shares a facet is scored at");
-  const shares = numbers(sentence.groups.shares);
-  const rung = Number(sentence.groups.rung);
+test("every anchored facet offers five shares, and the ladder adds its own rung", () => {
+  const shares = [100, 90, 80, 70, 50];
+  const rung = 60;
   for (const { criterion, term } of criteria) {
     const percents = choicesOf(criterion).map((c) => c.percent);
     const expected = isLadder(criterion)

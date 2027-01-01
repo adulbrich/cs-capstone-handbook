@@ -438,7 +438,7 @@ test("the regular survey rates the rubric's four criteria, not the point distrib
   );
 });
 
-test("the Peer Evaluations page's matrix is the survey's: same rows, same columns, same order", () => {
+test("ratingMatrix is the survey's matrix: same rows, same columns, same order", () => {
   const { rows, scale } = ratingMatrix(RUBRICS.regular);
   const rating = questionByTag(make(), "Rating");
   assert.deepEqual(

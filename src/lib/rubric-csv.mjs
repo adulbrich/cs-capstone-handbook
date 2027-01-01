@@ -1,11 +1,10 @@
 /**
  * The one parser for a Canvas rubric CSV (#144).
  *
- * `RubricTable.astro` renders these files and `scripts/validate-outcomes.mjs`
- * reconciles them against each page's frontmatter. Both used to walk the
- * format themselves, which is how they came to disagree about stripping `\r`
- * and about what counts as an outcome tag. One parser, imported by both, and
- * by `scripts/check-prose.mjs`, which reads the fields as prose.
+ * `RubricCriterion.astro` renders one criterion of a file, the survey and
+ * defense tools build from them, and `scripts/check-prose.mjs` reads the
+ * fields as prose. All of them import this parser, so none walks the format
+ * its own way.
  *
  * The format is Canvas's own rubric import template
  * (`canvas/assignments/_template/import_rubric_template.csv`): RFC 4180 CSV,

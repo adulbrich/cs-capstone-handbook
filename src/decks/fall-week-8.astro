@@ -10,22 +10,17 @@
 // work, and what is due.
 // Facts come from their pages and fail the build when a page drops them:
 // the rules, the groups, the metric count, and the line on a metric that
-// can't be measured yet from the activity page; the
-// timeline's weeks and the week's other Due items from the schedule; the
-// submission from the workshop page; the product-market fit threshold from
-// the Planning guide. The slide sentences are written for the slides.
+// can't be measured yet from the activity page; the product-market fit
+// threshold from the Planning guide. The slide sentences are written for the slides.
 // Every slide explains itself to someone who missed the session. Each link
 // sits on the slide that uses it. Served at /decks/fall-week-8/.
 import LinkedText from "../components/deck/LinkedText.astro";
 import Slide from "../components/deck/Slide.astro";
 import TitleSlide from "../components/deck/TitleSlide.astro";
 import activities from "../content/docs/activities/requirements.mdx?raw";
-import workshops from "../content/docs/assignments/workshop-activities.mdx?raw";
 import planning from "../content/docs/guides/planning.mdx?raw";
-import schedule from "../content/docs/introduction/schedule.mdx?raw";
-import { LATE } from "../lib/canvas-entries.mjs";
-import { linkHrefs, plainText } from "../lib/deck-text.mjs";
-import { termWeeks, weekWhere } from "../lib/schedule-lines.mjs";
+import { WORKSHOP_LATE } from "../data/fall-decks.mjs";
+import { plainText } from "../lib/deck-text.mjs";
 
 export const title = "Fall Week 8: Identify Success Metrics";
 
@@ -34,11 +29,8 @@ export const title = "Fall Week 8: Identify Success Metrics";
 const handbook = (path: string) => new URL(path, Astro.site).href;
 const ACTIVITY_PATH = "/activities/requirements/#identify-success-metrics";
 const FRAMEWORKS = "/guides/planning/#success-metric-frameworks";
-const WORKSHOPS_PAGE = "/assignments/workshop-activities/";
 const CHECKPOINT_2 =
   "/assignments/repo-checkpoints/#repo-checkpoint-2-hello-production";
-const SHIPPED_PAGE = "/assignments/definition-of-shipped/";
-const RELEASE_PAGE = "/assignments/release/";
 const activityLink = handbook(ACTIVITY_PATH);
 // Where goals, signals, and metrics, and Google's readability example, come
 // from (the hard-to-count slide).
@@ -186,45 +178,15 @@ const steps = [
 ];
 const stepKicker = (index: number) => `Step ${index + 1} of ${steps.length}`;
 
-// The schedule, read as <TermSessions> reads it. A line is found by where
-// its links point, so rewording it doesn't lose it.
 const WEEK = 8;
-const terms = {
-  fall: termWeeks(schedule, "fall"),
-  spring: termWeeks(schedule, "spring"),
-  winter: termWeeks(schedule, "winter"),
-};
-type Term = keyof typeof terms;
+type Term = "fall" | "spring" | "winter";
 const TERM_ORDER: Term[] = ["fall", "winter", "spring"];
-const links = (href: string, word?: string) => (line: string) =>
-  linkHrefs(line).includes(href) && (!word || plainText(line).includes(word));
-function weekOf(
-  term: Term,
-  label: string,
-  test: (line: string) => boolean,
-  what: string
-) {
-  const week = weekWhere(terms[term], label, test);
-  if (week === undefined) {
-    throw new Error(
-      `fall-week-8: no ${label} line on the ${term} schedule for ${what}.`
-    );
-  }
-  return week;
-}
 // Due this week besides the workshop submission the due slide spells out.
-// The build fails when the week's Due line no longer lists the workshop, so
-// the slide never shows a list read from the wrong line or from none.
-const isWorkshop = (item: string) =>
-  linkHrefs(item).some((href) => href.startsWith(WORKSHOPS_PAGE));
-const dueItems =
-  terms.fall.find((found) => found.week === WEEK)?.rows.get("Due")?.items ?? [];
-if (!dueItems.some(isWorkshop)) {
-  throw new Error(
-    `fall-week-8: the fall schedule's week ${WEEK} Due line doesn't list the workshop.`
-  );
-}
-const alsoDue = dueItems.filter((item) => !isWorkshop(item));
+const alsoDue = [
+  "[RFC](/assignments/rfc/) final",
+  "[Sprint Note 3](/assignments/sprint-notes/)",
+  "[Defense](/assignments/defense/), yours is in week 8, 9, 10, or finals week",
+];
 
 interface Feed {
   detail: string;
@@ -250,38 +212,28 @@ const feedList: Feed[] = [
       "The first draft of your Definition of Shipped, with these metrics in it",
     href: handbook(CHECKPOINT_2),
     term: "fall",
-    week: weekOf("fall", "Due", links(CHECKPOINT_2), "Repo Checkpoint 2"),
+    week: 10,
     what: "Repo Checkpoint 2",
   },
   {
     detail:
       "Its success metrics, and for one, what collects it and when it starts",
     term: "winter",
-    week: weekOf(
-      "winter",
-      "Due",
-      links(SHIPPED_PAGE),
-      "the Definition of Shipped"
-    ),
+    week: 3,
     what: "Definition of Shipped",
   },
   {
     detail:
       "Optional: run the activity again, now that you can check the number",
     term: "spring",
-    week: weekOf(
-      "spring",
-      "Optional",
-      links(ACTIVITY_PATH, "second pass"),
-      "the activity's second pass"
-    ),
+    week: 6,
     what: "Identify Success Metrics, again",
   },
   {
     detail:
       "A real measured value for at least one metric, with evidence of how you collected it",
     term: "spring",
-    week: weekOf("spring", "Due", links(RELEASE_PAGE), "Release and Metrics"),
+    week: 8,
     what: "Release and Metrics",
   },
 ];
@@ -293,44 +245,15 @@ const last = feeds.at(-1) as Feed;
 const termWeek = (feed: Feed) =>
   `${feed.term.charAt(0).toUpperCase()}${feed.term.slice(1)} week ${feed.week}`;
 
-// The complete-submission line, as the workshop page states it under its
-// fall workshops, split into the two things a team hands in.
-const WORKSHOP = 5;
-const fallWorkshops = workshops.slice(
-  workshops.indexOf("\n## Fall"),
-  workshops.indexOf("\n## Winter")
-);
-const SUBMISSION = "- **A complete submission:** ";
-const submissionLine = fallWorkshops
-  .split(`\n### Workshop ${WORKSHOP}:`)[1]
-  ?.split("\n")
-  .find((text) => text.startsWith(SUBMISSION));
-const SUBMISSION_PARTS_RE =
-  /^(?<metrics>.+?) and (?<method>a named instrumentation method for at least one), (?<written>written down and dated)$/u;
-const submissionParts = submissionLine
-  ? plainText(submissionLine.slice(SUBMISSION.length)).match(
-      SUBMISSION_PARTS_RE
-    )
-  : null;
-if (!submissionParts) {
-  throw new Error(
-    `fall-week-8: the workshop page's fall Workshop ${WORKSHOP} complete submission no longer reads as metrics and an instrumentation method.`
-  );
-}
-const [, metricsPart, methodPart, writtenPart] = submissionParts;
+// The parts of a complete submission.
+const metricsPart = "2 or 3 metrics with their decision rules";
+const methodPart = "a named instrumentation method for at least one";
+const writtenPart = "written down and dated";
 // What a team hands in, on the opening slide and under the due line.
 const handIn = [
   `${metricsPart.charAt(0).toUpperCase()}${metricsPart.slice(1)}, ${writtenPart}`,
   `${methodPart.charAt(0).toUpperCase()}${methodPart.slice(1)}: how you'll collect it`,
 ];
-// Who hands it in, as the workshop page states it for every workshop.
-const PER_TEAM = "One PDF per team per workshop";
-if (!workshops.includes(PER_TEAM)) {
-  throw new Error(
-    `fall-week-8: the workshop page no longer says "${PER_TEAM}".`
-  );
-}
-
 // The campus lunch app of weeks 2, 3, and 7: the number it drops, and its
 // three metrics, each with its decision rule, how it is collected, and what
 // has to happen before it can be.
@@ -469,7 +392,7 @@ const examplesOwnUsers: Example[] = [
 <Slide kicker="Workshop 5" title="Graded complete or incomplete">
   <ul>
     <li>Your submission is complete when it holds {metricsPart}, {writtenPart}, and {methodPart}: there is no quality bar</li>
-    <li>{LATE["class-week"].text}</li>
+    <li>{WORKSHOP_LATE}</li>
     <li>
       A submission that is not about your own project or team, such as a
       generic output produced without your team's material, scores Incomplete
@@ -763,7 +686,7 @@ const examplesOwnUsers: Example[] = [
 <Slide kicker="Wrap" title={`Due by Sunday of week ${WEEK}, unless the line names another week`}>
   <ul class="due">
     <li>
-      Workshop {WORKSHOP}, one PDF per team:
+      Workshop 5, one PDF per team:
       <ul class="sub">
         {handIn.map((part) => <li>{part}</li>)}
       </ul>

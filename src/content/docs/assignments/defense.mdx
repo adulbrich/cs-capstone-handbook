@@ -1,93 +1,15 @@
 ---
 title: Defense
-description: A live, per-student walkthrough of work you own, in a session of its own each term.
+description: You explain work you own and answer questions about it, live.
 sidebar:
   order: 5
-assignment:
-  level: individual
-  terms: [fall, winter, spring]
-  weight:
-    fall: 8
-    winter: 10
-    spring: 10
-  outcomes:
-    SO1: 1
-    SO2: 1
-    SO4: 1
-    SO5: 1
-    SO6: 1
-  canvas:
-    # Due by Sunday of finals week (week 11), so one entry covers a defense in
-    # week 8, 9, 10, or finals week.
-    - name: "Individual Defense"
-      due_label: Week 8 to finals week
-      group: Defense
-      weeks: { fall: [11], winter: [11], spring: [11] }
-      weight: { fall: 8, winter: 10, spring: 10 }
-      points: 100
-      submission: none
-      late: session
-      rubric: defense/defense-rubric.csv
 ---
 
-import AssignmentSummary from '/src/components/AssignmentSummary.astro';
-import RubricTable from '/src/components/RubricTable.astro';
-import rubricCsv from '/canvas/assignments/defense/defense-rubric.csv?raw';
+Once per term, you explain a piece of work you own and answer questions about it, live. An interviewer will ask you to explain something you built to someone who doesn't know it, and then push on it; this is practice for that.
 
-<AssignmentSummary who="Individual, held as a team session" />
+Bring something recent that you authored or drove, such as a feature, an experiment, a decision, or a test strategy. Be ready to say what you rejected and what you handed to AI tools.
 
-Once per term, between week 8 and finals week, your team meets a TA or instructor who is not your team's regular TA for a defense session separate from your [TA check-ins](/assignments/introduction/#ta-check-ins), during which each student walks through something they own and answers live questions. The assessor contacts your team to schedule it, and it can run over a video call with every student's camera on. Your own TA does not attend, so the account you give of your work has to stand on its own.
+- **In fall**, you defend to a TA or an instructor who isn't your team's own TA. Your docs, your repository, and your AI tools are open for finding things and closed for answering.
+- **In winter**, the Peer Defense puts you in a group of three or four students from different teams. You meet on your own and record it. Each of you presents, answers questions, and gives the others written feedback. You write down how well you understand your work before you meet, and come back to that afterward.
 
-Bring two or three things you authored or drove this term, the more recent the better, such as a PR, a subsystem, an experiment or analysis, an ADR, or a test or deployment strategy; teammates may bring the same shared work as long as each owns a part of it, and the assessor picks a different artifact or part for each student. Prepare each the way a behavioral interview question asks for it: the situation, what you did and what you rejected, what you handed to AI tools, the result, and what you would do differently now. Each criterion in the rubric opens with the question the assessor asks.
-
-Whether you delegate to AI tools is your call, and neither choice costs anything by itself; the [AI policy](/assignments/introduction/#ai-policy-applies-to-every-assignment) says what is assessed. Say what you handed to AI tools, if anything, and how it went, including what went wrong; naming a failure and the check it lacked never lowers your score.
-
-## How the Session Runs
-
-The session is ten minutes per student plus about ten minutes for setup and wrap. The assessor picks one of the things you brought; you walk through it in about two of your ten minutes, and questions fill the rest.
-
-**Ground rules:** your docs, your repo, and your AI tools are open for finding things (search, navigation, opening the file you mean) and closed for answering (no asking a model to explain the code or produce the answer live). Run code or a notebook cell once you've said what it will show. Notes are fine. Slides are unnecessary.
-
-The speaking order is drawn at random at the start of the session, never published in advance.
-
-Each student gets a different "what breaks if X" question and accounts for what they owned across this term's sprints.
-
-Your teammates are the people who know whether your account of your own work is true, so claim only what they would co-sign.
-
-If a score comes out borderline, or if your part of the session ran short for any reason, your assessor may ask you back for a brief individual follow-up. It is routine and it is not a penalty.
-
-:::note[If your project is under NDA]
-During your turn, share your screen to show the PR, ticket, or document you own, within what your partner allows, with partner-confidential specifics [described in neutral terms](/introduction/ip-nda-and-licensing/#teams-under-an-nda); what you show stands in for any record the assessor cannot open. If your partner allows nothing on screen, contact the instruction team as soon as you know.
-:::
-
-## What You Submit
-
-Nothing. The defense is live.
-
-## Rubric
-
-TAs and instructors score each student live on a printed sheet (the [example sheet](/defense-live-sheet-example.pdf) shows exactly what is scored).
-
-<RubricTable csv={rubricCsv} sourceLabel="canvas/assignments/defense/defense-rubric.csv" />
-
-Your assessor checks each item that names a record (the repository, your sprint notes, your recorded decisions) against that record, during the session or after it, so you never lose an item because the record wasn't open.
-
-For work that doesn't land as a PR, such as a report, or a notebook kept outside the repository, the record is where your [`CONTRIBUTING.md`](/assignments/team-charter/#required-in-contributingmd) says that work lives.
-
-Your sprint note entries show what you own, even when a teammate committed or merged it.
-
-Your [team charter](/assignments/team-charter/#1-roles) names your role or ownership area for the role criterion, and its chairing rotation; chairing means driving a decision to a conclusion. If you hold two of the three roles (Project Manager, AI Coordinator, Quality Owner), speak to both.
-
-## Activities That Prepare This
-
-| Term | Activity | Criterion it serves |
-|---|---|---|
-| Fall | [Map Your Hard-to-Reverse Decisions](/activities/technical-design/#map-your-hard-to-reverse-decisions) | Judgment |
-| Fall | [Audit Your Safety Net](/activities/testing-release-and-handoff/#audit-your-safety-net) | Ownership and delegation |
-| Fall | [Peer Technical Design Review](/activities/technical-design/#peer-technical-design-review) | Technical depth |
-| Winter | [Run a Self-Audit and an Architectural Review Pass](/activities/testing-release-and-handoff/#run-a-self-audit-and-an-architectural-review-pass) | Ownership and delegation |
-| Spring | [Run an Acceptance Pass](/activities/testing-release-and-handoff/#run-an-acceptance-pass) | Ownership and delegation |
-| Spring | [Learn from Patrick Winston](/activities/presenting/#learn-from-patrick-winston) | Every criterion |
-| Any term | [Mock Interviews](/activities/career/#mock-interviews) | Ownership and delegation |
-
-Browse [Testing, Release, and Handoff](/activities/testing-release-and-handoff/) and [Technical Design](/activities/technical-design/) when these run out.
+If your project is under NDA, [describe partner specifics in neutral terms](/introduction/ip-nda-and-licensing/#teams-under-an-nda).

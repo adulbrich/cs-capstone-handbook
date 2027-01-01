@@ -1,7 +1,7 @@
 // The defense scoresheets' rules (/tools/defense-scoresheets/): the live
-// sheet read from the defense rubric, the session length and weeks read
-// from the defense page, the teams read from the roster, and the pages that print
-// for the teams picked. Pure, so node --test covers it; the wording is in
+// sheet read from the defense rubric, the teams read from the roster, and
+// the pages that print for the teams picked. Pure, so node --test covers it;
+// the wording and the session length and weeks are in
 // src/data/defense-scoresheets.mjs, and the files are read at build time by
 // src/components/tools/defense/defense-rubric.mjs.
 //
@@ -32,8 +32,8 @@ export const BAND_NAMES = Object.freeze({
 });
 
 /**
- * The numbers the rubric and the defense page spell out: an Exceeds
- * description's count ("All four, ...") and the session length.
+ * The numbers the rubric spells out in an Exceeds description's count
+ * ("All four, ...").
  */
 const NUMBER_WORDS = Object.freeze({
   eight: 8,
@@ -64,8 +64,6 @@ const ALL_COUNT = /^All (?<count>\w+)\b/iu;
 const ALL_CONDITION = /^All \w+, (?<condition>.+)$/u;
 /** The condition's last clause, which the Does Not Meet band already states. */
 const RED_FLAG_CLAUSE = /,\s*and no red flag$/iu;
-/** A number written as digits. */
-const DIGITS = /^\d+$/u;
 /** A criterion's question: its asks, then its follow-up when it has one. */
 const QUESTION =
   /^Asks: (?<asks>.+?)(?: (?<label>Follow-ups?): (?<followUps>.+))?$/u;
@@ -348,44 +346,6 @@ export const bandRow = (rule) => [
   { key: "doesNotMeet", points: [rule.doesNotMeet] },
   { key: "missing", points: [rule.missing.points] },
 ];
-
-const SESSION =
-  /\b(?<perStudent>\w+) minutes per student plus about (?<setup>\w+) minutes for setup and wrap/u;
-/** When sessions run, as the page's intro states it: "between week 8 and finals week". */
-const SESSION_WEEKS =
-  /\bbetween (?<first>week \d+) and (?<last>finals week|week \d+)\b/u;
-
-const toNumber = (word) =>
-  DIGITS.test(word) ? Number(word) : NUMBER_WORDS[word.toLowerCase()];
-
-/**
- * The session rule from the defense page's source: minutes per student,
- * minutes of setup and wrap, and the first and last week sessions run in
- * (["week 8", "finals week"], from "between week 8 and finals week").
- * Throws when either sentence is gone, so the cover never prints a length
- * or weeks the page no longer states.
- */
-export function sessionRule(mdx) {
-  const found = mdx.match(SESSION);
-  const perStudent = found && toNumber(found.groups.perStudent);
-  const setup = found && toNumber(found.groups.setup);
-  if (!(perStudent && setup)) {
-    throw new Error(
-      'defense.mdx: no "<n> minutes per student plus about <n> minutes for setup and wrap". The session cover reads the session length from it.'
-    );
-  }
-  const between = mdx.match(SESSION_WEEKS);
-  if (!between) {
-    throw new Error(
-      'defense.mdx: no "between week <n> and <week n, or finals week>". The session cover prints the weeks sessions run in from it.'
-    );
-  }
-  return {
-    perStudent,
-    setup,
-    weeks: [between.groups.first, between.groups.last],
-  };
-}
 
 /** The minutes a session of `students` runs. */
 export const sessionMinutes = (students, rule) =>

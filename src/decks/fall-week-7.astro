@@ -10,20 +10,15 @@
 // four mistakes to check for, one slide that summarizes the steps for work
 // time, what's due, and an optional prompt for a team whose reviewer is an
 // agent. The step names, their minutes, and
-// the reviewer questions come from the activity page; the weeks on the
-// timeline, the reading, and the week's other Due items from the schedule;
-// the submission from the workshop page.
+// the reviewer questions come from the activity page.
 // Every slide explains itself to someone who missed the session. Each link
 // sits on the slide that uses it. Served at /decks/fall-week-7/.
 import LinkedText from "../components/deck/LinkedText.astro";
 import Slide from "../components/deck/Slide.astro";
 import TitleSlide from "../components/deck/TitleSlide.astro";
 import activities from "../content/docs/activities/technical-design.mdx?raw";
-import workshops from "../content/docs/assignments/workshop-activities.mdx?raw";
-import schedule from "../content/docs/introduction/schedule.mdx?raw";
-import { LATE } from "../lib/canvas-entries.mjs";
-import { linkHrefs, plainText } from "../lib/deck-text.mjs";
-import { termWeeks, weekWhere } from "../lib/schedule-lines.mjs";
+import { WORKSHOP_LATE } from "../data/fall-decks.mjs";
+import { plainText } from "../lib/deck-text.mjs";
 
 export const title = "Fall Week 7: Peer Technical Design Review";
 
@@ -32,10 +27,8 @@ export const title = "Fall Week 7: Peer Technical Design Review";
 const handbook = (path: string) => new URL(path, Astro.site).href;
 const ACTIVITY_PATH =
   "/activities/technical-design/#peer-technical-design-review";
-const DESIGN_REVIEWS = "/guides/presentations/#design-reviews";
 const RFC_PAGE = "/assignments/rfc/";
 const DEFENSE_PAGE = "/assignments/defense/";
-const WORKSHOPS_PAGE = "/assignments/workshop-activities/";
 const activityLink = handbook(ACTIVITY_PATH);
 
 // The activity as its page writes it: the three steps with their minutes,
@@ -110,34 +103,11 @@ const outcome = [
   "A log of the points their written answers make, each given a priority or declined with a reason",
 ];
 
-// The fall schedule, read as <TermSessions> reads it. A line is found by
-// where its links point, so rewording it doesn't lose it.
 const WEEK = 7;
-const fall = termWeeks(schedule, "fall");
-const rowsOf = (week: number) =>
-  fall.find((found) => found.week === week)?.rows;
-const links = (href: string, word?: string) => (line: string) =>
-  linkHrefs(line).includes(href) && (!word || plainText(line).includes(word));
-function weekOf(label: string, test: (line: string) => boolean, what: string) {
-  const week = weekWhere(fall, label, test);
-  if (week === undefined) {
-    throw new Error(
-      `fall-week-7: no ${label} line on the fall schedule for ${what}.`
-    );
-  }
-  return week;
-}
-// Due this week besides the workshop submission the due slide spells out.
-const alsoDue = (rowsOf(WEEK)?.get("Due")?.items ?? []).filter(
-  (item) => !linkHrefs(item).some((href) => href.startsWith(WORKSHOPS_PAGE))
-);
-// The reading behind this session sits on an earlier week's Read line.
-const readWeek = weekOf(
-  "Read",
-  links(DESIGN_REVIEWS),
-  "the design reviews reading"
-);
-const readLine = rowsOf(readWeek)?.get("Read")?.text ?? "";
+// The reading behind this session sits on an earlier week.
+const readWeek = 6;
+const readLine =
+  "[Presentations: Design Reviews](/guides/presentations/#design-reviews)";
 
 interface Feed {
   detail: string;
@@ -147,7 +117,7 @@ interface Feed {
   what: string;
   when: string;
 }
-// What today's output feeds, in schedule order.
+// What today's output feeds, in week order.
 const feedList: Feed[] = [
   {
     detail: "Your design document as you presented it, and the log",
@@ -160,7 +130,7 @@ const feedList: Feed[] = [
     detail:
       "Its revision log works like today's log: each review point changed, saying where, or declined, saying why",
     href: handbook(`${RFC_PAGE}#revision-log`),
-    week: weekOf("Due", links(RFC_PAGE, "final"), "the RFC final"),
+    week: 8,
     what: "RFC final",
     when: "Sunday",
   },
@@ -168,7 +138,7 @@ const feedList: Feed[] = [
     detail:
       "Its technical depth question: what breaks in your work if X changes?",
     href: handbook(DEFENSE_PAGE),
-    week: weekOf("Due", links(DEFENSE_PAGE), "the defense"),
+    week: 8,
     what: "Defense",
     when: "or later",
   },
@@ -177,13 +147,7 @@ const feedList: Feed[] = [
     href: handbook(
       "/assignments/repo-checkpoints/#repo-checkpoint-2-hello-production"
     ),
-    week: weekOf(
-      "Due",
-      links(
-        "/assignments/repo-checkpoints/#repo-checkpoint-2-hello-production"
-      ),
-      "Repo Checkpoint 2"
-    ),
+    week: 10,
     what: "Repo Checkpoint 2",
     when: "Sunday",
   },
@@ -191,43 +155,11 @@ const feedList: Feed[] = [
 const feeds = [...feedList].sort((a, b) => a.week - b.week);
 const lastWeek = feeds.at(-1)?.week;
 
-// The complete-submission line, as the workshop page states it under its
-// fall workshops.
-const WORKSHOP = 4;
-const fallWorkshops = workshops.slice(
-  workshops.indexOf("\n## Fall"),
-  workshops.indexOf("\n## Winter")
-);
-const SUBMISSION = "- **A complete submission:** ";
-const submissionLine = fallWorkshops
-  .split(`\n### Workshop ${WORKSHOP}:`)[1]
-  ?.split("\n")
-  .find((text) => text.startsWith(SUBMISSION));
-if (!submissionLine) {
-  throw new Error(
-    `fall-week-7: the workshop page gives fall Workshop ${WORKSHOP} no complete submission.`
-  );
-}
-const submission = plainText(submissionLine.slice(SUBMISSION.length));
-// The submission split into the two things a team hands in, as the due
-// slide nests them, so the build fails when the line stops reading this way.
-const SUBMISSION_PARTS_RE = /^(?<document>.+?), and (?<log>the log .+)$/u;
-const submissionParts = submission.match(SUBMISSION_PARTS_RE);
-if (!submissionParts) {
-  throw new Error(
-    `fall-week-7: the workshop page's fall Workshop ${WORKSHOP} complete submission no longer reads as a design document and a log.`
-  );
-}
-const handIn = submissionParts
-  .slice(1)
-  .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`);
-// Who hands it in, as the workshop page states it for every workshop.
-const PER_TEAM = "One PDF per team per workshop";
-if (!workshops.includes(PER_TEAM)) {
-  throw new Error(
-    `fall-week-7: the workshop page no longer says "${PER_TEAM}".`
-  );
-}
+// The two things a team hands in, as the due slide lists them.
+const handIn = [
+  "Your technical design document as you presented it",
+  "The log of comments from your reviewer's answers, naming the reviewer at the top, each given a priority or declined with a reason",
+];
 
 // The campus lunch app of weeks 2 and 3, with week 3's choices made: the
 // sections of its design document, and which draw a diagram.
@@ -384,7 +316,7 @@ const lunchLog = [
 <Slide kicker="Workshop 4" title="Graded complete or incomplete">
   <ul>
     <li>Your submission is complete when it holds everything listed as due: there is no quality bar</li>
-    <li>{LATE["class-week"].text}</li>
+    <li>{WORKSHOP_LATE}</li>
     <li>
       A submission that is not about your own project or team, such as a
       generic output produced without your team's material, scores Incomplete
@@ -425,7 +357,7 @@ const lunchLog = [
     </div>
   </div>
   <p class="caption">
-    From the Presentations guide: <a href={handbook(DESIGN_REVIEWS)}>Design Reviews</a>
+    From the Presentations guide: <a href={handbook("/guides/presentations/#design-reviews")}>Design Reviews</a>
   </p>
 </Slide>
 
@@ -827,30 +759,12 @@ const lunchLog = [
 </Slide>
 
 <Slide kicker="Wrap" title={`Due by Sunday of week ${WEEK}`}>
-  {
-    alsoDue.length === 0 ? (
-      <div class="due">
-        <p>Workshop {WORKSHOP}, one PDF per team:</p>
-        <ul>
-          {handIn.map((part) => <li>{part}</li>)}
-        </ul>
-      </div>
-    ) : (
-      <ul class="due">
-        <li>
-          Workshop {WORKSHOP}, one PDF per team:
-          <ul class="sub">
-            {handIn.map((part) => <li>{part}</li>)}
-          </ul>
-        </li>
-        {alsoDue.map((item) => (
-          <li>
-            <LinkedText md={item} />
-          </li>
-        ))}
-      </ul>
-    )
-  }
+  <div class="due">
+    <p>Workshop 4, one PDF per team:</p>
+    <ul>
+      {handIn.map((part) => <li>{part}</li>)}
+    </ul>
+  </div>
   <p class="caption">
     Stuck? <a href={activityLink}>Peer Technical Design Review</a>
   </p>

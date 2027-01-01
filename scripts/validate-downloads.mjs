@@ -26,7 +26,12 @@ const DOCS_DIR = "src/content/docs";
 // here is asserting "no page should link this", so keep the list short.
 // CONTRIBUTING-template.md is served only so links in bodies pasted before
 // #507 still resolve; the Team Charter page lists the sections instead.
-const NOT_A_DOWNLOAD = new Set(["favicon.svg", "CONTRIBUTING-template.md"]);
+// defense-live-sheet-example.pdf is linked by the defense scoresheets tool.
+const NOT_A_DOWNLOAD = new Set([
+  "favicon.svg",
+  "CONTRIBUTING-template.md",
+  "defense-live-sheet-example.pdf",
+]);
 
 const corpus = [...walk(DOCS_DIR, PAGE_EXTENSIONS)]
   .map((f) => readFileSync(f, "utf8"))

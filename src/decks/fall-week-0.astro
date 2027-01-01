@@ -5,9 +5,8 @@
 // /decks/fall-week-0/.
 // Year-specific facts (TAs, rooms, dates) stay in Canvas; a deck is
 // projected, never pasted into Canvas, so the "This term" slide may name
-// it (#478). The grade and the sessions are rendered from the handbook
-// pages that own them, and a line credited to a page uses that page's
-// words.
+// it (#478). The grade and the sessions are this fall's, as they ran
+// (#753). A line credited to a page uses that page's words.
 import alexUlbrich from "../assets/decks/alex-ulbrich.jpg";
 import kirstenWinters from "../assets/decks/kirsten-winters.jpg";
 import GradeGrid from "../components/deck/GradeGrid.astro";
@@ -17,11 +16,99 @@ import Slide from "../components/deck/Slide.astro";
 import StatementSlide from "../components/deck/StatementSlide.astro";
 import TermSessions from "../components/deck/TermSessions.astro";
 import TitleSlide from "../components/deck/TitleSlide.astro";
+import { FALL_WEEKS } from "../data/fall-decks.mjs";
 import { portal } from "../site";
 
 export const title = "Welcome to Capstone";
 
 const handbook = new URL("/", Astro.site).href;
+
+const fallGrade = [
+  {
+    items: [
+      {
+        label: "Midterm Pulse",
+        weight: 5,
+      },
+      {
+        label: "End-of-Term Survey",
+        weight: 20,
+      },
+    ],
+    name: "Project Partner Interactions",
+    weight: 25,
+    who: "Rated by your project partner, or by your mentor where your team has no partner; reviewed by the instructors",
+  },
+  {
+    items: [
+      {
+        label: "Midterm Survey",
+        weight: 5,
+      },
+      {
+        label: "End-of-Term Survey",
+        weight: 20,
+      },
+    ],
+    name: "Peer Evaluation",
+    weight: 25,
+    who: "Rated by your teammates, for you alone; reviewed by the instructors",
+  },
+  {
+    items: [
+      {
+        label: "Bidding Survey",
+        weight: 1,
+      },
+      {
+        label: "Resume and Intent",
+        weight: 2,
+      },
+      {
+        label: "RFC",
+        weight: 14,
+      },
+      {
+        label: "Defense",
+        weight: 8,
+      },
+    ],
+    name: "Individual Evidence",
+    weight: 25,
+    who: "Your own work, scored by the instruction team",
+  },
+  {
+    items: [
+      {
+        label: "Term Startup",
+        weight: 1,
+      },
+      {
+        label: "Team Charter",
+        weight: 3,
+      },
+      {
+        label: "Workshop Activities",
+        weight: 2,
+      },
+      {
+        label: "Sprint Notes",
+        weight: 8,
+      },
+      {
+        label: "Repo Checkpoints",
+        weight: 8,
+      },
+      {
+        label: "Term Retrospective",
+        weight: 3,
+      },
+    ],
+    name: "Team Deliverables",
+    weight: 25,
+    who: "Your team's work, scored by the instruction team; half of each sprint note is your individual contribution",
+  },
+];
 ---
 
 <TitleSlide
@@ -81,7 +168,7 @@ const handbook = new URL("/", Astro.site).href;
 </StatementSlide>
 
 <Slide kicker="Your fall grade" title="Four equal components" wide>
-  <GradeGrid term="fall" />
+  <GradeGrid cards={fallGrade} />
 </Slide>
 
 <Slide kicker="Grades and your partner" title="The work runs through your project partner">
@@ -94,11 +181,11 @@ const handbook = new URL("/", Astro.site).href;
 </Slide>
 
 <Slide kicker="Fall" title="When the class meets" wide>
-  <TermSessions term="fall" />
+  <TermSessions weeks={FALL_WEEKS} />
 </Slide>
 
 <Slide kicker="The first three weeks" title="What's due, and what happens in class" wide>
-  <TermSessions term="fall" from={0} to={2} rows={["Due", "In class"]} />
+  <TermSessions weeks={FALL_WEEKS} from={0} to={2} rows={["Due", "In class"]} />
 </Slide>
 
 <Slide kicker="This term" title="This year's details are in Canvas">

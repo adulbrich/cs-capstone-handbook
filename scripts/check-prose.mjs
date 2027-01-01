@@ -13,8 +13,8 @@
  * or an HTML <h1> to <h6>) also reach the Canvas rubric CSVs, the syllabi, the
  * Markdown downloads in `public/`, and the slide decks in `src/decks/`
  * (BANNED_WORD_PATHS), because students read those words and headings in
- * Canvas, in the templates that quote the criteria, on the
- * slides, and, through `<RubricTable>`, on the pages. None of these run on
+ * Canvas, in the templates that quote the criteria, and on the
+ * slides. None of these run on
  * `--text` or `--stdin` (a PR body may discuss a banned word), and none run
  * on `docs/`, `AGENTS.md`, or `.claude/skills/`, which quote the patterns
  * to teach them.
@@ -136,12 +136,6 @@ const VOCABULARY = [
   { avoid: /\bstudent-driven\b/iu, use: "student-proposed" },
   { avoid: /\bTrack [AB]\b/u, use: "NDA project, with a local note" },
   {
-    // Readers disagree on which day a week ends, so a deadline names Sunday.
-    // The glossary names only fall; the rule rejects every term.
-    avoid: /\bend of (?:the |this )?(?:(?:fall|winter|spring) )?week\b/iu,
-    use: '"by Sunday of week N", or the week alone for an evaluation survey\'s close',
-  },
-  {
     // "No late penalty" reads as "nothing happens if you're late" until the
     // next sentence says zero; a rule names its late window instead.
     avoid: /\blate penalt(?:y|ies)\b/iu,
@@ -159,7 +153,7 @@ const VOCABULARY = [
   },
   {
     avoid: /\bterm gates?\b/iu,
-    use: "milestone, for what a repo checkpoint adds",
+    use: "repo checkpoint",
   },
 ];
 const VOCABULARY_PATHS = [
@@ -176,8 +170,8 @@ const GLOSSARY_PATH = "src/content/docs/about/glossary.mdx";
  * bolded sentence, the openers, and the final newline. The banned words
  * reach further:
  * the rubric CSVs and the syllabus bodies under `canvas/`, and the Markdown
- * downloads in `public/`. A CSV renders on its assignment page and imports
- * into Canvas, a syllabus is pasted into Canvas, and the templates quote
+ * downloads in `public/`. A CSV is imported into Canvas, a syllabus is pasted
+ * into Canvas, and the templates quote
  * the criteria, so a banned word in any of them reaches
  * students as surely as one on a page. The slide decks under `src/decks/`
  * are projected to the same students, so they get the banned words and the
@@ -521,8 +515,8 @@ function proseChecksFor(path) {
  * band descriptions from the banned-word check. A phrase quoted inside a
  * field is still a citation and is still skipped. Fields are checked one at a
  * time, so a stray quote in one cannot hide text in the next. A file that
- * does not parse falls back to raw lines; `validate-outcomes` reports the
- * parse error.
+ * does not parse falls back to raw lines; the build and `npm test`, which
+ * read these files too, report the parse error.
  */
 function csvProseLines(text, path) {
   try {

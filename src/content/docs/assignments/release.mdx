@@ -1,89 +1,12 @@
 ---
 title: Release and Metrics
-description: "A short release trailer plus a written report: measured evidence against your Definition of Shipped metrics, and an outcomes assessment."
+description: A short video of your software running, and a report with the numbers you measured.
 sidebar:
   order: 17
-assignment:
-  level: team
-  terms: [spring]
-  weight: 7
-  outcomes:
-    SO2: 2
-    SO3: 2
-    SO6: 1
-  canvas:
-    - name: "Release and Metrics"
-      group: Release and Metrics
-      weeks: { spring: [8] }
-      weight: 7
-      points: 100
-      submission: [video, pdf]
-      late: standard
-      rubric: spring-release/spring-release-rubric.csv
 ---
 
-import AssignmentSummary from '/src/components/AssignmentSummary.astro';
-import RubricTable from '/src/components/RubricTable.astro';
-import rubricCsv from '/canvas/assignments/spring-release/spring-release-rubric.csv?raw';
+In spring, your team releases the project and shows the result twice: in a short trailer, and in a report with the numbers. A recruiter or your partner's boss will watch a short video to the end, and measured results belong in text, where they can be checked and quoted in a resume.
 
-<AssignmentSummary />
+The trailer shows one complete flow on the running software. The report compares what you delivered with your [Definition of Shipped](/assignments/definition-of-shipped/) and gives at least one number you measured. A smaller true number always beats a bigger invented one.
 
-Two artifacts, each doing what its medium is good at: a **3-minute trailer** that proves the software runs and that someone might actually watch, and a **2-page report** carrying the numbers. Three minutes is short enough that a recruiter, a future teammate, or your partner's boss watches to the end, and measured results belong in text, where they can be checked, quoted in a resume, and read again next year.
-
-You have demoed every sprint for three terms. This is the cut of the one flow that matters.
-
-## What You Produce
-
-The trailer runs three minutes at most, a hard cap, and the report is two pages.
-
-**AI use:** AI may help with scripting, editing, and drafting the report. Fabricating demo footage, metrics, findings, or user feedback fails the assignment; a smaller true number always beats a bigger invented one. The outcomes section is graded under "Accurate outcomes", and "we did not reach the bar, here is exactly how far we got and why" scores well.
-
-### The Trailer
-
-Upload to [media.oregonstate.edu](https://media.oregonstate.edu/) as unlisted; public platforms in addition are welcome. [Closed captions](https://www.w3.org/WAI/media/av/captions/) are required. The Web Content Accessibility Guidelines (WCAG) 2.2 ask for them on prerecorded video at Level A and a transcript alone does not satisfy that, which is why the rubric grades captions and not a transcript. They also make the video work with the sound off. The Presentations guide covers [structure and delivery](/guides/presentations/).
-
-Three minutes forces one decision: which single thing do you show? Answer it before you record.
-
-- **The problem, in one sentence** (about 20 seconds). Who has it and what it costs them. No preamble, no team introductions, no agenda slide.
-- **The software running** (about 2 minutes 10). One complete flow end to end from a realistic entry point. If people use it: a real user task. If it produces a result: the pipeline running on real data and producing it. Narrate what is happening. No silence longer than five seconds, and no slides where you could show the thing itself.
-- **What it achieved, in one line** (about 20 seconds). One real number, and where the report is.
-
-Say plainly if a feature shown is partial. Fabricated footage fails the assignment.
-
-### The Report
-
-The report is the graded evidence and the durable artifact. Give each section below its own heading, and name the example, link, or measurement behind every claim.
-
-1. **Problem and scope**: the problem concretely, who experiences it, and what your team deliberately left out.
-2. **Delivered**: the features, findings, or merged contributions that exist, with what is fully working, partial, or descoped stated as such.
-3. **Metrics**: restate the 2 or 3 success metrics from your [Definition of Shipped](/assignments/definition-of-shipped/) (chosen against [its target level](/guides/shipping/)). Report a **real measured value for at least one**, with instrumentation evidence embedded: an analytics screenshot, benchmark output, install counts, user task results. Winter's instrumentation commitment comes due here.
-4. **Delivered versus the Definition of Shipped**: your target level, where you actually landed, and the gap with concrete numbers. Patches accepted, users reached, deployment status, findings produced.
-5. **Limitations and next step**: the one or two most important lessons and the highest-priority thing a successor should do.
-6. **Links**: the trailer, the repository or archive, the [Landing Page](/assignments/landing-page/), and the release tag. Test every link in a private browser window before submitting; a link graders cannot open scores zero on the affected criteria.
-
-## What You Submit
-
-The report as one PDF, linking the trailer uploaded as [The Trailer](#the-trailer) describes; its first lines carry the cover [Submitting Your Work](/assignments/introduction/#submitting-your-work) describes.
-
-:::note[If your project is under NDA]
-Submit a sanitized version: a trailer and report showing only what your partner agrees may appear. If that isn't possible, contact the instruction team.
-:::
-
-## Rubric
-
-<RubricTable csv={rubricCsv} sourceLabel="canvas/assignments/spring-release/spring-release-rubric.csv" />
-
-## Activities That Prepare This
-
-[Run an Acceptance Pass](/activities/testing-release-and-handoff/#run-an-acceptance-pass) for the "Accurate outcomes" criterion, and [Learn from TED Presentation Advice](/activities/presenting/#learn-from-ted-presentation-advice) for the Trailer criterion. [Identify Success Metrics](/activities/requirements/#identify-success-metrics) from winter is what makes the metrics-evidence criterion answerable.
-
-**Examples.** A project may match several rows or none. If none fits, ask your partner or mentor which activities do.
-
-| If | Activities |
-|---|---|
-| you contribute to an open-source project, so its maintainers cut the release | [Software Release and Versioning](/activities/testing-release-and-handoff/#software-release-and-versioning): your release evidence is that project's, so report merges and releases in its terms |
-| your evidence is a result | [Make Your Artifact Reproducible](/activities/research-methods/#make-your-artifact-reproducible) and [Keep an Experiment Log](/activities/research-methods/#keep-an-experiment-log), which together are what turns a result into reportable evidence |
-| your metric is the partner's adoption | [External Feedback Session](/activities/presenting/#external-feedback-session) with the partner |
-| your metric counts people using it | [Identify Success Metrics](/activities/requirements/#identify-success-metrics), instrumented in winter and reported now |
-
-Browse [Testing, Release, and Handoff](/activities/testing-release-and-handoff/) and [Presenting](/activities/presenting/) when these run out.
+The guides on [shipping](/guides/shipping/) and [presentations](/guides/presentations/) help. If your project is under NDA, agree with your partner on [what may be shown in public](/introduction/ip-nda-and-licensing/#teams-under-an-nda).
