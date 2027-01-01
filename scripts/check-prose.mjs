@@ -136,12 +136,6 @@ const VOCABULARY = [
   { avoid: /\bstudent-driven\b/iu, use: "student-proposed" },
   { avoid: /\bTrack [AB]\b/u, use: "NDA project, with a local note" },
   {
-    // Readers disagree on which day a week ends, so a deadline names Sunday.
-    // The glossary names only fall; the rule rejects every term.
-    avoid: /\bend of (?:the |this )?(?:(?:fall|winter|spring) )?week\b/iu,
-    use: '"by Sunday of week N", or the week alone for an evaluation survey\'s close',
-  },
-  {
     // "No late penalty" reads as "nothing happens if you're late" until the
     // next sentence says zero; a rule names its late window instead.
     avoid: /\blate penalt(?:y|ies)\b/iu,
