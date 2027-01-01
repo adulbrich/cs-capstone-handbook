@@ -48,10 +48,9 @@ const PROBE = "probe";
  * throw, as `window.localStorage` does when blocked); `namespace` and
  * `version` name the keys, `<namespace>v<version>:<key>`.
  *
- * Returns `{ read, write, remove, clearAll, problem }`. `read(key, fallback)`
+ * Returns `{ read, write, clearAll, problem }`. `read(key, fallback)`
  * gives the stored value or `fallback`; `write(key, value)` saves a JSON value
- * and returns false when it could only keep it in memory; `remove(key)` drops
- * one key, stored and in memory;
+ * and returns false when it could only keep it in memory;
  * `clearAll()` removes every key under the namespace, every version, and
  * the memory copy; `problem()` is null or one of STORAGE_PROBLEM.
  */
@@ -115,14 +114,6 @@ export function openStore(
         return text === null ? fallback : JSON.parse(text);
       } catch {
         return fallback;
-      }
-    },
-    remove(key) {
-      memory.delete(key);
-      try {
-        storage?.removeItem(prefix + key);
-      } catch {
-        // A storage that fails here holds nothing this page can still reach.
       }
     },
     write(key, value) {
