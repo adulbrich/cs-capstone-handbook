@@ -45,7 +45,8 @@ if (!(args.roster && args.partners)) {
 }
 const signature = signatureFrom(args.signature);
 const splitAt = Number(args["split-at"]);
-const ASSIGNMENT = "https://capstone.alexulbrich.com/assignments/term-startup/";
+const ASSIGNMENT =
+  "https://capstone.alexulbrich.com/assignments/working-as-a-team/#term-startup";
 
 // ---- the letter text: edit here --------------------------------------------
 
@@ -72,7 +73,7 @@ function paragraphs(t) {
   }
   p.push({ contact: true });
   p.push(
-    `If you are not already in touch, please send your introduction email to your ${role} as soon as you can. It should come from the team, not from one student: write it together and copy every teammate. The Term Startup page has a template: ${ASSIGNMENT}. Adapt it to your team and your project rather than sending it as is. Your first meeting has to fit their calendar, so the earlier you ask, the better. By Sunday of week 2, your team needs to work through the Term Startup list on Canvas with your ${role}.`
+    `If you are not already in touch, please send your introduction email to your ${role} as soon as you can. It should come from the team, not from one student: write it together and copy every teammate. Term Startup in the handbook links a template: ${ASSIGNMENT}. Adapt it to your team and your project rather than sending it as is. Your first meeting has to fit their calendar, so the earlier you ask, the better. By Sunday of week 2, your team needs to work through the Term Startup list on Canvas with your ${role}.`
   );
   if (t.otherTeams.length) {
     p.push(

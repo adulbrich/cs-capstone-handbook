@@ -5,8 +5,8 @@
 // list back, so a label and its points have one source. Pure: no DOM, no I/O.
 //
 // Every point value comes from the term's rubric CSV. The between-anchor
-// shares and the lists are read from the partner evaluation page,
-// src/content/docs/assignments/project-partner-evaluation.mdx, by pageRules.
+// shares and the lists are read from the Evaluations page,
+// src/content/docs/assignments/evaluations.mdx, by pageRules.
 
 import { customScaleText } from "../../data/partner-evaluation.mjs";
 import { percentOf } from "./points.mjs";
@@ -30,7 +30,7 @@ export function betweenAnchors(pageText) {
   const match = pageText.match(BETWEEN_RULE);
   if (!match) {
     throw new Error(
-      'The partner evaluation page has no "A partner scores N% or N% when the team sits between two anchors." sentence; the end-of-term choices cannot be built.'
+      'The Evaluations page has no "A partner scores N% or N% when the team sits between two anchors." sentence; the end-of-term choices cannot be built.'
     );
   }
   return [Number(match.groups.upper), Number(match.groups.lower)];
@@ -206,7 +206,7 @@ function readListLine(list, line, index) {
     return false;
   } else {
     throw new Error(
-      `Line ${index + 1} of the partner evaluation page, under ${list.heading}'s "What it looks like" list, is neither a bullet nor an indented continuation: "${trimmed}".`
+      `Line ${index + 1} of the Evaluations page, under ${list.heading}'s "What it looks like" list, is neither a bullet nor an indented continuation: "${trimmed}".`
     );
   }
   list.afterBlank = false;
@@ -214,8 +214,8 @@ function readListLine(list, line, index) {
 }
 
 /**
- * The "What it looks like" list under each `## <facet>` heading of the
- * partner evaluation page: a Map from heading text to its bullets, as HTML.
+ * The "What it looks like" list under each `### <facet>` heading of the
+ * Evaluations page: a Map from heading text to its bullets, as HTML.
  * An indented line continues the bullet above it. A blank line followed by
  * a paragraph or a heading ends the list. An unindented line directly under
  * a bullet throws, since a reflow that puts one there would otherwise cut
@@ -229,7 +229,7 @@ export function facetGuidance(pageText) {
     const trimmed = line.trim();
     const match = trimmed.match(HEADING);
     if (match) {
-      heading = match.groups.hashes === "##" ? match.groups.title : null;
+      heading = match.groups.hashes === "###" ? match.groups.title : null;
       list = null;
     } else if (heading && trimmed === LIST_HEAD) {
       list = { afterBlank: false, bullets: [], heading };
@@ -242,7 +242,7 @@ export function facetGuidance(pageText) {
 }
 
 /**
- * What the tools read from the partner evaluation page: `between`
+ * What the tools read from the Evaluations page: `between`
  * (betweenAnchors) and `guidance` (facetGuidance), as a plain object keyed
  * by facet name, so it passes from the Astro page to the browser.
  */

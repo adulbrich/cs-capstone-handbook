@@ -16,7 +16,7 @@
 //      is reported: those are retired.
 //   2. Every workshop is in a real term and names a real activity, by its key
 //      and its heading, and no activity is in two workshops. The
-//      Workshop badge and the workshop page's list are rendered by
+//      Workshop badge and the list of workshops are rendered by
 //      components, so the build's link validator never sees them.
 //   3. An activity or guide page is standalone. It never links an assignment
 //      page, never says "workshop", and never places itself in a term, a
@@ -47,7 +47,6 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parse } from "yaml";
 import { WORKSHOPS } from "../src/data/workshops.mjs";
 import {
   activityKey,
@@ -58,7 +57,6 @@ import {
 } from "../src/lib/activity-links.mjs";
 import { OUTCOME_TAG } from "../src/lib/rubric-csv.mjs";
 import { TERMS } from "../src/lib/tools/term-label.mjs";
-import { parseFrontmatter } from "./lib/content.mjs";
 
 const ASSIGNMENTS_DIR = "src/content/docs/assignments";
 const ACTIVITIES_DIR = "src/content/docs/activities";
@@ -154,16 +152,21 @@ function readActivities() {
   return { activities, unlabeled };
 }
 
-// Every assignment page's file and title.
+// Every assignment's title and file. Each page under assignments/ but the
+// course policies holds one kind of work, one `##` section per assignment
+// (#753).
 function readAssignments() {
   const assignments = [];
   for (const file of readdirSync(ASSIGNMENTS_DIR)) {
-    if (!file.endsWith(".mdx")) {
+    if (!file.endsWith(".mdx") || file === "introduction.mdx") {
       continue;
     }
-    const source = readFileSync(join(ASSIGNMENTS_DIR, file), "utf8");
-    const data = parse(parseFrontmatter(source)?.frontmatter ?? "") ?? {};
-    assignments.push({ file, title: data.title ?? file });
+    const lines = readFileSync(join(ASSIGNMENTS_DIR, file), "utf8").split("\n");
+    for (const line of lines) {
+      if (line.startsWith("## ")) {
+        assignments.push({ file, title: line.slice(3).trim() });
+      }
+    }
   }
   return assignments;
 }
@@ -285,7 +288,6 @@ const ASSIGNMENT_NAMES = new Map([
     "Career and Individual Retrospective",
     /\bindividual[\s-]retrospectives?\b/iu,
   ],
-  ["Course Policies", null], // a page, not a piece of work
   // Bare "defense" is ordinary English and opens a quoted attribution.
   ["Defense", /\b(?:design|project|technical|final)[\s-]defen[cs]es?\b/iu],
   ["Definition of Shipped", /\bdefinitions?[\s-]of[\s-]shipped\b/iu],
@@ -301,10 +303,7 @@ const ASSIGNMENT_NAMES = new Map([
   ["Release and Metrics", /\brelease[\s-]and[\s-]metrics\b/iu],
   ["Repo Checkpoints", /\brepo(?:sitory)?[\s-]checkpoints?\b/iu],
   ["Resume and Intent", /\bresume[\s-]and[\s-]intent\b/iu],
-  [
-    "RFC (Request for Comments)",
-    /\bRFCs?\b|\brequests?[\s-]for[\s-]comments?\b/iu,
-  ],
+  ["RFC", /\bRFCs?\b|\brequests?[\s-]for[\s-]comments?\b/iu],
   ["Sprint Notes", /\bsprint[\s-]notes?\b/iu],
   ["Team Charter", null],
   ["Term Retrospective", /\bterm[\s-]retrospectives?\b/iu],
@@ -315,14 +314,14 @@ const assignmentTitles = new Set(assignments.map((a) => a.title));
 for (const { file, title } of assignments) {
   if (!ASSIGNMENT_NAMES.has(title)) {
     problems.push(
-      `unclassified assignment title: assignments/${file} is titled ${JSON.stringify(title)}; add it to ASSIGNMENT_NAMES in scripts/validate-activities.mjs`
+      `unclassified assignment title: assignments/${file} has the section ${JSON.stringify(title)}; add it to ASSIGNMENT_NAMES in scripts/validate-activities.mjs`
     );
   }
 }
 for (const title of ASSIGNMENT_NAMES.keys()) {
   if (!assignmentTitles.has(title)) {
     problems.push(
-      `stale assignment title: ASSIGNMENT_NAMES lists ${JSON.stringify(title)}, which no assignment page is titled`
+      `stale assignment title: ASSIGNMENT_NAMES lists ${JSON.stringify(title)}, which no section under ${ASSIGNMENTS_DIR} is titled`
     );
   }
 }

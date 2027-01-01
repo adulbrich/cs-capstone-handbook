@@ -53,7 +53,7 @@ const splitAt = Number(args["split-at"]);
 const YEAR =
   "https://capstone.alexulbrich.com/introduction/for-partners/#the-year-at-a-glance";
 const EVALUATION =
-  "https://capstone.alexulbrich.com/assignments/project-partner-evaluation/";
+  "https://capstone.alexulbrich.com/assignments/evaluations/#project-partner-evaluation";
 
 // ---- the letter text: edit here --------------------------------------------
 

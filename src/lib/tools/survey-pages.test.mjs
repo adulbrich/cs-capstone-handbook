@@ -171,7 +171,7 @@ const partnerRubric = (name) => {
   return parseRubricCsv(read(file), file);
 };
 const partnerRules = pageRules(
-  read("src/content/docs/assignments/project-partner-evaluation.mdx")
+  read("src/content/docs/assignments/evaluations.mdx")
 );
 const partnerSurvey = (variant, rubric) =>
   buildPartnerSurvey({

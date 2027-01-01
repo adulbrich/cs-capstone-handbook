@@ -32,7 +32,7 @@ const introTail = (pageUrl, item) => [
 /**
  * The pulse's opening page. `statements` is how many it rates, `lowest`
  * and `highest` the scale's ends, `pulseWeight` and `finalWeight` the two
- * surveys' percent of the term grade, `pageUrl` the partner evaluation page.
+ * surveys' percent of the term grade, `pageUrl` the Evaluations page.
  */
 export function pulseIntro({
   finalWeight,
@@ -54,7 +54,7 @@ export function pulseIntro({
 /**
  * The End-of-Term Survey's opening page. `facets` is how many it scores,
  * `between` the between-anchor shares in percent, `finalWeight` its percent
- * of the term grade, `pageUrl` the partner evaluation page.
+ * of the term grade, `pageUrl` the Evaluations page.
  */
 export function finalIntro({ between, facets, finalWeight, pageUrl }) {
   return [

@@ -139,7 +139,7 @@ const anchorItem = (rating) =>
 
 /**
  * The text block above one facet's question: its name, its "What it looks
- * like" list from the partner evaluation page, and its anchors or rungs
+ * like" list from the Evaluations page, and its anchors or rungs
  * with the CSV's descriptions, highest first.
  */
 function facetGuide(criterion, bullets) {
@@ -320,7 +320,7 @@ function concernQuestions(survey) {
  *
  * Options: `variant` (a key of VARIANTS), `rubric` (that survey's rubric,
  * from parseRubricCsv), `weights` (`{ pulse, final }`, percent of the term
- * grade), `pageUrl` (the partner evaluation page's address),
+ * grade), `pageUrl` (the Evaluations page's address),
  * `rules` (the end-of-term surveys only: pageRules of that page),
  * `label` (course and term, put in front of the survey name), `now` (a Date,
  * for the file's timestamps), `seed` (a number, for the generated IDs).

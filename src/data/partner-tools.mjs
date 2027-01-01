@@ -203,7 +203,7 @@ export const prepareText = {
       winter: "Winter",
     },
     title: "Survey",
-    what: "The Qualtrics survey, built from the rubric CSVs under canvas/assignments/project-partner-evaluation/, the partner evaluation page's guidance, and the wording in src/data/partner-evaluation.mjs. Its choices are the labels the scorer maps, so the two cannot drift apart. Under every rating, the comment box its answer shows: optional at the top answer, required below it.",
+    what: "The Qualtrics survey, built from the rubric CSVs under canvas/assignments/project-partner-evaluation/, the Evaluations page's guidance, and the wording in src/data/partner-evaluation.mjs. Its choices are the labels the scorer maps, so the two cannot drift apart. Under every rating, the comment box its answer shows: optional at the top answer, required below it.",
   },
   whatItIs: "What it is",
 };

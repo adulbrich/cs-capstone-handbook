@@ -45,10 +45,12 @@ it. Content lives in `src/content/docs/**` as MDX.
 ## Hard rules
 
 **Assignments, rubrics, weights, due dates, and the week-by-week schedule live
-in Canvas (#753).** The pages under `assignments/` are the course policies and
-short pages, each under 200 words, that say what a piece of work is for and the
-little a student needs to start it; never put a rubric, a weight, or a due week
-back on one. Only the two evaluation pages go further: they explain what is
+in Canvas (#753).** Under `assignments/`, one page holds the course policies
+and each of the others holds one kind of work, with a `##` section per
+assignment, under 200 words, saying what it is for and the little a student needs
+to start it. A new assignment is a section on one of those pages, not a page, and no two headings on a page share a name, since the
+second one's anchor would get a number. Never put a rubric, a weight, or a due
+week back on one. Only the evaluations page goes further: it explains what is
 rated and how it scores. Rules 4, 6, and 7 below, the tables and sections naming
 the grade grid, `validate-outcomes.mjs`, `canvas-export.mjs`,
 `section-words.mjs`, or `schedule.mdx`, and the `cs46x-assignments` skill
@@ -147,8 +149,8 @@ text determines anchor slugs, so renaming a heading breaks every inbound
 `#anchor` link. Let the build tell you rather than guessing slugs. The links
 in an activity's generated badge line are the exception: a component renders
 them, so the build never sees them. `validate-activities.mjs` checks what they
-depend on instead: the exact "Activities That Prepare This" heading and unique
-workshop heading slugs.
+depend on instead: that an assignment section is still named "Workshop
+Activities".
 
 A frontmatter `description` that contains a colon must be quoted. Unquoted,
 YAML fails the build with `bad indentation of a mapping entry`, which does not
@@ -198,27 +200,27 @@ re-tabulates the whole thing. Use the glossary's word for each concept
 
 Current canonical homes:
 
-| Fact                                                                                               | Lives in                                                                                                                                                                              |
-| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The four-component grade split                                                                     | `assignments/introduction.mdx`                                                                                                                                                        |
-| Per-term assignment weights (the grade grid)                                                       | `assignments/introduction.mdx`                                                                                                                                                        |
-| Rubric bands, missing-is-zero, evidence rules                                                      | `assignments/introduction.mdx`                                                                                                                                                        |
-| The AI policy and what it assesses                                                                 | `assignments/introduction.mdx`                                                                                                                                                        |
-| How work is submitted: one PDF, every author named on the cover                                    | `assignments/introduction.mdx`                                                                                                                                                        |
-| Each entry's late rule                                                                             | `late` in frontmatter, wording in `src/lib/canvas-entries.mjs`                                                                                                                        |
-| Points to letter grade, outcome tags                                                               | `learning-objectives/grading.mdx`                                                                                                                                                     |
-| The external prerequisites behind the top levels, and that a project may depend on several or none | `guides/shipping.mdx`                                                                                                                                                                 |
-| What access to ask a partner for in the first weeks                                                | `assignments/term-startup.mdx` (fall item 6)                                                                                                                                          |
-| What shipped means for a project, agreed with the partner and recorded, never assigned (#156)      | `assignments/definition-of-shipped.mdx`                                                                                                                                               |
-| The inherited-codebase audit and what it covers                                                    | `assignments/repo-checkpoints.mdx`                                                                                                                                                    |
-| What each project-repository document holds, except `CONTRIBUTING.md`                              | `assignments/repo-checkpoints.mdx`                                                                                                                                                    |
-| What `CONTRIBUTING.md` holds                                                                       | `assignments/team-charter.mdx`                                                                                                                                                        |
-| IP, NDA, and licensing policy                                                                      | `introduction/ip-nda-and-licensing.mdx`                                                                                                                                               |
-| How projects are proposed, how teams form, how either changes                                      | `introduction/for-students.mdx`                                                                                                                                                       |
-| V&V outcome ladder (one ladder, every project)                                                     | its levels in `canvas/assignments/project-partner-evaluation/partner-final-spring-rubric.csv`, shown by `<RubricCriterion>` under `assignments/project-partner-evaluation.mdx#spring` |
-| Where each outcome is evidenced                                                                    | `learning-objectives/mapping.mdx`                                                                                                                                                     |
-| Week-by-week schedule                                                                              | `introduction/schedule.mdx`                                                                                                                                                           |
-| The handbook's vocabulary and the synonyms it rejects                                              | `about/glossary.mdx` (`CONTEXT.md` points agents there)                                                                                                                               |
+| Fact                                                                                               | Lives in                                                                                                                                                               |
+| -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The four-component grade split                                                                     | `assignments/introduction.mdx`                                                                                                                                         |
+| Per-term assignment weights (the grade grid)                                                       | `assignments/introduction.mdx`                                                                                                                                         |
+| Rubric bands, missing-is-zero, evidence rules                                                      | `assignments/introduction.mdx`                                                                                                                                         |
+| The AI policy and what it assesses                                                                 | `assignments/introduction.mdx`                                                                                                                                         |
+| How work is submitted: one PDF, every author named on the cover                                    | `assignments/introduction.mdx`                                                                                                                                         |
+| Each entry's late rule                                                                             | `late` in frontmatter, wording in `src/lib/canvas-entries.mjs`                                                                                                         |
+| Points to letter grade, outcome tags                                                               | `learning-objectives/grading.mdx`                                                                                                                                      |
+| The external prerequisites behind the top levels, and that a project may depend on several or none | `guides/shipping.mdx`                                                                                                                                                  |
+| What access to ask a partner for in the first weeks                                                | `assignments/working-as-a-team.mdx#term-startup`                                                                                                                       |
+| What shipped means for a project, agreed with the partner and recorded, never assigned (#156)      | `assignments/building-and-shipping.mdx#definition-of-shipped`                                                                                                          |
+| The inherited-codebase audit and what it covers                                                    | `assignments/building-and-shipping.mdx#repo-checkpoints`                                                                                                               |
+| What each project-repository document holds, except `CONTRIBUTING.md`                              | `assignments/building-and-shipping.mdx#repo-checkpoints`                                                                                                               |
+| What `CONTRIBUTING.md` holds                                                                       | `assignments/working-as-a-team.mdx#team-charter`                                                                                                                       |
+| IP, NDA, and licensing policy                                                                      | `introduction/ip-nda-and-licensing.mdx`                                                                                                                                |
+| How projects are proposed, how teams form, how either changes                                      | `introduction/for-students.mdx`                                                                                                                                        |
+| V&V outcome ladder (one ladder, every project)                                                     | its levels in `canvas/assignments/project-partner-evaluation/partner-final-spring-rubric.csv`, shown by `<RubricCriterion>` under `assignments/evaluations.mdx#spring` |
+| Where each outcome is evidenced                                                                    | `learning-objectives/mapping.mdx`                                                                                                                                      |
+| Week-by-week schedule                                                                              | `introduction/schedule.mdx`                                                                                                                                            |
+| The handbook's vocabulary and the synonyms it rejects                                              | `about/glossary.mdx` (`CONTEXT.md` points agents there)                                                                                                                |
 
 Before adding a paragraph that explains something, grep for it. If it already
 exists somewhere, link instead.

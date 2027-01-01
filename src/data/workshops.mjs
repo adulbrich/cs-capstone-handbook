@@ -1,5 +1,5 @@
 // The year's workshops: the one list behind the Workshop badge under an
-// activity's heading and the list on the Workshop Activities page. An
+// activity's heading and the list under Workshop Activities on Working as a Team. An
 // activity's `key` is its page and its heading's anchor, and its `name` the
 // heading; scripts/validate-activities.mjs checks both.
 
