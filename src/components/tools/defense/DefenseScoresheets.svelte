@@ -309,7 +309,7 @@ function toBody(node) {
     }
   }
 
-  /* The bullet and guideline, as the submission PDF builder draws them. */
+  /* The bullet and guideline of the steps. */
   .step {
     --bullet-size: 2rem;
     position: relative;
